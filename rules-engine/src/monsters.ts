@@ -3,7 +3,7 @@ import {add,copy,effect,remove,change,all,get,requireRule,has,active,condition} 
 import type {Creature,Context,Weapon,Point,Item,Damage,Command} from './model'
 import {check,roll} from './dice'
 import {damage,heal} from './health'
-import {distance} from './grid'
+import {touches} from './grid'
 
 export type MonsterData=Pick<Creature,'name'|'size'|'naturalAC'|'speed'|'darkvision'|'blindsight'|'xp'|'attacks'|'features'> &
   {scores:[number,number,number,number,number,number],hp:number,climb?:number,resist?:Damage[]}
@@ -78,7 +78,7 @@ export function useItem(ctx:Context,c:Creature,cmd:Extract<Command,{type:'item'}
   const t=get(ctx.s,cmd.target??c.id),id=cmd.item
   requireRule(Object.hasOwn(items,id)&&Object.hasOwn(c.inventory,id)&&c.inventory[id]!>0,'ITEM','Unavailable item')
   const item=items[id]!
-  requireRule(!t.dead&&distance(c,t)<=5&&(item.kind!=='torch'||c===t),'TARGET','Choose an adjacent living target')
+  requireRule(!t.dead&&touches(ctx.s,c,t)&&(item.kind!=='torch'||c===t),'TARGET','Choose an adjacent living target')
   if(item.kind==='torch'&&c.interaction) c.interaction--
   else {
     requireRule(c.action,'ACTION','No action left')

@@ -4,9 +4,39 @@ import {budget,distance,sees,stepCost,neighbors,occupied,cover,key,light} from '
 import {apply} from './engine'
 import {legalActions,reachableTiles} from './queries'
 
+/** The first stretch of the shortest way around walls to a place where an enemy can be attacked. */
+function around(s:State,c:Creature,enemies:Creature[]):Command|null {
+  const shoots=!!c.casting||Object.values(c.attacks).some(w=>w.range&&!w.thrown),left=budget(c)
+  const ready=(p:Point)=>{
+    const me={...c,pos:p}
+    return enemies.some(e=>distance(me,e)<=(shoots?60:5)&&isFinite(cover(s,me,e))&&(!shoots||distance(me,e)>5||distance(c,e)<=5))
+  }
+  type Step={at:Point,cost:number,prev:Step|null}
+  const best=new Map([[key(c.pos),0]]),queue:Step[]=[{at:c.pos,cost:0,prev:null}]
+  let goal:Step|null=null
+  while(queue.length) {
+    let i=0
+    for(let j=1;j<queue.length;j++) if(queue[j]!.cost<queue[i]!.cost) i=j
+    const step=queue.splice(i,1)[0]!
+    if(step.cost>best.get(key(step.at))!) continue
+    if(step.prev&&!occupied(s,c,step.at).length&&ready(step.at)) {goal=step;break}
+    for(const at of neighbors(step.at)) {
+      const cost=step.cost+stepCost(s,c,step.at,at,false)
+      if(isFinite(cost)&&cost<(best.get(key(at))??Infinity)) {best.set(key(at),cost);queue.push({at,cost,prev:step})}
+    }
+  }
+  for(;goal?.prev;goal=goal.prev) if(goal.cost<=left&&!occupied(s,c,goal.at).length) {
+    const path:Point[]=[]
+    for(let q:Step=goal;q.prev;q=q.prev) path.unshift(q.at)
+    return {type:'move',actor:c.id,path}
+  }
+  return null
+}
 function approach(s:State,c:Creature,enemies:Creature[]):Command|null {
   const left=budget(c)
   if(left<5||!enemies.length) return null
+  const way=around(s,c,enemies)
+  if(way) return way
   const actor=c.id
   const gap=(p:Point)=>Math.min(...enemies.map(e=>distance(c,e,p)))
   let from=c.pos,remaining=left

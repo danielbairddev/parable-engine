@@ -1,6 +1,6 @@
 import {saveEffect} from './health'
 import {all,active,has,condition,effect,get,change,requireRule,mod} from './model'
-import type {State,Creature,Point,Board,Context,Tile} from './model'
+import type {State,Creature,Point,Board,Context,Tile,Edge} from './model'
 
 export const key=(p:Point)=>p.x+','+p.y
 export const tile=(b:Board,p:Point):Tile=>b.tiles[key(p)]??{}
@@ -13,6 +13,16 @@ export function point(p:unknown):p is Point {
 export function blocked(b:Board,p:Point) {
   const t=tile(b,p)
   return !inside(b,p)||t.wall||t.door==='closed'
+}
+/** Whatever stands on the line between two squares that share a side. */
+export function between(b:Board,p:Point,q:Point):Edge|undefined {
+  return b.edges?.[p.x!==q.x?`v:${Math.max(p.x,q.x)},${p.y}`:`h:${p.x},${Math.max(p.y,q.y)}`]
+}
+const shut=(e:Edge|undefined)=>!!e&&(e.kind==='wall'||e.kind==='door'&&!e.open)
+/** Can feet cross between two squares that share a side? */
+const passable=(b:Board,p:Point,q:Point)=>{
+  const e=between(b,p,q)
+  return !shut(e)&&e?.kind!=='rail'
 }
 export const width=(c:Creature)=>c.size==='large'?2:1
 export const feet=(a:Point,b:Point)=>5*Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))
@@ -41,8 +51,14 @@ export function speed(c:Creature) {
 export const budget=(c:Creature)=>Math.max(0,speed(c)*(1+c.dash)-c.moved)
 export const sizeRank=(c:Creature)=>['tiny','small','medium','large'].indexOf(c.size)
 export function fits(s:State,c:Creature,p:Point) {
-  return cells(c,p).every(q=>!blocked(s.board,q))
+  const b=s.board
+  return cells(c,p).every(q=>!blocked(b,q)&&!tile(b,q).solid)&&(width(c)===1||
+    passable(b,p,{x:p.x+1,y:p.y})&&passable(b,p,{x:p.x,y:p.y+1})&&
+    passable(b,{x:p.x+1,y:p.y},{x:p.x+1,y:p.y+1})&&passable(b,{x:p.x,y:p.y+1},{x:p.x+1,y:p.y+1}))
 }
+/** Can a creature that fits in both places slide one square sideways without crossing a wall? */
+const slides=(s:State,c:Creature,from:Point,to:Point)=>cells(c,from).every(q=>
+  passable(s.board,q,{x:q.x+to.x-from.x,y:q.y+to.y-from.y}))
 export function occupied(s:State,c:Creature,p:Point) {
   return all(s).filter(t=>t.id!==c.id&&!t.dead&&t.type!=='object'&&distance(c,t,p)===0)
 }
@@ -52,7 +68,11 @@ export function stepCost(s:State,c:Creature,from:Point,to:Point,stop:boolean) {
     const held=get(s,effect(c,'holding')!.source)
     if(!fits(s,held,from)||occupied(s,held,from).some(t=>t!==c)||distance(c,held,to,from)===0) return Infinity
   }
-  if(from.x!==to.x&&from.y!==to.y && (!fits(s,c,{x:from.x,y:to.y})||!fits(s,c,{x:to.x,y:from.y}))) return Infinity
+  if(from.x!==to.x&&from.y!==to.y) {
+    // A diagonal step needs both ways around the corner to be open.
+    for(const via of [{x:from.x,y:to.y},{x:to.x,y:from.y}])
+      if(!fits(s,c,via)||!slides(s,c,from,via)||!slides(s,c,via,to)) return Infinity
+  } else if(!slides(s,c,from,to)) return Infinity
   const others=occupied(s,c,to)
   if(stop && others.length) return Infinity
   for(const t of others) {
@@ -100,33 +120,47 @@ export function move(ctx:Context,c:Creature,path:Point[],stop=true) {
     change(ctx,c,'move',key(p))
   }
 }
-export function door(ctx:Context,c:Creature,at:Point) {
-  const t=tile(ctx.s.board,at)
-  requireRule(t.door && cells(c).some(p=>feet(p,at)===5),'DOOR','Door must be adjacent')
-  requireRule(!all(ctx.s).some(t=>!t.dead&&cells(t).some(p=>feet(p,at)===0)),'OCCUPIED','Occupied doorway')
+export function door(ctx:Context,c:Creature,at:Point,side?:'top'|'left') {
+  const t=tile(ctx.s.board,at),id=(side==='top'?'h:':'v:')+key(at),edge=side?ctx.s.board.edges?.[id]:undefined
+  if(side) {
+    const beyond=side==='top'?{x:at.x,y:at.y-1}:{x:at.x-1,y:at.y}
+    requireRule(edge?.kind==='door'&&cells(c).some(p=>feet(p,at)===0||feet(p,beyond)===0),'DOOR','Stand next to the door')
+  } else {
+    requireRule(t.door && cells(c).some(p=>feet(p,at)===5),'DOOR','Door must be adjacent')
+    requireRule(!all(ctx.s).some(t=>!t.dead&&cells(t).some(p=>feet(p,at)===0)),'OCCUPIED','Occupied doorway')
+  }
   if(c.interaction) c.interaction--
   else {
     requireRule(c.action,'ACTION','Object interaction already spent')
     c.action--
+  }
+  if(edge?.kind==='door') {
+    edge.open=!edge.open
+    change(ctx,c,'door '+id,edge.open?'open':'closed')
+    return
   }
   t.door=t.door==='open'?'closed':'open'
   change(ctx,c,'door '+key(at),t.door)
 }
 // Trace between tile centers. At an exact vertex both adjacent walls together obscure sight.
 function ray(s:State,a:Point,b:Point,cover:boolean) {
+  const board=s.board,wall=(p:Point,q:Point)=>shut(between(board,p,q))
   const dx=Math.abs(b.x-a.x),dy=Math.abs(b.y-a.y)
   const sx=Math.sign(b.x-a.x),sy=Math.sign(b.y-a.y)
   let x=a.x,y=a.y,i=0,j=0,value=0
   while(x!==b.x||y!==b.y) {
     const delta=(1+2*i)*dy-(1+2*j)*dx
     if(delta===0) {
-      const left=blocked(s.board,{x:x+sx,y}),right=blocked(s.board,{x,y:y+sy})
+      const here={x,y},to={x:x+sx,y:y+sy},l={x:x+sx,y},r={x,y:y+sy}
+      const left=blocked(board,l)||wall(here,l)||wall(l,to),right=blocked(board,r)||wall(here,r)||wall(r,to)
       if(left&&right) return Infinity
       if(left||right) value=Math.max(value,2)
     }
+    const last={x,y}
     if(delta<=0) {x+=sx;i++}
     if(delta>=0) {y+=sy;j++}
     const p={x,y}
+    if(delta&&wall(last,p)) return Infinity
     if(blocked(s.board,p)) return Infinity
     if(cover) {
       value=Math.max(value,tile(s.board,p).cover??0)
@@ -139,6 +173,8 @@ function ray(s:State,a:Point,b:Point,cover:boolean) {
 export function cover(s:State,c:Creature,t:Creature) {
   return Math.min(...cells(c).flatMap(p=>cells(t).map(q=>ray(s,p,q,true))))
 }
+/** Close enough to touch, with no wall in between. */
+export const touches=(s:State,c:Creature,t:Creature)=>c===t||distance(c,t)<=5&&isFinite(cover(s,c,t))
 export function light(s:State,p:Point) {
   const base=tile(s.board,p).light??s.board.light
   if(base==='bright') return base

@@ -1,0 +1,12 @@
+/** What a place is made of. Campaign maps are written with these types. */
+import type { Board } from '../../rules-engine/src/index';
+
+export interface Prop {
+  id?: string; sprite: string;
+  /** Where its feet are, in squares. */
+  x: number; y: number;
+  /** Something to sit on: whoever is in its square is drawn on top of it. */ seat?: boolean;
+  flat?: boolean; /** Hangs on the wall behind it, and vanishes when that wall is cut away. */ wall?: boolean; hidden?: boolean; shadow?: boolean;
+}
+export interface Light { x: number; y: number; radius: number; color: [number, number, number]; flame?: [number, number]; steady?: boolean }
+export interface GameMap { w: number; h: number; rooms: (string | null)[]; names: Record<string, string>; /** Rooms with daylight or many lamps. */ bright: string[]; floors: string[]; props: Prop[]; lights: Light[]; board: Board; /** Rooms that don't belong to the level their light suggests. */ level?: Record<string, string>; /** Which wall art a room's walls use. */ wall?(room: string, x: number): string }

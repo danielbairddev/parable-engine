@@ -1,11 +1,24 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Dungeon test room</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Parable</title></head>
 <body>
-<canvas id="view"></canvas>
-<p id="help">Click or WASD to walk. 1–4 to change leader. Click Glowkindle to talk, or press E nearby.</p>
-<p id="job" hidden></p>
-<div id="hud"><section id="talk" aria-label="Conversation" hidden></section><div id="party"></div></div>
+<canvas id="view"></canvas><canvas id="over"></canvas>
+<div id="ui" hidden>
+  <header id="place"></header>
+  <nav id="tools" aria-label="Menus"></nav>
+  <div id="order" aria-label="Turn order" hidden></div>
+  <div id="told" role="status" hidden></div>
+  <aside id="feed" aria-label="What happened"><div class="lines" aria-live="polite"></div><div id="dispute"></div><form><input maxlength="300" aria-label="Tell the Dungeon Master what you do"><span class="dm"></span></form></aside>
+  <div id="bar"><div id="toast" role="status" hidden></div><button id="free" type="button" title="Follow the party again (F)" hidden>Free camera. Follow the party <kbd>F</kbd></button><div id="turn"></div><div id="party"></div><div id="actions"></div></div>
+  <section id="talk" aria-label="Conversation" hidden></section>
+  <div id="held" role="status" hidden><i></i><b></b><p></p><button type="button">Carry on without it <kbd>Esc</kbd></button></div>
+  <div id="tip" hidden></div>
+</div>
+<div id="cover" hidden><section id="card" role="dialog" aria-modal="true"></section></div>
+<div id="title"></div>
+<div id="fresh" role="status" hidden></div>
+<button id="flag" type="button" title="Report a problem or idea (B)">Feedback</button>
+<div id="report" role="dialog" aria-modal="true" aria-label="Feedback" hidden></div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

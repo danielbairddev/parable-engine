@@ -11,6 +11,12 @@ const webbed=()=>{
   s.order=['wizard','sp','fighter']
   return s
 }
+test('venom that drops someone to 0 never kills outright, however strong',()=>{
+  const f=Object.assign(hero('fighter',{x:1,y:1}),{hp:7,maxHp:7})
+  // Of 7 hit points, the bite leaves 1 or 2, and 15 poison is more than enough for instant death by damage alone.
+  const s=play(fight(monster('centipede','bug',{x:2,y:1}),f),{type:'attack',actor:'bug',target:'fighter',attack:'bite'},[19,3,2,5,5,5]).state
+  expect(s.creatures.fighter).toMatchObject({hp:0,dead:false,stable:true})
+})
 test('poison only stabilizes someone it knocked out itself',()=>{
   const bitten=(hp:number,dice:number[])=>{
     const f=hero('fighter',{x:1,y:1})

@@ -16,8 +16,14 @@ export type Damage = 'acid'|'bludgeoning'|'cold'|'fire'|'force'|'lightning'|'nec
   'piercing'|'poison'|'psychic'|'radiant'|'slashing'|'thunder'
 export type SaveEffect = {ability:Ability, dc:number, dice:Dice, damage:Damage, half?:boolean, stabilize?:boolean}
 export type Tile = {wall?:boolean, door?:'open'|'closed', difficult?:boolean, cover?:2|5,
-  light?:'bright'|'dim'|'dark', source?:number, trap?:SaveEffect & {repeat:boolean}, lair?:boolean}
-export type Board = {width:number,height:number, light:'bright'|'dim'|'dark', tiles:Record<string,Tile>}
+  light?:'bright'|'dim'|'dark', source?:number, trap?:SaveEffect & {repeat:boolean}, lair?:boolean,
+  /** Furniture: nobody can stand here, but it can be seen and shot over. */
+  solid?:boolean}
+/** Something standing on the line between two squares. A rail stops feet but not sight. */
+export type Edge = {kind:'wall'|'rail'}|{kind:'door',open:boolean}
+export type Board = {width:number,height:number, light:'bright'|'dim'|'dark', tiles:Record<string,Tile>,
+  /** Keyed 'h:x,y' for the line above square x,y and 'v:x,y' for the line to its left. */
+  edges?:Record<string,Edge>}
 export type Weapon = {
   name:string, dice:Dice, damage:Damage, hit?:number, ability?:Ability, finesse?:boolean,
   light?:boolean, range?:[number,number], thrown?:boolean, versatile?:number, ammo?:boolean,
@@ -52,7 +58,7 @@ export type Command =
   | {type:'ready',actor:string,trigger:'move'|'attack'|'cast',command:Command}
   | {type:'preserve',actor:string,healing:Record<string,number>}
   | {type:'turnUndead',actor:string}
-  | {type:'door',actor:string,at:Point}
+  | {type:'door',actor:string,at:Point,side?:'top'|'left'}
   | {type:'item',actor:string,item:string,target?:string}
   | {type:'cast',actor:string,spell:string,targets:string[],at?:Point}
   | {type:'respond',actor:string,choice:number}

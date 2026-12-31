@@ -1,7 +1,7 @@
 import {all,active,add,get,mod,current,remove,change,condition,requireRule,effect} from './model'
 import type {Context,Creature,Command} from './model'
 import {roll,d20,check,contest,passive,sources} from './dice'
-import {speed,distance,sees,sizeRank,stepCost} from './grid'
+import {speed,distance,sees,sizeRank,stepCost,touches} from './grid'
 import {advance,deathSave,stabilize,stopConcentration} from './health'
 export function cleanup(ctx:Context) {
   const s=ctx.s
@@ -168,7 +168,7 @@ export function maneuvers(ctx:Context,c:Creature,cmd:Command) {
     }
     case 'grapple':case 'shove':case 'help':case 'stabilize':case 'wake': {
       const t=get(s,cmd.target)
-      requireRule(t!==c&&!t.dead&&!t.hidden&&distance(c,t)<=5,'TARGET','Need an adjacent creature')
+      requireRule(t!==c&&!t.dead&&!t.hidden&&touches(s,c,t),'TARGET','Need an adjacent creature')
       spend(c)
       if(cmd.type==='help') {
         if(t.team===c.team) add(t,'help',c.id)

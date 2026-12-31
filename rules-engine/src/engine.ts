@@ -53,8 +53,8 @@ function validate(input:unknown):asserts input is Command {
         Object.values(cmd.healing).every(n=>integer(n,1,10)),'HEAL','Allocate whole hit points')
       break
     case 'door':
-      fields(['at'])
-      requireRule(point(cmd.at),'POINT','Invalid door position')
+      fields(['at','side'])
+      requireRule(point(cmd.at)&&(!('side' in cmd)||cmd.side==='top'||cmd.side==='left'),'POINT','Invalid door position')
       break
     case 'item':
       fields(['item','target'])
@@ -136,7 +136,7 @@ function execute(ctx:Context,cmd:Command) {
     case 'rest':rest(ctx,c,cmd.long,cmd.dice,cmd.recover);break
     case 'wait':advance(ctx,cmd.seconds);change(ctx,c,'wait',cmd.seconds);break
     case 'move': walk(ctx,c,cmd); break
-    case 'door': door(ctx,c,cmd.at); break
+    case 'door': door(ctx,c,cmd.at,cmd.side); break
     case 'check': case 'save':
       requireRule(cmd.type==='check'||!cmd.guidance&&!cmd.smell,'SAVE','Guidance and smell apply only to checks')
       {

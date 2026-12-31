@@ -71,13 +71,16 @@ export function hero(role:Role,pos:Point,level:1|2=1,id:string=role) {
     c.armor=copy(armors.chain!)
     c.shield=true
   }
+  // Background and class skills beyond the ones each role below adds for itself.
+  if(role==='cleric') c.training={insight:1,persuasion:1,medicine:1}
   if(role==='fighter') {
+    c.training={athletics:1,intimidation:1,survival:1}
     c.wind=true
     if(level===2) c.features.push('Action Surge')
   }
   if(role==='rogue') {
     c.armor=copy(armors.leather!)
-    c.training={stealth:2,perception:2}
+    c.training={stealth:2,perception:2,deception:1,sleightOfHand:1,investigation:1}
     c.size='small'
     c.speed=25
     c.inventory.arrows=20
@@ -90,7 +93,7 @@ export function hero(role:Role,pos:Point,level:1|2=1,id:string=role) {
     c.spells=Object.fromEntries(d.magic.map(key=>[key,copy(spells[key]!)]))
     if(role==='wizard') {
       c.recovery=true
-      c.training.perception=1
+      c.training={perception:1,arcana:1,history:1,investigation:1}
     } else {
       c.speed=25
       c.resist.push('poison')

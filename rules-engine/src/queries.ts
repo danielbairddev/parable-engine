@@ -153,6 +153,8 @@ function* candidates(s:State,c:Creature):Generator<Command> {
     prepared.push(cmd)
   }
   for(const at of cells(c).flatMap(neighbors)) if(tile(s.board,at).door) yield {type:'door',actor,at}
+  for(const at of cells(c).flatMap(p=>[p,{x:p.x+1,y:p.y},{x:p.x,y:p.y+1}])) for(const side of ['top','left'] as const)
+    if(s.board.edges?.[(side==='top'?'h:':'v:')+key(at)]?.kind==='door') yield {type:'door',actor,at,side}
   for(const t of list) {
     const target=t.id
     if(c!==t&&distance(c,t)<=5) {

@@ -57,7 +57,8 @@ export function damage(ctx:Context,c:Creature,amount:number,type:Damage,critical
     return
   }
   if(!c.hp) {
-    if(c.type!=='hero'||loss-before>=c.maxHp) die(ctx,c)
+    // A venom that leaves its victim stable does so however much damage it did.
+    if(c.type!=='hero'||(loss-before>=c.maxHp&&!(venom&&before))) die(ctx,c)
     else {
       add(c,'dying',c.id,'unconscious')
       // Falling unconscious also knocks you down, and waking up does not stand you back up.

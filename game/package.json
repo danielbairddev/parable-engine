@@ -1,1 +1,1 @@
-{"name":"dnd-game","private":true,"type":"module","scripts":{"dev":"vite","build":"tsc --noEmit && vite build","test":"vitest run"},"devDependencies":{"typescript":"^5.9.3","vite":"^6.4.6","vitest":"^3.2.7"}}
+{"name":"dnd-game","private":true,"type":"module","scripts":{"dev":"vite","build":"tsc --noEmit && vite build","test":"vitest run","prelude":"vite-node tools/prelude.ts"},"devDependencies":{"@types/node":"^20.19.43","typescript":"^5.9.3","vite":"^6.4.6","vitest":"^3.2.7"}}
