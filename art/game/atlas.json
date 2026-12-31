@@ -1,0 +1,1288 @@
+{
+ "tile": 24,
+ "cell": 64,
+ "anchor": [
+  32,
+  60
+ ],
+ "sprites": {
+  "giant_rat_down": {
+   "sheet": "creatures.png",
+   "x": 0,
+   "y": 0,
+   "size": [
+    35,
+    27
+   ]
+  },
+  "giant_rat_left": {
+   "sheet": "creatures.png",
+   "x": 64,
+   "y": 0,
+   "size": [
+    51,
+    25
+   ]
+  },
+  "giant_rat_right": {
+   "sheet": "creatures.png",
+   "x": 128,
+   "y": 0,
+   "size": [
+    53,
+    25
+   ]
+  },
+  "giant_rat_up": {
+   "sheet": "creatures.png",
+   "x": 192,
+   "y": 0,
+   "size": [
+    32,
+    32
+   ]
+  },
+  "giant_centipede_down": {
+   "sheet": "creatures.png",
+   "x": 0,
+   "y": 64,
+   "size": [
+    26,
+    30
+   ]
+  },
+  "giant_centipede_left": {
+   "sheet": "creatures.png",
+   "x": 64,
+   "y": 64,
+   "size": [
+    54,
+    19
+   ]
+  },
+  "giant_centipede_right": {
+   "sheet": "creatures.png",
+   "x": 128,
+   "y": 64,
+   "size": [
+    54,
+    19
+   ]
+  },
+  "giant_centipede_up": {
+   "sheet": "creatures.png",
+   "x": 192,
+   "y": 64,
+   "size": [
+    22,
+    38
+   ]
+  },
+  "fire_spider_down": {
+   "sheet": "creatures.png",
+   "x": 0,
+   "y": 128,
+   "size": [
+    48,
+    33
+   ]
+  },
+  "fire_spider_left": {
+   "sheet": "creatures.png",
+   "x": 64,
+   "y": 128,
+   "size": [
+    47,
+    32
+   ]
+  },
+  "fire_spider_right": {
+   "sheet": "creatures.png",
+   "x": 128,
+   "y": 128,
+   "size": [
+    47,
+    32
+   ]
+  },
+  "fire_spider_up": {
+   "sheet": "creatures.png",
+   "x": 192,
+   "y": 128,
+   "size": [
+    48,
+    26
+   ]
+  },
+  "glowkindle_down": {
+   "sheet": "creatures.png",
+   "x": 0,
+   "y": 192,
+   "size": [
+    31,
+    35
+   ]
+  },
+  "glowkindle_left": {
+   "sheet": "creatures.png",
+   "x": 64,
+   "y": 192,
+   "size": [
+    31,
+    35
+   ]
+  },
+  "glowkindle_right": {
+   "sheet": "creatures.png",
+   "x": 128,
+   "y": 192,
+   "size": [
+    31,
+    35
+   ]
+  },
+  "glowkindle_up": {
+   "sheet": "creatures.png",
+   "x": 192,
+   "y": 192,
+   "size": [
+    31,
+    35
+   ]
+  },
+  "fighter_down_0": {
+   "sheet": "fighter.png",
+   "x": 0,
+   "y": 0,
+   "size": [
+    33,
+    33
+   ]
+  },
+  "fighter_down_1": {
+   "sheet": "fighter.png",
+   "x": 64,
+   "y": 0,
+   "size": [
+    33,
+    33
+   ]
+  },
+  "fighter_down": {
+   "sheet": "fighter.png",
+   "x": 64,
+   "y": 0,
+   "size": [
+    33,
+    33
+   ]
+  },
+  "fighter_down_2": {
+   "sheet": "fighter.png",
+   "x": 128,
+   "y": 0,
+   "size": [
+    31,
+    34
+   ]
+  },
+  "fighter_down_3": {
+   "sheet": "fighter.png",
+   "x": 192,
+   "y": 0,
+   "size": [
+    33,
+    33
+   ]
+  },
+  "fighter_left_0": {
+   "sheet": "fighter.png",
+   "x": 0,
+   "y": 64,
+   "size": [
+    27,
+    34
+   ]
+  },
+  "fighter_left_1": {
+   "sheet": "fighter.png",
+   "x": 64,
+   "y": 64,
+   "size": [
+    27,
+    35
+   ]
+  },
+  "fighter_left": {
+   "sheet": "fighter.png",
+   "x": 64,
+   "y": 64,
+   "size": [
+    27,
+    35
+   ]
+  },
+  "fighter_left_2": {
+   "sheet": "fighter.png",
+   "x": 128,
+   "y": 64,
+   "size": [
+    28,
+    34
+   ]
+  },
+  "fighter_left_3": {
+   "sheet": "fighter.png",
+   "x": 192,
+   "y": 64,
+   "size": [
+    27,
+    35
+   ]
+  },
+  "fighter_right_0": {
+   "sheet": "fighter.png",
+   "x": 0,
+   "y": 128,
+   "size": [
+    27,
+    34
+   ]
+  },
+  "fighter_right_1": {
+   "sheet": "fighter.png",
+   "x": 64,
+   "y": 128,
+   "size": [
+    27,
+    36
+   ]
+  },
+  "fighter_right": {
+   "sheet": "fighter.png",
+   "x": 64,
+   "y": 128,
+   "size": [
+    27,
+    36
+   ]
+  },
+  "fighter_right_2": {
+   "sheet": "fighter.png",
+   "x": 128,
+   "y": 128,
+   "size": [
+    27,
+    34
+   ]
+  },
+  "fighter_right_3": {
+   "sheet": "fighter.png",
+   "x": 192,
+   "y": 128,
+   "size": [
+    26,
+    35
+   ]
+  },
+  "fighter_up_0": {
+   "sheet": "fighter.png",
+   "x": 0,
+   "y": 192,
+   "size": [
+    33,
+    33
+   ]
+  },
+  "fighter_up_1": {
+   "sheet": "fighter.png",
+   "x": 64,
+   "y": 192,
+   "size": [
+    31,
+    34
+   ]
+  },
+  "fighter_up": {
+   "sheet": "fighter.png",
+   "x": 64,
+   "y": 192,
+   "size": [
+    31,
+    34
+   ]
+  },
+  "fighter_up_2": {
+   "sheet": "fighter.png",
+   "x": 128,
+   "y": 192,
+   "size": [
+    32,
+    33
+   ]
+  },
+  "fighter_up_3": {
+   "sheet": "fighter.png",
+   "x": 192,
+   "y": 192,
+   "size": [
+    32,
+    34
+   ]
+  },
+  "wizard_down_0": {
+   "sheet": "wizard.png",
+   "x": 0,
+   "y": 0,
+   "size": [
+    31,
+    43
+   ]
+  },
+  "wizard_down_1": {
+   "sheet": "wizard.png",
+   "x": 64,
+   "y": 0,
+   "size": [
+    31,
+    43
+   ]
+  },
+  "wizard_down": {
+   "sheet": "wizard.png",
+   "x": 64,
+   "y": 0,
+   "size": [
+    31,
+    43
+   ]
+  },
+  "wizard_down_2": {
+   "sheet": "wizard.png",
+   "x": 128,
+   "y": 0,
+   "size": [
+    31,
+    43
+   ]
+  },
+  "wizard_down_3": {
+   "sheet": "wizard.png",
+   "x": 192,
+   "y": 0,
+   "size": [
+    31,
+    43
+   ]
+  },
+  "wizard_left_0": {
+   "sheet": "wizard.png",
+   "x": 0,
+   "y": 64,
+   "size": [
+    28,
+    44
+   ]
+  },
+  "wizard_left_1": {
+   "sheet": "wizard.png",
+   "x": 64,
+   "y": 64,
+   "size": [
+    28,
+    45
+   ]
+  },
+  "wizard_left": {
+   "sheet": "wizard.png",
+   "x": 64,
+   "y": 64,
+   "size": [
+    28,
+    45
+   ]
+  },
+  "wizard_left_2": {
+   "sheet": "wizard.png",
+   "x": 128,
+   "y": 64,
+   "size": [
+    26,
+    44
+   ]
+  },
+  "wizard_left_3": {
+   "sheet": "wizard.png",
+   "x": 192,
+   "y": 64,
+   "size": [
+    27,
+    45
+   ]
+  },
+  "wizard_right_0": {
+   "sheet": "wizard.png",
+   "x": 0,
+   "y": 128,
+   "size": [
+    28,
+    42
+   ]
+  },
+  "wizard_right_1": {
+   "sheet": "wizard.png",
+   "x": 64,
+   "y": 128,
+   "size": [
+    27,
+    44
+   ]
+  },
+  "wizard_right": {
+   "sheet": "wizard.png",
+   "x": 64,
+   "y": 128,
+   "size": [
+    27,
+    44
+   ]
+  },
+  "wizard_right_2": {
+   "sheet": "wizard.png",
+   "x": 128,
+   "y": 128,
+   "size": [
+    28,
+    43
+   ]
+  },
+  "wizard_right_3": {
+   "sheet": "wizard.png",
+   "x": 192,
+   "y": 128,
+   "size": [
+    27,
+    44
+   ]
+  },
+  "wizard_up_0": {
+   "sheet": "wizard.png",
+   "x": 0,
+   "y": 192,
+   "size": [
+    27,
+    44
+   ]
+  },
+  "wizard_up_1": {
+   "sheet": "wizard.png",
+   "x": 64,
+   "y": 192,
+   "size": [
+    28,
+    45
+   ]
+  },
+  "wizard_up": {
+   "sheet": "wizard.png",
+   "x": 64,
+   "y": 192,
+   "size": [
+    28,
+    45
+   ]
+  },
+  "wizard_up_2": {
+   "sheet": "wizard.png",
+   "x": 128,
+   "y": 192,
+   "size": [
+    28,
+    44
+   ]
+  },
+  "wizard_up_3": {
+   "sheet": "wizard.png",
+   "x": 192,
+   "y": 192,
+   "size": [
+    28,
+    44
+   ]
+  },
+  "rogue_down_0": {
+   "sheet": "rogue.png",
+   "x": 0,
+   "y": 0,
+   "size": [
+    30,
+    33
+   ]
+  },
+  "rogue_down_1": {
+   "sheet": "rogue.png",
+   "x": 64,
+   "y": 0,
+   "size": [
+    27,
+    32
+   ]
+  },
+  "rogue_down": {
+   "sheet": "rogue.png",
+   "x": 64,
+   "y": 0,
+   "size": [
+    27,
+    32
+   ]
+  },
+  "rogue_down_2": {
+   "sheet": "rogue.png",
+   "x": 128,
+   "y": 0,
+   "size": [
+    30,
+    32
+   ]
+  },
+  "rogue_down_3": {
+   "sheet": "rogue.png",
+   "x": 192,
+   "y": 0,
+   "size": [
+    29,
+    32
+   ]
+  },
+  "rogue_left_0": {
+   "sheet": "rogue.png",
+   "x": 0,
+   "y": 64,
+   "size": [
+    28,
+    32
+   ]
+  },
+  "rogue_left_1": {
+   "sheet": "rogue.png",
+   "x": 64,
+   "y": 64,
+   "size": [
+    25,
+    31
+   ]
+  },
+  "rogue_left": {
+   "sheet": "rogue.png",
+   "x": 64,
+   "y": 64,
+   "size": [
+    25,
+    31
+   ]
+  },
+  "rogue_left_2": {
+   "sheet": "rogue.png",
+   "x": 128,
+   "y": 64,
+   "size": [
+    27,
+    32
+   ]
+  },
+  "rogue_left_3": {
+   "sheet": "rogue.png",
+   "x": 192,
+   "y": 64,
+   "size": [
+    26,
+    31
+   ]
+  },
+  "rogue_right_0": {
+   "sheet": "rogue.png",
+   "x": 0,
+   "y": 128,
+   "size": [
+    28,
+    32
+   ]
+  },
+  "rogue_right_1": {
+   "sheet": "rogue.png",
+   "x": 64,
+   "y": 128,
+   "size": [
+    25,
+    31
+   ]
+  },
+  "rogue_right": {
+   "sheet": "rogue.png",
+   "x": 64,
+   "y": 128,
+   "size": [
+    25,
+    31
+   ]
+  },
+  "rogue_right_2": {
+   "sheet": "rogue.png",
+   "x": 128,
+   "y": 128,
+   "size": [
+    29,
+    32
+   ]
+  },
+  "rogue_right_3": {
+   "sheet": "rogue.png",
+   "x": 192,
+   "y": 128,
+   "size": [
+    26,
+    31
+   ]
+  },
+  "rogue_up_0": {
+   "sheet": "rogue.png",
+   "x": 0,
+   "y": 192,
+   "size": [
+    28,
+    32
+   ]
+  },
+  "rogue_up_1": {
+   "sheet": "rogue.png",
+   "x": 64,
+   "y": 192,
+   "size": [
+    26,
+    32
+   ]
+  },
+  "rogue_up": {
+   "sheet": "rogue.png",
+   "x": 64,
+   "y": 192,
+   "size": [
+    26,
+    32
+   ]
+  },
+  "rogue_up_2": {
+   "sheet": "rogue.png",
+   "x": 128,
+   "y": 192,
+   "size": [
+    28,
+    32
+   ]
+  },
+  "rogue_up_3": {
+   "sheet": "rogue.png",
+   "x": 192,
+   "y": 192,
+   "size": [
+    26,
+    32
+   ]
+  },
+  "cleric_down_0": {
+   "sheet": "cleric.png",
+   "x": 0,
+   "y": 0,
+   "size": [
+    31,
+    35
+   ]
+  },
+  "cleric_down_1": {
+   "sheet": "cleric.png",
+   "x": 64,
+   "y": 0,
+   "size": [
+    30,
+    34
+   ]
+  },
+  "cleric_down": {
+   "sheet": "cleric.png",
+   "x": 64,
+   "y": 0,
+   "size": [
+    30,
+    34
+   ]
+  },
+  "cleric_down_2": {
+   "sheet": "cleric.png",
+   "x": 128,
+   "y": 0,
+   "size": [
+    32,
+    35
+   ]
+  },
+  "cleric_down_3": {
+   "sheet": "cleric.png",
+   "x": 192,
+   "y": 0,
+   "size": [
+    30,
+    34
+   ]
+  },
+  "cleric_left_0": {
+   "sheet": "cleric.png",
+   "x": 0,
+   "y": 64,
+   "size": [
+    32,
+    36
+   ]
+  },
+  "cleric_left_1": {
+   "sheet": "cleric.png",
+   "x": 64,
+   "y": 64,
+   "size": [
+    29,
+    35
+   ]
+  },
+  "cleric_left": {
+   "sheet": "cleric.png",
+   "x": 64,
+   "y": 64,
+   "size": [
+    29,
+    35
+   ]
+  },
+  "cleric_left_2": {
+   "sheet": "cleric.png",
+   "x": 128,
+   "y": 64,
+   "size": [
+    31,
+    36
+   ]
+  },
+  "cleric_left_3": {
+   "sheet": "cleric.png",
+   "x": 192,
+   "y": 64,
+   "size": [
+    29,
+    35
+   ]
+  },
+  "cleric_right_0": {
+   "sheet": "cleric.png",
+   "x": 0,
+   "y": 128,
+   "size": [
+    31,
+    36
+   ]
+  },
+  "cleric_right_1": {
+   "sheet": "cleric.png",
+   "x": 64,
+   "y": 128,
+   "size": [
+    28,
+    34
+   ]
+  },
+  "cleric_right": {
+   "sheet": "cleric.png",
+   "x": 64,
+   "y": 128,
+   "size": [
+    28,
+    34
+   ]
+  },
+  "cleric_right_2": {
+   "sheet": "cleric.png",
+   "x": 128,
+   "y": 128,
+   "size": [
+    31,
+    36
+   ]
+  },
+  "cleric_right_3": {
+   "sheet": "cleric.png",
+   "x": 192,
+   "y": 128,
+   "size": [
+    28,
+    34
+   ]
+  },
+  "cleric_up_0": {
+   "sheet": "cleric.png",
+   "x": 0,
+   "y": 192,
+   "size": [
+    33,
+    36
+   ]
+  },
+  "cleric_up_1": {
+   "sheet": "cleric.png",
+   "x": 64,
+   "y": 192,
+   "size": [
+    30,
+    35
+   ]
+  },
+  "cleric_up": {
+   "sheet": "cleric.png",
+   "x": 64,
+   "y": 192,
+   "size": [
+    30,
+    35
+   ]
+  },
+  "cleric_up_2": {
+   "sheet": "cleric.png",
+   "x": 128,
+   "y": 192,
+   "size": [
+    31,
+    36
+   ]
+  },
+  "cleric_up_3": {
+   "sheet": "cleric.png",
+   "x": 192,
+   "y": 192,
+   "size": [
+    30,
+    35
+   ]
+  },
+  "barrel": {
+   "sheet": "props.png",
+   "x": 0,
+   "y": 0,
+   "size": [
+    25,
+    36
+   ]
+  },
+  "crates": {
+   "sheet": "props.png",
+   "x": 64,
+   "y": 0,
+   "size": [
+    23,
+    43
+   ]
+  },
+  "crate": {
+   "sheet": "props.png",
+   "x": 128,
+   "y": 0,
+   "size": [
+    24,
+    28
+   ]
+  },
+  "pot": {
+   "sheet": "props.png",
+   "x": 192,
+   "y": 0,
+   "size": [
+    21,
+    26
+   ]
+  },
+  "chest_open": {
+   "sheet": "props.png",
+   "x": 0,
+   "y": 64,
+   "size": [
+    28,
+    36
+   ]
+  },
+  "chest_closed": {
+   "sheet": "props.png",
+   "x": 64,
+   "y": 64,
+   "size": [
+    28,
+    28
+   ]
+  },
+  "brazier": {
+   "sheet": "props.png",
+   "x": 128,
+   "y": 64,
+   "size": [
+    30,
+    43
+   ]
+  },
+  "torch": {
+   "sheet": "props.png",
+   "x": 192,
+   "y": 64,
+   "size": [
+    11,
+    36
+   ]
+  },
+  "table": {
+   "sheet": "props.png",
+   "x": 0,
+   "y": 128,
+   "size": [
+    42,
+    32
+   ]
+  },
+  "stool": {
+   "sheet": "props.png",
+   "x": 64,
+   "y": 128,
+   "size": [
+    20,
+    25
+   ]
+  },
+  "bench": {
+   "sheet": "props.png",
+   "x": 128,
+   "y": 128,
+   "size": [
+    43,
+    23
+   ]
+  },
+  "weapon_rack": {
+   "sheet": "props.png",
+   "x": 192,
+   "y": 128,
+   "size": [
+    31,
+    38
+   ]
+  },
+  "straw": {
+   "sheet": "props.png",
+   "x": 0,
+   "y": 192,
+   "size": [
+    45,
+    30
+   ]
+  },
+  "chains": {
+   "sheet": "props.png",
+   "x": 64,
+   "y": 192,
+   "size": [
+    30,
+    25
+   ]
+  },
+  "cell_door_open": {
+   "sheet": "props.png",
+   "x": 128,
+   "y": 192,
+   "size": [
+    44,
+    49
+   ]
+  },
+  "cell_bars": {
+   "sheet": "props.png",
+   "x": 192,
+   "y": 192,
+   "size": [
+    45,
+    47
+   ]
+  },
+  "giant_rat_small_down": {
+   "sheet": "creatures_small.png",
+   "x": 0,
+   "y": 0,
+   "size": [
+    20,
+    16
+   ]
+  },
+  "giant_rat_small_left": {
+   "sheet": "creatures_small.png",
+   "x": 64,
+   "y": 0,
+   "size": [
+    28,
+    14
+   ]
+  },
+  "giant_rat_small_right": {
+   "sheet": "creatures_small.png",
+   "x": 128,
+   "y": 0,
+   "size": [
+    28,
+    14
+   ]
+  },
+  "giant_rat_small_up": {
+   "sheet": "creatures_small.png",
+   "x": 192,
+   "y": 0,
+   "size": [
+    18,
+    18
+   ]
+  },
+  "giant_centipede_small_down": {
+   "sheet": "creatures_small.png",
+   "x": 0,
+   "y": 64,
+   "size": [
+    15,
+    17
+   ]
+  },
+  "giant_centipede_small_left": {
+   "sheet": "creatures_small.png",
+   "x": 64,
+   "y": 64,
+   "size": [
+    29,
+    11
+   ]
+  },
+  "giant_centipede_small_right": {
+   "sheet": "creatures_small.png",
+   "x": 128,
+   "y": 64,
+   "size": [
+    29,
+    11
+   ]
+  },
+  "giant_centipede_small_up": {
+   "sheet": "creatures_small.png",
+   "x": 192,
+   "y": 64,
+   "size": [
+    13,
+    21
+   ]
+  }
+ },
+ "tiles": {
+  "floor": {
+   "sheet": "tiles.png",
+   "x": 0,
+   "y": 0,
+   "w": 96,
+   "h": 96
+  },
+  "floor_cracked": {
+   "sheet": "tiles.png",
+   "x": 96,
+   "y": 0,
+   "w": 96,
+   "h": 96
+  },
+  "floor_pale": {
+   "sheet": "tiles.png",
+   "x": 192,
+   "y": 0,
+   "w": 96,
+   "h": 96
+  },
+  "floor_cobble": {
+   "sheet": "tiles.png",
+   "x": 288,
+   "y": 0,
+   "w": 96,
+   "h": 96
+  },
+  "wall": {
+   "sheet": "tiles.png",
+   "x": 0,
+   "y": 96,
+   "w": 96,
+   "h": 96
+  },
+  "wall_cracked": {
+   "sheet": "tiles.png",
+   "x": 96,
+   "y": 96,
+   "w": 96,
+   "h": 96
+  },
+  "wall_window": {
+   "sheet": "tiles.png",
+   "x": 192,
+   "y": 96,
+   "w": 96,
+   "h": 96
+  },
+  "wall_ivy": {
+   "sheet": "tiles.png",
+   "x": 288,
+   "y": 96,
+   "w": 96,
+   "h": 96
+  },
+  "wall_door": {
+   "sheet": "tiles.png",
+   "x": 0,
+   "y": 192,
+   "w": 96,
+   "h": 96
+  },
+  "wall_arch": {
+   "sheet": "tiles.png",
+   "x": 96,
+   "y": 192,
+   "w": 96,
+   "h": 96
+  },
+  "wall_portcullis": {
+   "sheet": "tiles.png",
+   "x": 192,
+   "y": 192,
+   "w": 96,
+   "h": 96
+  },
+  "stairs": {
+   "sheet": "tiles.png",
+   "x": 288,
+   "y": 192,
+   "w": 96,
+   "h": 96
+  },
+  "water": {
+   "sheet": "tiles.png",
+   "x": 0,
+   "y": 288,
+   "w": 96,
+   "h": 96
+  },
+  "wall_top": {
+   "sheet": "tiles.png",
+   "x": 96,
+   "y": 288,
+   "w": 96,
+   "h": 96
+  },
+  "void": {
+   "sheet": "tiles.png",
+   "x": 192,
+   "y": 288,
+   "w": 96,
+   "h": 96
+  },
+  "floor_straw": {
+   "sheet": "tiles.png",
+   "x": 288,
+   "y": 288,
+   "w": 96,
+   "h": 96
+  },
+  "edge_back_0": {
+   "sheet": "edges.png",
+   "x": 0,
+   "y": 0,
+   "w": 24,
+   "h": 24
+  },
+  "edge_front_0": {
+   "sheet": "edges.png",
+   "x": 48,
+   "y": 0,
+   "w": 24,
+   "h": 24
+  },
+  "edge_left_0": {
+   "sheet": "edges.png",
+   "x": 0,
+   "y": 24,
+   "w": 24,
+   "h": 24
+  },
+  "edge_right_0": {
+   "sheet": "edges.png",
+   "x": 48,
+   "y": 24,
+   "w": 24,
+   "h": 24
+  },
+  "edge_back_1": {
+   "sheet": "edges.png",
+   "x": 24,
+   "y": 0,
+   "w": 24,
+   "h": 24
+  },
+  "edge_front_1": {
+   "sheet": "edges.png",
+   "x": 72,
+   "y": 0,
+   "w": 24,
+   "h": 24
+  },
+  "edge_left_1": {
+   "sheet": "edges.png",
+   "x": 24,
+   "y": 24,
+   "w": 24,
+   "h": 24
+  },
+  "edge_right_1": {
+   "sheet": "edges.png",
+   "x": 72,
+   "y": 24,
+   "w": 24,
+   "h": 24
+  },
+  "corner_back_left": {
+   "sheet": "edges.png",
+   "x": 0,
+   "y": 48,
+   "w": 24,
+   "h": 24
+  },
+  "corner_back_right": {
+   "sheet": "edges.png",
+   "x": 24,
+   "y": 48,
+   "w": 24,
+   "h": 24
+  },
+  "corner_front_left": {
+   "sheet": "edges.png",
+   "x": 48,
+   "y": 48,
+   "w": 24,
+   "h": 24
+  },
+  "corner_front_right": {
+   "sheet": "edges.png",
+   "x": 72,
+   "y": 48,
+   "w": 24,
+   "h": 24
+  }
+ }
+}
