@@ -103,7 +103,11 @@ describe('drinking what is there',()=>{
   it('takes the action of a hero in a fight, and no more',()=>{
     const g=start()
     deed({do:'monsters',to:'giantRat',n:1})
-    for(let i=0;i<1200&&!(g.fighting&&g.mine&&!g.acting);i++)t.step(.05)
+    for(let i=0;i<1200&&!(g.fighting&&g.mine&&!g.acting);i++){
+      // The rat may go first, and then a wizard is asked about Shield.
+      g.scene?.choices.at(-1)!.run()
+      t.step(.05)
+    }
     const me=g.mine!
     g.edit(me,c=>{c.action=1;c.moved=0;c.hp=c.maxHp})
     g.stash.push('Potion of growth')
