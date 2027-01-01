@@ -140,6 +140,7 @@ export function resolveHit(ctx:Context,cmd:Attack,info:NonNullable<Job['hit']>,c
     else c.ambushUsed=true
     mods.push({source:info.extra,value:roll(ctx,c,info.extra,{n:2*factor,sides:6}).total})
   }
+  if(effect(c,'enlarge')&&dice.n) mods.push({source:'Enlarged',value:roll(ctx,c,'Enlarged',{n:factor,sides:4}).total})
   let proneDC=w.proneDC
   const run=c.runUp
   if(w.charge&&run&&run.feet>=20&&current(ctx.s)===c.id&&

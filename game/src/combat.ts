@@ -28,7 +28,8 @@ const SPELLS: Record<string, [icon: number, tip: string]> = {
 const WEAPONS: Record<string, number> = { longsword: 0, handaxe: 1, staff: 2, shortsword: 3, shortbow: 4, mace: 5 };
 const ITEMS: Record<string, [string, number, string]> = {
   healing: ['Healing Potion', 24, 'Restores 2d4 + 2 hit points. Drink it, or give it to someone next to you.'], invisibility: ['Invisibility Potion', 25, 'Unseen for an hour, or until you attack or cast a spell.'],
-  vitality: ['Potion of Vitality', 26, 'Cures exhaustion, disease and poison. Hit dice heal their maximum for a day.'], torch: ['Torch', 37, 'Bright light to 20 ft for an hour.'],
+  vitality: ['Potion of Vitality', 26, 'Cures exhaustion, disease and poison. Hit dice heal their maximum for a day.'], enlargement: ['Potion of Enlargement', 26, 'Bigger and stronger for 1d4 hours: +1d4 damage with weapons, and advantage on everything that takes Strength.'],
+  torch: ['Torch', 37, 'Bright light to 20 ft for an hour.'],
 };
 export const itemName = (k: string) => ITEMS[k]?.[0] ?? k;
 

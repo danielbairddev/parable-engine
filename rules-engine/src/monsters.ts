@@ -82,7 +82,8 @@ export function breakWeb(ctx:Context,c:Creature) {
 }
 export const items:Record<string,Item>={
   healing:{kind:'healing',dice:{n:2,sides:4,bonus:2}},invisibility:{kind:'invisibility',duration:3600},
-  vitality:{kind:'vitality',duration:86400},torch:{kind:'torch',duration:3600}
+  vitality:{kind:'vitality',duration:86400},torch:{kind:'torch',duration:3600},
+  enlargement:{kind:'enlarge',hours:{n:1,sides:4}}
 }
 export function useItem(ctx:Context,c:Creature,cmd:Extract<Command,{type:'item'}>) {
   const t=get(ctx.s,cmd.target??c.id),id=cmd.item
@@ -97,6 +98,7 @@ export function useItem(ctx:Context,c:Creature,cmd:Extract<Command,{type:'item'}
   c.inventory[id]!--
   change(ctx,c,id,t.id)
   if(item.kind==='healing') heal(ctx,t,roll(ctx,c,id,item.dice).total)
+  else if(item.kind==='enlarge') add(t,'enlarge',c.id,undefined,ctx.s.time+3600*roll(ctx,c,id+' hours',item.hours).total)
   else {
     if(item.kind==='vitality') {
       t.exhaustion=0

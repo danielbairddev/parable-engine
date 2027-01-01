@@ -15,6 +15,7 @@ export function modifiers(c:Creature,key:Check,save=false):Modifier[] {
 }
 export function sources(c:Creature,key:Check,save=false,sense:boolean|'smell'|'hearing'|'sight'=false):Sources {
   const adv:string[]=[],dis:string[]=[]
+  if(effect(c,'enlarge')&&(isAbility(key)?key:skills[key])==='str') adv.push('Enlarged')
   if(!save) {
     if(condition(c,'poisoned')) dis.push('Poisoned')
     if(condition(c,'frightened')) dis.push('Frightened')

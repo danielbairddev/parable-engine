@@ -170,11 +170,11 @@ export class View {
   }
   private knows(x: number, y: number) { const m = this.game.story.map; return x >= 0 && y >= 0 && x < m.w && y < m.h && !!this.lighting.known[y * m.w + x]; }
 
-  sprite(name: string, x: number, y: number, o: { turn?: number; alpha?: number; flash?: string } = {}) {
+  sprite(name: string, x: number, y: number, o: { turn?: number; alpha?: number; flash?: string; scale?: number } = {}) {
     const s = sprites[name]; if (!s) return; const g = this.g, w = s.w ?? CELL, h = s.h ?? CELL, ax = s.ax ?? AX, ay = s.ay ?? AY;
     if (o.alpha !== undefined) g.globalAlpha = o.alpha;
     if (o.turn) { g.save(); g.translate(Math.round(x - this.at), Math.round(y - this.atY)); g.rotate(o.turn); g.drawImage(sheets[s.sheet], s.x, s.y, w, h, -ax, -ay + Math.round(s.size[1] / 2), w, h); g.restore(); }
-    else g.drawImage(sheets[s.sheet], s.x, s.y, w, h, Math.round(x - ax - this.at), Math.round(y - ay - this.atY), w, h);
+    else { const k = o.scale ?? 1; g.drawImage(sheets[s.sheet], s.x, s.y, w, h, Math.round(x - ax * k - this.at), Math.round(y - ay * k - this.atY), w * k, h * k); }
     g.globalAlpha = 1;
   }
   private atY = 0;
@@ -259,7 +259,7 @@ export class View {
       this.shadow(x, y, fallen ? 11 : w); const own = this.game.party.includes(u as Body), invisible = b.conds?.includes('Invisible') || own && b.hidden, load = own && !fallen ? this.game.bags.carried[u.id!] : undefined;
       if (this.game.fighting ? this.game.turn === u.id && !fallen : u === this.game.leader && !fallen) this.ring(x, y, w + 2, b.team && b.team !== 'party' ? '#ff7a66' : '#ffd678');
       if (fallen) { if (b.team === 'party' || (u as { down?: boolean }).down && !b.team || (b.id && this.game.town.look(b.id))) this.sprite(`${u.sprite}_down`, x, y - 5, { turn: Math.PI / 2, alpha: b.dead ? 0.55 : 1 }); else this.sprite(stand, x, y - 6, { turn: Math.PI, alpha: 0.85 }); }
-      else { const hop = pic === stand && u.moving && step % 2 ? 1 : 0; this.sprite(pic, x, y - hop - up, { alpha: invisible ? 0.5 : undefined }); if (load) this.sprite(load.sprite, x, y - hop - up - Math.round((sprites[stand]?.size[1] ?? 30) * 0.72)); }
+      else { const hop = pic === stand && u.moving && step % 2 ? 1 : 0; this.sprite(pic, x, y - hop - up, { alpha: invisible ? 0.5 : undefined, scale: b.conds?.includes('Enlarged') ? 1.35 : undefined }); if (load) this.sprite(load.sprite, x, y - hop - up - Math.round((sprites[stand]?.size[1] ?? 30) * 0.72)); }
       if (b.conds?.includes('Webbed')) this.sprite('web', x, y);
     } });
   }

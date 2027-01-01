@@ -35,7 +35,7 @@ export type Weapon = {
   rider?:SaveEffect, web?:{recharge:number,dc:number,hp:number,ac:number,burn:Dice}
 }
 export type Armor = {base:number,dex:boolean,stealth?:boolean,str?:number}
-export type Item = {kind:'healing',dice:Dice}|{kind:'invisibility'|'vitality'|'torch',duration:number}
+export type Item = {kind:'healing',dice:Dice}|{kind:'invisibility'|'vitality'|'torch',duration:number}|{kind:'enlarge',hours:Dice}
 export type Spell = {level:0|1, time:'action'|'bonus'|'reaction', range:number, targets:number,
   effect:'heal'|'attack'|'save'|'shield'|'missile'|'sleep'|'hand'|'buff',
   dice?:Dice,damage?:Damage,duration?:number,concentration?:boolean}

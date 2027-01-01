@@ -1,5 +1,6 @@
 import {test,expect} from 'vitest'
-import {hero,monster,condition,effect,apply,ac,add,current,legalActions,copy} from '../src'
+import {hero,monster,condition,effect,apply,ac,add,current,legalActions,copy,cells,attackPreview} from '../src'
+import {sizeRank} from '../src/grid'
 import {play,fight,dummy,setup} from './helpers'
 const p={x:0,y:0}
 test('reaction resumes a readied spell after a step and spends exactly one slot',()=>{
@@ -81,4 +82,23 @@ test('Guidance, Sleep, elf immunity, timed invisibility and potions',()=>{
   const clear=play(clean,{type:'item',actor:'a',item:'invisibility'}).state
   expect(condition(clear.creatures.a!,'invisible')).toBe(true)
   expect(condition(play(clear,{type:'wait',actor:'a',seconds:3600}).state.creatures.a!,'invisible')).toBe(false)
+})
+test('a potion of enlargement makes somebody bigger and stronger for hours, on the same square',()=>{
+  const a=dummy('a'),t=dummy('t',1)
+  a.inventory={enlargement:1}
+  a.attacks={fist:{name:'Fist',dice:{n:1,sides:6},damage:'bludgeoning'}}
+  const big=play(setup(a,t),{type:'item',actor:'a',item:'enlargement'},[2]).state,c=big.creatures.a!
+  expect([c.inventory.enlargement,c.size,cells(c).length,sizeRank(c),sizeRank(t)]).toEqual([0,'medium',1,3,2])
+  for(const [stat,type] of [['str','check'],['athletics','check'],['str','save']] as const)
+    expect(play(big,{type,actor:'a',stat,dc:10}).rolls[0]?.advantages).toContain('Enlarged')
+  expect(play(big,{type:'check',actor:'a',stat:'dex',dc:10}).rolls[0]?.advantages).toEqual([])
+  c.action=1
+  big.order=['a','t']
+  big.serial=big.round=1
+  // To hit, a d4 for the size and the weapon's own d6.
+  const hit=play(big,{type:'attack',actor:'a',target:'t',attack:'fist'},[15,3,5])
+  expect(hit.state.creatures.t!.hp).toBe(22)
+  expect(attackPreview(big,'a','t','fist')!.averageDamage).toBe(6)
+  const later=(seconds:number)=>play(play(setup(a,t),{type:'item',actor:'a',item:'enlargement'},[2]).state,{type:'wait',actor:'a',seconds}).state.creatures.a!
+  expect([effect(later(7100),'enlarge')?.name,effect(later(7200),'enlarge')]).toEqual(['enlarge',undefined])
 })

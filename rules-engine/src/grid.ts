@@ -50,7 +50,8 @@ export function speed(c:Creature) {
   return Math.max(0,base)
 }
 export const budget=(c:Creature)=>Math.max(0,speed(c)*(1+c.dash)-c.moved)
-export const sizeRank=(c:Creature)=>['tiny','small','medium','large'].indexOf(c.size)
+/** How big somebody counts as. Enlarged is one size up, on the same square. */
+export const sizeRank=(c:Creature)=>Math.min(3,['tiny','small','medium','large'].indexOf(c.size)+Number(!!effect(c,'enlarge')))
 export function fits(s:State,c:Creature,p:Point) {
   const b=s.board
   return cells(c,p).every(q=>!blocked(b,q)&&!tile(b,q).solid)&&(width(c)===1||

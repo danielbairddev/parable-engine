@@ -79,6 +79,7 @@ export function attackPreview(s:State,id:string,target:string,attack:string,opti
       for(let i=0;i<dice.n*factor;i++) append(dice.sides)
       if(info.extra) for(let i=0;i<2*factor;i++) append(6)
       if(sneak) for(let i=0;i<factor;i++) append(6)
+      if(effect(c,'enlarge')&&dice.n) for(let i=0;i<factor;i++) append(4)
       const flat=(dice.bonus??0)+sum(mods)
       return mass.reduce((v,p,i)=>v+p*adjusted(t,i+flat,w.damage),0)
     }
