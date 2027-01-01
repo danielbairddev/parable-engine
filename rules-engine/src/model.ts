@@ -15,7 +15,7 @@ export type Dice = {n:number,sides:number,bonus?:number}
 export type Damage = 'acid'|'bludgeoning'|'cold'|'fire'|'force'|'lightning'|'necrotic'|
   'piercing'|'poison'|'psychic'|'radiant'|'slashing'|'thunder'
 export type SaveEffect = {ability:Ability, dc:number, dice:Dice, damage:Damage, half?:boolean, stabilize?:boolean}
-export type Tile = {wall?:boolean, door?:'open'|'closed', difficult?:boolean, cover?:2|5,
+export type Tile = {sunlight?:boolean,water?:boolean,wall?:boolean, door?:'open'|'closed', difficult?:boolean, cover?:2|5,
   light?:'bright'|'dim'|'dark', source?:number, trap?:SaveEffect & {repeat:boolean}, lair?:boolean,
   /** Furniture: nobody can stand here, but it can be seen and shot over. */
   solid?:boolean,
@@ -31,6 +31,7 @@ export type Board = {width:number,height:number, light:'bright'|'dim'|'dark', ti
 export type Weapon = {
   name:string, dice:Dice, damage:Damage, hit?:number, ability?:Ability, finesse?:boolean,
   light?:boolean, range?:[number,number], thrown?:boolean, versatile?:number, ammo?:boolean,
+  paralysis?:{dc:number,exceptElves?:boolean}, proneDC?:number, charge?:{dc:number,dice:Dice},
   rider?:SaveEffect, web?:{recharge:number,dc:number,hp:number,ac:number,burn:Dice}
 }
 export type Armor = {base:number,dex:boolean,stealth?:boolean,str?:number}
@@ -38,12 +39,16 @@ export type Item = {kind:'healing',dice:Dice}|{kind:'invisibility'|'vitality'|'t
 export type Spell = {level:0|1, time:'action'|'bonus'|'reaction', range:number, targets:number,
   effect:'heal'|'attack'|'save'|'shield'|'missile'|'sleep'|'hand'|'buff',
   dice?:Dice,damage?:Damage,duration?:number,concentration?:boolean}
-export type Effect = {name:string,source:string,until?:number,condition?:Condition,
+export type Effect = {name:string,source:string,until?:number,condition?:Condition,repeatConDC?:number,
   /** How many more of their own turns it lasts. */
   turns?:number}
 export type Creature = {
   id:string,name:string,team:string,pos:Point,size:'tiny'|'small'|'medium'|'large',type:string,
   scores:Record<Ability,number>,level:number,saves:Ability[],training:Partial<Record<Skill,number>>,
+  cr?:number,unsupported?:string[],skillBonuses?:Partial<Record<Skill,number>>,fly?:number,swim?:number,
+  alternateMultiattack?:string[],martialTurn?:number,ambushed?:boolean,ambushUsed?:boolean,
+  multiattack?:string[],followUp?:string[],relentless?:number,
+  runUp?:{dx:number,dy:number,feet:number},
   features:string[],speed:number,climb:number,darkvision:number,blindsight:number,
   armor?:Armor, naturalAC?:number, shield:boolean, attacks:Record<string,Weapon>, inventory:Record<string,number>,
   spells:Record<string,Spell>,casting?:Ability,slots:number,maxSlots:number,
@@ -55,9 +60,9 @@ export type Creature = {
   awarded?:boolean,wind:boolean,recovery:boolean,recharge:string[],sneak:number
 }
 export type Command =
-  | {type:'check'|'save',actor:string,stat:Check,dc:number,advantage?:boolean,disadvantage?:boolean,smell?:boolean,guidance?:boolean,against?:'charm'|'fear'|'poison'}
+  | {type:'check'|'save',actor:string,stat:Check,dc:number,advantage?:boolean,disadvantage?:boolean,smell?:boolean,sense?:'hearing'|'sight'|'smell',guidance?:boolean,against?:'charm'|'fear'|'poison'}
   | {type:'contest',actor:string,stat:Check,target:string,opposed:Check}
-  | {type:'move',actor:string,path:Point[]}
+  | {type:'move',actor:string,path:Point[],toward?:string}
   | {type:'attack',actor:string,target:string,attack:string,offhand?:boolean,twoHands?:boolean,throw?:boolean,sneak?:boolean}
   | {type:'dash'|'dodge'|'disengage'|'hide'|'search'|'end'|'stand'|'prone'|'escape'|'breakWeb'|'wind'|'surge'|'drop'|'release',actor:string}
   | {type:'grapple'|'shove'|'help'|'stabilize'|'wake',actor:string,target:string,push?:boolean}
@@ -76,7 +81,7 @@ export type Command =
   /** Opening, taking or putting down one thing. The first each turn is free, any more take an action. */
   | {type:'handle',actor:string,what:string}
 export type Choice = {actor:string,kind:'decline'|'shield'|'opportunity'|'ready',command?:Command,at?:Point}
-export type Job = {kind:string,command:Command,index?:number,critical?:boolean,total?:number,natural?:number,responded?:string[],hit?:{dice:Dice,mods:Modifier[],sneak:boolean,w:Weapon}}
+export type Job = {kind:string,command:Command,remaining?:number,index?:number,critical?:boolean,total?:number,natural?:number,responded?:string[],hit?:{dice:Dice,mods:Modifier[],sneak:boolean,w:Weapon,extra?:string}}
 export type State = {
   seed:number,position:number,time:number,board:Board,creatures:Record<string,Creature>,
   order:string[],turn:number,round:number,serial:number,pending?:{choices:Choice[],jobs:Job[]},

@@ -34,7 +34,9 @@ function validate(input:unknown):asserts input is Command {
   }
   switch(cmd.type) {
     case 'check': case 'save':
-      fields(['stat','dc','advantage','disadvantage','smell','guidance','against'])
+      fields(['stat','dc','advantage','disadvantage','smell','sense','guidance','against'])
+      requireRule(!('sense' in cmd)||cmd.type==='check'&&cmd.stat==='perception'&&!cmd.smell&&
+        ['hearing','sight','smell'].includes(cmd.sense!),'SENSE','Choose one sense for Perception')
       requireRule(!('against' in cmd)||cmd.type==='save'&&['charm','fear','poison'].includes(cmd.against!),'SAVE','Unknown saving throw cause')
       requireRule(integer(cmd.dc) && (cmd.type==='save'?isAbility(cmd.stat):isCheck(cmd.stat)),'CHECK','Invalid DC or statistic')
       break
@@ -43,7 +45,8 @@ function validate(input:unknown):asserts input is Command {
       requireRule(isCheck(cmd.stat)&&isCheck(cmd.opposed),'STAT','Invalid contest statistic')
       break
     case 'move':
-      fields(['path'])
+      fields(['path','toward'])
+      requireRule(!('toward' in cmd)||typeof cmd.toward==='string','TARGET','Expected a creature id')
       requireRule(Array.isArray(cmd.path)&&cmd.path.length>0&&cmd.path.length<=1000&&Array.from(cmd.path).every(point),'PATH','Expected a nonempty path of grid coordinates')
       break
     case 'turnUndead':fields([]);break
@@ -119,6 +122,8 @@ function execute(ctx:Context,cmd:Command) {
     requireRule(idle||!['ready','attack','end','dash','disengage','dodge','grapple','shove','help','improvise','handle'].includes(cmd.type),'ENCOUNTER','Start an encounter first')
     requireRule(c.type!=='object','OBJECT','Objects cannot act')
     for(const name of ['dual','thrownFirst','bonusSpell','leveled']) remove(c,name)
+    delete c.followUp
+    delete c.runUp
     c.action=c.bonus=c.interaction=1
     c.dash=c.moved=0
   }
@@ -164,7 +169,9 @@ function execute(ctx:Context,cmd:Command) {
         if(cmd.stat==='stealth'&&has(c,'Lair Stealth')&&tile(s.board,c.pos).lair) adv.push('Lair')
         const feature=cmd.against==='fear'?'Brave':cmd.against==='charm'?'Fey Ancestry':'Dwarven Resilience'
         if(cmd.against&&has(c,feature)) adv.push(feature)
-        check(ctx,c,cmd.stat,cmd.dc,cmd.type==='save',{adv,dis:cmd.disadvantage?['Circumstance']:[]},cmd.smell,cmd.guidance)
+        if((cmd.against==='charm'||cmd.against==='fear')&&has(c,'Dark Devotion')) adv.push('Dark Devotion')
+        const sense=cmd.sense??cmd.smell
+        check(ctx,c,cmd.stat,cmd.dc,cmd.type==='save',{adv,dis:cmd.disadvantage?['Circumstance']:[]},sense,cmd.guidance)
       }
       break
     case 'contest':

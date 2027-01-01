@@ -1,4 +1,5 @@
 /** The game itself, without any drawing: exploring, fights, choices, rests and saving. The rules engine decides every roll. */
+import { pictureOf } from './creatures';
 import { slug, standing, type Face, type Wanted } from './pictures';
 import type { VoiceName } from './sound';
 import {
@@ -139,7 +140,7 @@ export class Game {
       if (c.type === 'hero') continue;
       if (c.type === 'object') continue;
       let b = this.foes.find(f => f.id === c.id);
-      if (!b) { const own = slug(c.name) || 'stranger', look = this.town.look(c.id) ?? LOOKS[c.name] ?? { sprite: own, face: own }; if (!standing(look.sprite)) this.observe('wanted', { name: look.sprite, kind: 'person', title: c.name, about: `A creature the heroes fight${c.size && c.size !== 'medium' ? `, of ${c.size} size` : ''}.` } satisfies Wanted); this.foes.push(b = this.body(c, this.spot(c), look.sprite, look.face)); }
+      if (!b) { const own = pictureOf(slug(c.name) || 'stranger'), look = this.town.look(c.id) ?? LOOKS[c.name] ?? { sprite: own, face: own }; if (!standing(look.sprite)) this.observe('wanted', { name: look.sprite, kind: 'person', title: c.name, about: `A creature the heroes fight${c.size && c.size !== 'medium' ? `, of ${c.size} size` : ''}.` } satisfies Wanted); this.foes.push(b = this.body(c, this.spot(c), look.sprite, look.face)); }
       this.show(b, c);
     }
     if (this.fighting) this.turn = current(this.state) ?? null; else this.turn = null;

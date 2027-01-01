@@ -1,5 +1,5 @@
 /** Draws the world. Walls stand on the lines between squares, and sink into the floor when they would hide something. */
-import { levelOf } from './build';
+import { GAMES, levelOf } from './build';
 import { audible } from './chatter';
 import atlas from '../../art/game/atlas.json';
 import { desk } from './client';
@@ -71,7 +71,12 @@ export class View {
   // ---- Objects on the screen ----
   /** Every object in the order it was painted, so the one on top is the last. */
   private drawn: Drawn[] = []; private tags: { id: string; x: number; y: number; w: number; h: number }[] = []; private heaps = new Map<string, { pic: HTMLCanvasElement; x: number; y: number }>(); private pixels = new Map<string | HTMLCanvasElement, { c: HTMLCanvasElement; a: Uint8ClampedArray; rim: HTMLCanvasElement }>();
-  private object(p: Prop, x = p.x * T, y = p.y * T) {
+  /** A chest is wider than its square. Next to a wall on the left or right it moves over a little, or it would stand in the wall. */
+  private beside(p: Prop): number {
+    const s = sprites[p.sprite]; if (!s || p.flat || p.wall || p.on) return p.x * T; const x = Math.floor(p.x), y = Math.floor(p.y - 0.05), here = this.room(x, y), half = s.size[0] / 2; if (!here || this.game.story.map.lands?.[here]) return p.x * T;
+    const left = this.room(x - 1, y) === here ? 0 : x * T + 4 + half - p.x * T, right = this.room(x + 1, y) === here ? 0 : p.x * T + half - (x + 1) * T + 4; return p.x * T + (left > 0 && right > 0 ? 0 : left > 0 ? Math.min(8, left) : right > 0 ? -Math.min(8, right) : 0);
+  }
+  private object(p: Prop, x = this.beside(p), y = p.y * T) {
     if (p.broken) { const h = this.heap(p); this.g.drawImage(h.pic, h.x - this.at, h.y - this.atY); this.drawn.push({ id: p.key ?? '', x: h.x, y: h.y, w: h.pic.width, h: h.pic.height, pic: h.pic }); return; }
     const pic = this.look(p); this.sprite(pic, x, y); this.note(keyOf(p), pic, x, y); if (pic !== p.sprite) return;
     if (p.cracked) { const g = this.g, X = Math.round(x - this.at), Y = Math.round(y - this.atY) - 17; g.fillStyle = '#120c18'; g.fillRect(X - 3, Y - 3, 6, 7); for (const [a, b] of [[-5, -5], [-7, 1], [-4, 5], [4, -6], [6, -2], [5, 4], [1, 6], [-1, -6]]) { g.fillRect(X + a, Y + b, 2, 1); g.fillRect(X + Math.sign(a) * 3, Y + Math.sign(b) * 3, 2, 2); } }
@@ -214,7 +219,7 @@ export class View {
       }
       r.t += Math.max(-dt * 5, Math.min(dt * 5, want - r.t));
       for (let x = r.x0; x <= r.x1; x++) { const k = `${x},${r.y}`; tallAt.set(k, Math.max(tallAt.get(k) ?? 0, r.t)); }
-      if (r.t > 0.05 && r.front) for (let x = r.x0; x < r.x1; x++) if (this.knows(x, r.y)) faces.push({ x0: x, x1: x + 1, line: r.y, height: (r.t * TALL + CAP) / T });
+      if (r.t > 0.05 && r.front) for (let x = r.x0; x < r.x1; x++) if (this.knows(x, r.y)) { const open = !!game.story.map.lands?.[r.front]; /* The sky goes on past the edge of the land, and so does its light. */ faces.push({ x0: open && x === r.x0 ? x - 1 : x, x1: open && x === r.x1 - 1 ? x + 2 : x + 1, line: r.y, height: (r.t * TALL + CAP) / T }); }
     }
     for (const p of game.story.props()) if (p.wall) { const line = Math.ceil(p.y - 0.001), x = Math.floor(p.x), r = this.runs.find(r => r.y === line && x >= r.x0 && x < r.x1); if (r) hang.set(r, [...(hang.get(r) ?? []), p]); }
     const lands = game.story.map.lands ?? {}, under = (room: string | null) => !!room && game.story.map.walls?.[room] === 'open', known = (r: Run, x: number) => this.knows(x, r.y) || this.knows(x, r.y - 1);
@@ -260,13 +265,14 @@ export class View {
   }
 
   draw(time: number, dt: number, o: Overlay) {
-    if (this.built !== this.game.built.version) this.remap();
+    if (this.built !== this.game.built.version) { if (Math.floor(this.built / GAMES) === Math.floor(this.game.built.version / GAMES)) this.remap(); else this.reload(); }
     if (this.pictures !== gallery.version) { this.pictures = gallery.version; this.pixels.clear(); this.heaps.clear(); }
     const game = this.game, map = game.story.map, g = this.g, L = game.leader, focus = (game.focus && game.fighting ? game.find(game.focus) : null) ?? L; this.clock = time; const foot = this.foot / this.scale;
     const here = this.room(Math.floor(focus.x), Math.floor(focus.y)), e = this.level(here), land = map.lands?.[here ?? ''] ?? map.lands?.[map.houses?.[here ?? '']?.land ?? '']; this.lighting.span = [Math.max(0, e.y0 - 4), Math.min(map.h, e.y1 + 3)]; const floor = `${this.built}:${this.lighting.span}`; if (floor !== this.paved) { this.paved = floor; this.ground = this.paintGround(...this.lighting.span); } const fit = (at: number, size: number, lo: number, hi: number) => hi - lo <= size ? (lo + hi - size) / 2 : Math.max(lo, Math.min(hi - size, at));
     const tx = fit(focus.x * T - this.vw / 2, this.vw, e.x0 * T - 130, e.x1 * T + 130), ty = fit(focus.y * T - (this.vh - foot * 0.6) / 2 - 6, this.vh, e.y0 * T - 105, e.y1 * T + Math.max(62, foot + 14));
     // Somebody else's turn, or another leader, brings the camera back.
-    const who = `${game.fighting}${focus.id}`; if (who !== this.lastFocus) { this.lastFocus = who; this.free = null; }
+    // So does a new place. Otherwise the camera would go on staring at the one they left.
+    const who = `${game.fighting}${focus.id}:${e.x0},${e.y0},${e.x1}`; if (who !== this.lastFocus) { this.lastFocus = who; this.free = null; }
     if (this.free) { this.ready = true; this.cam.x = this.free.x - this.vw / 2; this.cam.y = this.free.y - this.vh / 2; } else
     if (!this.ready || Math.hypot(tx - this.cam.x, ty - this.cam.y) > 420) { this.cam.x = tx; this.cam.y = ty; this.ready = true; } else { const k = 1 - Math.exp(-dt * 7); this.cam.x += (tx - this.cam.x) * k; this.cam.y += (ty - this.cam.y) * k; }
     const jolt = game.shake > 0 ? Math.sin(time * 70) * game.shake * 7 : 0; this.at = Math.round(this.cam.x + jolt); this.atY = Math.round(this.cam.y);
@@ -284,7 +290,7 @@ export class View {
     for (const [i, c] of ((game.flags.corpses as { sprite: string; x: number; y: number; big?: boolean; person?: boolean }[] | undefined) ?? []).entries()) if (this.knows(Math.floor(c.x), Math.floor(c.y)) && (figure(c.sprite.replace(/_(up|down|left|right)$/, '')), true)) items.push({ y: c.y - 0.6, draw: () => { this.shadow(c.x * T, c.y * T + (c.big ? 12 : 5), c.big ? 18 : 9); this.sprite(c.sprite, c.x * T, c.y * T + (c.big ? 6 : -1), { turn: c.person ? Math.PI / 2 : Math.PI, alpha: 0.8 }); this.note(`corpse@${i}`, c.sprite, c.x * T, c.y * T + sprites[c.sprite].size[1] / 2); } });
     this.roofs(items, faces, dt); this.walls(items, faces, dt);
     for (const p of props) if (!p.flat && !p.wall && !p.hidden && !this.roofed(this.room(Math.floor(p.x), Math.floor(p.y - 0.05))) && this.knows(Math.floor(Math.min(p.x, map.w - 1)), Math.floor(p.y - 0.05)))
-      items.push({ y: p.seat ? Math.floor(p.y - 0.05) : p.y - 0.12, draw: () => { if (p.shadow !== false) this.shadow(p.x * T, p.y * T, sprites[p.sprite].size[0] * 0.47); this.object(p); } });
+      items.push({ y: p.seat ? Math.floor(p.y - 0.05) : p.y - 0.12, draw: () => { if (p.shadow !== false) this.shadow(this.beside(p), p.y * T, sprites[p.sprite].size[0] * 0.47); this.object(p); } });
     for (const b of game.bodies) if (this.seen(b)) this.unit(b, items);
     for (const n of game.world.npcs) if (this.lighting.visible(n.x, n.y)) this.unit(n, items);
     items.sort((a, b) => a.y - b.y).forEach(i => i.draw());

@@ -141,8 +141,10 @@ export function channel(ctx:Context,c:Creature,cmd:Extract<Command,{type:'turnUn
       heal(ctx,t,value)
     }
   } else {
-    for(const t of all(ctx.s)) if(t.type==='undead'&&!t.dead&&distance(c,t)<=30&&
-      !check(ctx,t,'wis',spellDC(c),true).success) {
+    const defenders=all(ctx.s).filter(t=>!t.dead&&has(t,'Turn Defiance'))
+    for(const t of all(ctx.s)) if(t.type==='undead'&&!t.dead&&distance(c,t)<=30) {
+      const adv=has(t,'Turn Defiance')||has(t,'Ghoul')&&defenders.some(d=>distance(d,t)<=30)?['Turn Defiance']:[]
+      if(check(ctx,t,'wis',spellDC(c),true,{adv,dis:[]}).success) continue
       add(t,'turned',c.id,'frightened',ctx.s.time+60)
       t.reaction=0
       change(ctx,t,'turned')

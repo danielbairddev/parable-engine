@@ -19,6 +19,7 @@ import { actions } from './extensions'
 import type { Behavior, Instruction, Maker, Message, Player, Request, Result, Seen, Snapshot, Source } from './protocol'
 import type { Pulse } from './patch'
 import { VERSION } from './version'
+import { GAMES } from '../src/build'
 import { amid } from '../src/land'
 
 export const error = (message:string, code='INVALID'):Result => ({ok:false,error:{code,message}})
@@ -117,6 +118,7 @@ export class Table {
   private start(save?:Save) {
     const liked=this.game&&this.settings()
     const g=this.game=new Game(this.make,undefined,save)
+    this.games++
     new Life(g,this.runner,save?.life)
     this.prefer(liked)
     g.observe=(kind,data)=>{
@@ -241,6 +243,8 @@ export class Table {
   }
 
   /** Rooms and floors only change when something is built. The same copy until then, so nobody has to compare it. */
+  /** How many games this table has opened. Every game counts its own changes from 0, and a page must never take one map for another. */
+  private games=0
   private squares?:{of:Game;version:number;rooms:GameMap['rooms'];floors:GameMap['floors']}
   private ground(){
     const g=this.game,m=g.story.map
@@ -252,7 +256,7 @@ export class Table {
     return {canRetry:g.canRetry,v:VERSION,seq:this.seq,save:g.sheet(g.room??s.title),party:g.party,foes:g.foes,
       npcs:g.world.npcs,marker:g.world.marker,together:g.world.together,over:g.over,focus:g.focus,
       turn:g.turn,mine:g.mine,acting:g.acting,held:Object.fromEntries(Object.keys(g.bags.carried).map(id=>[id,g.bags.held(id)])),time:g.time,scene:g.scene,dialogue:this.dialogue(),
-      title:s.title,tagline:s.tagline,words:s.words,map:{...s.map,...this.ground(),board:{...s.map.board,tiles:{}},walls:Object.fromEntries(Object.keys(s.map.names).map(r=>[r,s.map.wall?.(r,0)??'wall']))},version:g.built.version,
+      title:s.title,tagline:s.tagline,words:s.words,map:{...s.map,...this.ground(),board:{...s.map.board,tiles:{}},walls:Object.fromEntries(Object.keys(s.map.names).map(r=>[r,s.map.wall?.(r,0)??'wall']))},version:this.games*GAMES+g.built.version,
       faces:Object.fromEntries(g.bodies.map(b=>[b.id,g.town.look(b.id)])),props:s.props(),marks:s.marks(),
       glows:s.glows(),people:Object.fromEntries(Object.entries(s.people).map(([id,p])=>[id,{face:p.face,murmur:p.murmur}])),
       things:s.things.filter(t=>(t.show?.()??true)||t.told?.()),goals:s.goals(),danger:s.danger(),

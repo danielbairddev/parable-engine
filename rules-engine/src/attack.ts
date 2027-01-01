@@ -1,8 +1,8 @@
 import {bind} from './monsters'
 import {active,has,condition,mod,proficiency,change,add,effect,remove,all,get,requireRule} from './model'
 import type {Command,State,Creature,Context,Weapon,Sources,Modifier,Job} from './model'
-import {cover,sees,distance,speed} from './grid'
-import {roll,d20,sum} from './dice'
+import {inSun,cells,cover,sees,distance,speed} from './grid'
+import {check,roll,d20,sum} from './dice'
 import {damage,saveEffect} from './health'
 export type Attack=Extract<Command,{type:'attack'}>
 export function ac(c:Creature) {
@@ -34,6 +34,7 @@ export function attackInfo(s:State,c:Creature,t:Creature,cmd:Attack) {
   if(t.type!=='object'&&!sees(s,t,c)) adv.push('Unseen attacker')
   if(condition(c,'blinded')&&!(c.blindsight&&dist<=c.blindsight)) dis.push('Blinded')
   if(!sees(s,c,t)) dis.push('Unseen target')
+  if(inSun(s,c)) dis.push('Sunlight Sensitivity')
   if(has(c,'Pack Tactics')&&allyNear(s,c,t)) adv.push('Pack Tactics')
   if(effect(t,'dodge')&&active(t)&&speed(t)&&sees(s,t,c)) dis.push('Dodge')
   if(condition(t,'prone')) (dist<=5?adv:dis).push('Prone target')
@@ -57,9 +58,21 @@ export function attackInfo(s:State,c:Creature,t:Creature,cmd:Attack) {
   if(w.hit===undefined&&has(c,'Dueling')&&!cmd.twoHands&&!cmd.offhand&&!ranged&&!effect(c,'dual')) mods.push({source:'Dueling',value:2})
   const sneak=t.type!=='object'&&has(c,'Sneak Attack')&&c.sneak!==s.serial && (w.finesse||ranged&&!w.thrown)
     && (adv.length&&!dis.length || (!dis.length||adv.length)&&allyNear(s,c,t)) && cmd.sneak!==false
+  const dice={...w.dice,sides:cmd.twoHands?w.versatile!:w.dice.sides}
+  if(has(c,'Brute')&&!ranged) dice.n++
+  // Resolve extra dice as part of the weapon hit, so Shield, criticals,
+  // resistance and previews all use the same damage distribution.
+  const martial=has(c,'Martial Advantage')&&c.martialTurn!==s.serial&&allyNear(s,c,t)
+  const surprise=has(c,'Surprise Attack')&&s.round===1&&t.ambushed&&!c.ambushUsed
+  const extra=t.type==='object'?undefined:martial?'Martial Advantage':surprise?'Surprise Attack':undefined
   return {adv,dis,hit,mods,w,ranged,sneak,protection,ac:ac(t)+protection,
     autoCrit:dist<=5&&(condition(t,'paralyzed')||condition(t,'unconscious')),
-    dice:{...w.dice,sides:cmd.twoHands?w.versatile!:w.dice.sides}}
+    dice,...(extra?{extra}:{})}
+}
+// A multiattack spends the action on its first strike. Later strikes may
+// change targets, but cannot be traded for an unrelated action or reaction.
+export function canStrike(c:Creature,key:string) {
+  return !!c.action||!!c.followUp?.includes(key)
 }
 export function attack(ctx:Context,cmd:Attack,reaction=false) {
   const s=ctx.s,c=get(s,cmd.actor),t=get(s,cmd.target)
@@ -73,8 +86,16 @@ export function attack(ctx:Context,cmd:Attack,reaction=false) {
       c.bonus--
       remove(c,'dual')
     } else {
-      requireRule(c.action,'ACTION','Action spent')
-      c.action--
+      requireRule(canStrike(c,cmd.attack),'ACTION','Action spent')
+      if(!c.followUp?.includes(cmd.attack)) {
+        c.action--
+        const sequence=c.alternateMultiattack?.includes(cmd.attack)?c.alternateMultiattack:c.multiattack
+        c.followUp=[...(sequence??[])]
+      }
+      const index=c.followUp.indexOf(cmd.attack)
+      if(index>=0) c.followUp.splice(index,1)
+      else delete c.followUp
+      if(!c.followUp?.length) delete c.followUp
       if(w.light&&!c.shield&&!effect(c,'holding')) {
         add(c,'dual',cmd.attack)
         if(cmd.throw) add(c,'thrownFirst',c.id)
@@ -100,7 +121,7 @@ export function attack(ctx:Context,cmd:Attack,reaction=false) {
   if(canShield(s,t)) {
     r.event.outcome='pending Shield'
     ctx.jobs.unshift({kind:'hit',command:cmd,total:r.total,natural:r.natural,index:info.protection,critical,
-      hit:{dice:info.dice,mods:info.mods,sneak:!!info.sneak,w}})
+      hit:{dice:info.dice,mods:info.mods,sneak:!!info.sneak,w,...(info.extra?{extra:info.extra}:{})}})
     s.pending={choices:[{actor:t.id,kind:'decline'},{actor:t.id,kind:'shield'}],jobs:ctx.jobs}
     return
   }
@@ -114,9 +135,37 @@ export function resolveHit(ctx:Context,cmd:Attack,info:NonNullable<Job['hit']>,c
     c.sneak=ctx.s.serial
     mods.push({source:'Sneak Attack',value:roll(ctx,c,'Sneak Attack',{n:factor,sides:6}).total})
   }
+  if(info.extra) {
+    if(info.extra==='Martial Advantage') c.martialTurn=ctx.s.serial
+    else c.ambushUsed=true
+    mods.push({source:info.extra,value:roll(ctx,c,info.extra,{n:2*factor,sides:6}).total})
+  }
+  let proneDC=w.proneDC
+  const run=c.runUp
+  if(w.charge&&run&&run.feet>=20&&current(ctx.s)===c.id&&
+    cells(c).some(p=>cells(t).some(q=>q.x===p.x+run.dx&&q.y===p.y+run.dy))) {
+    const extra=w.charge.dice
+    mods.push({source:'Charge',value:roll(ctx,c,'Charge',{...extra,n:extra.n*factor}).total})
+    proneDC=w.charge.dc
+  }
   if(dice.n || dice.bonus || mods.length) {
     const amount=roll(ctx,c,w.damage,{...dice,n:dice.n*factor},mods).total
     damage(ctx,t,amount,w.damage,critical)
+  }
+  if(proneDC&&!t.dead&&t.type!=='object') {
+    const adv=has(t,'Sure-Footed')?['Sure-Footed']:[]
+    if(!check(ctx,t,'str',proneDC,true,{adv,dis:[]}).success) {
+      add(t,'prone',c.id,'prone')
+      change(ctx,t,'knocked prone',c.id)
+    }
+  }
+  if(!t.dead&&w.paralysis&&t.type!=='undead'&&t.type!=='object'&&
+    !(w.paralysis.exceptElves&&has(t,'Elf'))&&!has(t,'Paralyzed Immunity')&&
+    !check(ctx,t,'con',w.paralysis.dc,true).success) {
+    const name='claw paralysis:'+c.id
+    add(t,name,c.id,'paralyzed',ctx.s.time+60)
+    t.effects.at(-1)!.repeatConDC=w.paralysis.dc
+    change(ctx,t,'paralyzed',c.id)
   }
   if(!t.dead&&w.web) bind(ctx,c,t,w.web)
   if(!t.dead&&w.rider) saveEffect(ctx,t,w.rider)

@@ -41,7 +41,8 @@ export function neighbors(p:Point) {
 }
 export function speed(c:Creature) {
   if(c.dead || c.exhaustion>=5 || (['grappled','stunned','unconscious','restrained','paralyzed'] as const).some(k=>condition(c,k))) return 0
-  let base=c.speed
+  // The encounter board has no elevation. Fly over ground on the same plane.
+  let base=Math.max(c.speed,c.fly??0)
   if(!has(c,'Dwarf') && (c.armor?.str??0)>c.scores.str) base-=10
   if(effect(c,'frost')) base-=10
   if(effect(c,'holding')) base=Math.floor(base/2)
@@ -83,8 +84,10 @@ export function stepCost(s:State,c:Creature,from:Point,to:Point,stop:boolean) {
     const source=get(s,e.source)
     if(distance(c,source,to)<distance(c,source,from)) return Infinity
   }
-  const difficult=others.length || cells(c,to).some(q=>tile(s.board,q).difficult||tile(s.board,q).slick)
-  return 5+(difficult?5:0)+(condition(c,'prone')?5:0)
+  const ground=cells(c,to).map(q=>tile(s.board,q))
+  const difficult=others.length || !c.fly&&ground.some(t=>t.difficult||t.slick)
+  const swimming=!c.fly&&ground.some(t=>t.water)&&!c.swim
+  return 5+(swimming?5:0)+(difficult?5:0)+(condition(c,'prone')?5:0)
 }
 /** Would standing here hurt this creature? */
 export const perilous=(s:State,c:Creature,p=c.pos)=>cells(c,p).some(q=>{
@@ -112,17 +115,24 @@ function spring(ctx:Context,c:Creature,previous:Point[]) {
 /** Something forces a creature into another square. */
 export function thrust(ctx:Context,c:Creature,to:Point) {
   const previous=cells(c)
+  delete c.runUp
   c.pos={...to}
   change(ctx,c,'move',key(to))
   spring(ctx,c,previous)
   sear(ctx,c)
 }
-export function move(ctx:Context,c:Creature,path:Point[],stop=true) {
+export function move(ctx:Context,c:Creature,path:Point[],stop=true,remaining?:number) {
   for(const [i,p] of path.entries()) {
     const cost=stepCost(ctx.s,c,c.pos,p,stop&&i===path.length-1)
-    requireRule(cost<=budget(c),'MOVE','Blocked, occupied or beyond movement budget')
+    requireRule(cost<=(remaining??budget(c)),'MOVE','Blocked, occupied or beyond movement budget')
     const origin=c.pos
-    c.moved+=cost
+    if(has(c,'Charge')) {
+      const dx=p.x-origin.x,dy=p.y-origin.y
+      const straight=c.runUp?.dx===dx&&c.runUp.dy===dy
+      c.runUp={dx,dy,feet:straight?c.runUp!.feet+5:5}
+    }
+    if(remaining===undefined) c.moved+=cost
+    else remaining-=cost
     const previous=cells(c)
     c.pos={...p}
     if(c.hidden&&all(ctx.s).some(o=>o.team!==c.team&&active(o)&&sees(ctx.s,o,{...c,hidden:0}))) {
@@ -216,7 +226,10 @@ export function screened(s:State,from:Creature,c:Creature) {
     if((x||y)&&x*dx+y*dy>0&&(tile(s.board,{x:at.x+x,y:at.y+y}).cover??0)>=2) return true
   return false
 }
+// A torch or an indoor bright room does not count as direct sunlight.
+export const inSun=(s:State,c:Creature)=>has(c,'Sunlight Sensitivity')&&cells(c).some(p=>tile(s.board,p).sunlight)
 export function light(s:State,p:Point) {
+  if(tile(s.board,p).sunlight) return 'bright'
   const base=tile(s.board,p).light??s.board.light
   if(base==='bright') return base
   let dim=base==='dim'

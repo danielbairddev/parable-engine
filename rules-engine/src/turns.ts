@@ -1,7 +1,7 @@
-import {all,active,add,get,mod,current,remove,change,condition,requireRule,effect} from './model'
+import {has,all,active,add,get,mod,current,remove,change,condition,requireRule,effect} from './model'
 import type {Context,Creature,Command} from './model'
 import {roll,d20,check,contest,passive,sources} from './dice'
-import {speed,distance,screened,sear,sees,sizeRank,stepCost,thrust,touches} from './grid'
+import {inSun,speed,distance,screened,sear,sees,sizeRank,stepCost,thrust,touches} from './grid'
 import {advance,deathSave,stabilize,stopConcentration} from './health'
 export function cleanup(ctx:Context) {
   const s=ctx.s
@@ -60,8 +60,13 @@ export function start(ctx:Context,surprised:string[]) {
     'SURPRISE','Choose distinct participants for surprise')
   const scores=list.map(c=>{
     c.surprised=surprised.includes(c.id)
+    c.ambushed=c.surprised
+    delete c.ambushUsed
+    delete c.martialTurn
     c.sneak=-1
     delete c.ready
+    delete c.followUp
+    delete c.runUp
     c.moved=c.dash=0
     c.reaction=Number(!c.surprised)
     return {id:c.id,total:check(ctx,c,'dex',null).total}
@@ -89,18 +94,31 @@ function begin(ctx:Context) {
   for(const k of ['leveled','bonusSpell','shield','dodge','dual','thrownFirst','disengage','help','seared']) remove(c,k)
   for(const t of all(s)) if(effect(t,'assisted')?.source===c.id) remove(t,'assisted')
   change(ctx,c,'turn',s.round)
+  // A successful save protects against the stench of this individual for a day.
+  for(const e of c.effects) if(e.name.startsWith('stench:')) remove(c,e.name)
+  if(c.hp&&!has(c,'Poisoned Immunity')) for(const t of all(s)) {
+    if(c===t||t.dead||!has(t,'Stench')||distance(c,t)>5||effect(c,'nose:'+t.id)) continue
+    if(check(ctx,c,'con',10,true).success) add(c,'nose:'+t.id,t.id,undefined,s.time+86400)
+    else add(c,'stench:'+t.id,t.id,'poisoned',s.time+6)
+  }
   webTurn(ctx,c)
   if(!c.hp&&!c.stable&&!c.dead) deathSave(ctx,c)
   cleanup(ctx)
 }
 export function end(ctx:Context,c:Creature) {
   const s=ctx.s
+  delete c.followUp
+  delete c.runUp
   if(c.surprised) {
     c.surprised=false
     c.reaction=1
   }
   for(const t of all(s)) if(effect(t,'guided')?.source===c.id) remove(t,'guided')
   c.effects=c.effects.filter(e=>e.turns===undefined||--e.turns>0)
+  for(const e of c.effects) if(e.repeatConDC!==undefined&&!c.dead&&check(ctx,c,'con',e.repeatConDC,true).success) {
+    remove(c,e.name)
+    change(ctx,c,'recovered',e.name)
+  }
   sear(ctx,c)
   cleanup(ctx)
   if(!s.order.length) return
@@ -128,7 +146,8 @@ export function maneuvers(ctx:Context,c:Creature,cmd:Command) {
       add(c,'prone',c.id,'prone')
       break
     case 'dash': case 'disengage': case 'dodge':
-      spend(c,cmd.type!=='dodge' && c.bonus && c.features.includes('Cunning Action')?'bonus':'action')
+      spend(c,c.bonus&&(cmd.type!=='dodge'&&has(c,'Cunning Action')||
+        cmd.type==='disengage'&&has(c,'Nimble Escape'))?'bonus':'action')
       if(cmd.type==='dash') c.dash++
       else add(c,cmd.type,c.id)
       break
@@ -136,9 +155,9 @@ export function maneuvers(ctx:Context,c:Creature,cmd:Command) {
       const foes=all(s).filter(t=>active(t)&&t.team!==c.team)
       requireRule(!foes.some(t=>sees(s,t,c) && !screened(s,t,c) && !(c.features.includes('Naturally Stealthy')&&all(s).some(a=>
         a!==c&&a.team===c.team&&sizeRank(a)>sizeRank(c)&&distance(a,c)<=5&&distance(t,a)<distance(t,c)))),'SEEN','In plain sight')
-      spend(c,c.bonus&&c.features.includes('Cunning Action')?'bonus':'action')
+      spend(c,c.bonus&&(has(c,'Cunning Action')||has(c,'Nimble Escape'))?'bonus':'action')
       const value=check(ctx,c,'stealth',null,false,{adv:c.features.includes('Lair Stealth')&&tile(s.board,c.pos).lair?['Lair']:[],dis:[]}).total
-      c.hidden=foes.every(t=>passive(t,'perception')<value)?Math.max(1,value):0
+      c.hidden=foes.every(t=>passive(t,'perception',{adv:[],dis:inSun(s,t)?['Sunlight Sensitivity']:[]})<value)?Math.max(1,value):0
       break
     }
     case 'search': {

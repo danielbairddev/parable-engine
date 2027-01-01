@@ -1,3 +1,4 @@
+import {bestiary} from './bestiary'
 import {baseCreature} from './content'
 import {add,copy,effect,remove,change,all,get,requireRule,has,active,condition} from './model'
 import type {Creature,Context,Weapon,Point,Item,Damage,Command} from './model'
@@ -6,24 +7,18 @@ import {damage,heal} from './health'
 import {touches} from './grid'
 
 export type MonsterData=Pick<Creature,'name'|'size'|'naturalAC'|'speed'|'darkvision'|'blindsight'|'xp'|'attacks'|'features'> &
-  {scores:[number,number,number,number,number,number],hp:number,climb?:number,resist?:Damage[]}
+  {scores:[number,number,number,number,number,number],hp:number,climb?:number,resist?:Damage[],type?:string} &
+  Partial<Pick<Creature,'cr'|'skillBonuses'|'fly'|'swim'|'multiattack'|'alternateMultiattack'|'inventory'|'unsupported'|'relentless'|'saves'|'immune'|'vulnerable'>>
 export const monsters:Record<string,MonsterData>={
-  giantRat:{name:'Giant Rat',size:'small',naturalAC:12,hp:7,speed:30,darkvision:60,blindsight:0,xp:25,
-    scores:[7,15,11,2,10,4],features:['Keen Smell','Pack Tactics'],
-    attacks:{bite:{name:'Bite',hit:4,dice:{n:1,sides:4,bonus:2},damage:'piercing'}}},
-  centipede:{name:'Giant Centipede',size:'small',naturalAC:13,hp:4,speed:30,climb:30,darkvision:0,blindsight:30,xp:50,
-    scores:[5,14,12,1,7,3],features:[],
-    attacks:{bite:{name:'Bite',hit:4,dice:{n:1,sides:4,bonus:2},damage:'piercing',
-      rider:{ability:'con',dc:11,dice:{n:3,sides:6},damage:'poison',stabilize:true}}}},
+  ...bestiary,
+  giantRat:bestiary.giant_rat!,
+  centipede:bestiary.giant_centipede!,
   spider:{name:'Giant Inferno Spider',size:'large',naturalAC:14,hp:32,speed:30,climb:30,darkvision:60,blindsight:10,xp:200,
     scores:[14,14,12,2,11,4],features:['Spider Climb','Lair Stealth'],resist:['fire'],
     attacks:{bite:{name:'Flaming Bite',hit:5,dice:{n:1,sides:8,bonus:2},damage:'piercing',
       rider:{ability:'con',dc:11,dice:{n:2,sides:6},damage:'fire'}},
       web:{name:'Burning Web',hit:5,dice:{n:0,sides:6},damage:'fire',range:[30,60],
-        web:{dc:12,recharge:5,ac:10,hp:5,burn:{n:1,sides:6}}}}},
-  rat:{name:'Rat',size:'tiny',naturalAC:10,hp:1,speed:20,darkvision:30,blindsight:0,xp:10,
-    scores:[2,11,9,2,10,4],features:['Keen Smell'],
-    attacks:{bite:{name:'Bite',hit:0,dice:{n:0,sides:1,bonus:1},damage:'piercing'}}}
+        web:{dc:12,recharge:5,ac:10,hp:5,burn:{n:1,sides:6}}}}}
 }
 export type Sheet = Partial<Omit<Creature,'id'|'pos'|'team'>>
 
@@ -39,7 +34,7 @@ export function monster(kind:string|MonsterData,id:string,pos:Point,team='monste
   const data=typeof kind==='string'?monsters[kind]!:kind
   const {scores, ...stats}=copy(data)
   const [str,dex,con,int,wis,cha]=scores
-  const c={...baseCreature(id,pos,team),...stats,scores:{str,dex,con,int,wis,cha},maxHp:data.hp,type:'beast'}
+  const c={...baseCreature(id,pos,team),...stats,scores:{str,dex,con,int,wis,cha},maxHp:data.hp,type:data.type??'beast'}
   if(has(c,'Lair Stealth')) {c.type='monstrosity';c.training.stealth=2}
   return c
 }

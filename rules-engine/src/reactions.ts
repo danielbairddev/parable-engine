@@ -2,12 +2,12 @@ import {stopConcentration} from './health'
 import {cast,finishSpell} from './magic'
 import {get,active,all,change,requireRule,copy,effect,add,condition,current} from './model'
 import type {Choice,Command,State,Job,Creature,Context,Point} from './model'
-import {move,distance,sees,stepCost,budget,occupied} from './grid'
+import {speed,move,distance,sees,stepCost,budget,occupied} from './grid'
 import {attack,attackInfo,resolveHit,ac} from './attack'
 import {cleanup,spend,maneuvers} from './turns'
 export function opportunities(s:State,c:Creature,from:Point,to:Point) {
   const choices:Choice[]=[]
-  if(!s.order.length||effect(c,'disengage')||!active(c)) return choices
+  if(!s.order.length||(c.features.includes('Flyby')&&c.fly)||effect(c,'disengage')||!active(c)) return choices
   for(const t of all(s)) {
     if(!t.reaction||!active(t)||t.team===c.team||distance(c,t,from)>5||distance(c,t,to)<=5||!sees(s,t,c)) continue
     for(const [id,w] of Object.entries(t.attacks)) if(!w.range||w.thrown) {
@@ -34,6 +34,7 @@ function validReady(s:State,cmd:Command) {
       return true
     }
     if(cmd.type==='move') {
+      if(cmd.toward!==undefined) return false
       let p=c.pos,left=budget(c)
       for(const [i,q] of cmd.path.entries()) {
         left-=stepCost(s,c,p,q,i===cmd.path.length-1)
@@ -93,7 +94,7 @@ export function resume(ctx:Context) {
     } else if(job.kind==='step'&&cmd.type==='move') {
       const i=job.index!
       // Gather reactions before crossing an occupied space to the next legal stop.
-      let j=i,left=budget(c),from=c.pos
+      let j=i,left=job.remaining===undefined?budget(c):Math.min(job.remaining,speed(c)),from=c.pos
       const choices:Choice[]=[]
       while(j<cmd.path.length) {
         const to=cmd.path[j++]!
@@ -109,8 +110,9 @@ export function resume(ctx:Context) {
       }
       const options=choices.filter(v=>!job.responded?.includes(v.actor))
       if(ask(ctx,options,job)) return
-      move(ctx,c,cmd.path.slice(i,j))
-      if(j<cmd.path.length) ctx.jobs.unshift({kind:'step',command:cmd,index:j})
+      move(ctx,c,cmd.path.slice(i,j),true,job.remaining)
+      if(j<cmd.path.length) ctx.jobs.unshift({kind:'step',command:cmd,index:j,
+        ...(job.remaining===undefined?{}:{remaining:left})})
       ctx.jobs.unshift({kind:'trigger',command:cmd})
     }
     cleanup(ctx)
@@ -118,15 +120,23 @@ export function resume(ctx:Context) {
   }
 }
 export function walk(ctx:Context,c:Creature,cmd:Extract<Command,{type:'move'}>) {
+  // Aggressive grants a separate bonus move, never bankable as normal movement.
+  const target=cmd.toward===undefined?undefined:get(ctx.s,cmd.toward)
+  if(target) {
+    requireRule(ctx.s.order.length&&c.features.includes('Aggressive')&&target.team!==c.team&&
+      !target.dead&&target.type!=='object'&&sees(ctx.s,c,target),'AGGRESSIVE','Choose a visible enemy')
+    spend(c,'bonus')
+  }
   if(!ctx.s.order.length) return move(ctx,c,cmd.path)
   // Validate the entire route before offering the first interrupt.
-  let left=budget(c),from=c.pos
+  let left=target?speed(c):budget(c),from=c.pos
   for(const [i,to] of cmd.path.entries()) {
+    if(target) requireRule(distance(c,target,to)<distance(c,target,from),'DIRECTION','Move closer to the enemy')
     left-=stepCost(ctx.s,c,from,to,i===cmd.path.length-1)
     requireRule(left>=0,'MOVE','Illegal path or insufficient movement')
     from=to
   }
-  ctx.jobs.unshift({kind:'step',command:copy(cmd),index:0})
+  ctx.jobs.unshift({kind:'step',command:copy(cmd),index:0,...(target?{remaining:speed(c)}:{})})
 }
 export function respond(ctx:Context,cmd:Extract<Command,{type:'respond'}>) {
   const s=ctx.s,p=s.pending,choice=p?.choices[cmd.choice],c=get(s,cmd.actor)

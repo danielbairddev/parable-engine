@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { once } from 'node:events'
 import { spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
@@ -16,6 +16,7 @@ fs.appendFileSync(dir+'/turns.jsonl',JSON.stringify(news)+'\\n')
 const {port,token}=JSON.parse(fs.readFileSync(dir+'/table.json')),send=commands=>fetch('http://127.0.0.1:'+port+'/dm/commands',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({v:1,commands})})
 ;(async()=>{
   const order=news.split('ORDER FROM THE OWNER')[1]??'',lazy=order.includes('lazytoads')&&!news.includes('changed nothing yet')||order.includes('nonewts')
+  if(news.includes('into the storm')&&!fs.existsSync(dir+'/back')){for(let i=0;i<3;i++)fs.appendFileSync(process.env.XDG_DATA_HOME+'/opencode/log/opencode.log','timestamp=2027-01-01T11:00:00.000Z level=ERROR run=1 message="stream error" modelID=m error.error="AI_APICallError: Bad Gateway"\\n');await new Promise(r=>setTimeout(r,60000))}
   if(news.includes('hangs forever')){fs.writeFileSync(dir+'/pid',String(process.pid));await new Promise(r=>setTimeout(r,60000))}
   if(order.includes('patientnewts'))await new Promise(r=>setTimeout(r,1500))
   if(order.includes('fussytoads')){await send([{op:'deed',action:{do:'command',text:'gold 5'}},{op:'done',id:JSON.parse(order.slice(order.lastIndexOf('{"id"'))).id,text:'Toads.'}]);console.log(JSON.stringify({type:'tool_use',sessionID:'s1',part:{tool:'bash',state:{status:'completed',input:{command:'node game/tools/table.mjs send [{"op":"done"}]'}}}}));await new Promise(r=>setTimeout(r,60000))}
@@ -300,3 +301,31 @@ test('a question gets an answer: the DM is asked once more when it only did some
     rmSync(dir,{recursive:true,force:true})
   }
 },20_000)
+
+test('a model that is switched off is noticed within seconds, and the DM is back by itself once it is on again',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'parable-')),table=new Table(taproom),http=serve(table,'sample')
+  http.server.listen(0,'127.0.0.1')
+  await once(http.server,'listening')
+  mkdirSync(join(dir,'opencode/log'),{recursive:true})
+  writeFileSync(join(dir,'opencode/log/opencode.log'),'level=ERROR message="stream error" error.error="AI_APICallError: Old trouble"\n'.repeat(5))
+  writeFileSync(join(dir,'table.json'),JSON.stringify({port:(http.server.address() as AddressInfo).port,token:'sample'}))
+  writeFileSync(join(dir,'turns.jsonl'),'')
+  writeFileSync(join(dir,'agent.cjs'),AGENT,{mode:0o755})
+  const dm=spawn(process.execPath,['tools/dm.mjs'],{env:{...process.env,PARABLE_LOCAL:dir,XDG_DATA_HOME:dir,PARABLE_RETRY:'500',PARABLE_OPENCODE:join(dir,'agent.cjs')},stdio:'ignore'})
+  const turns=()=>readFileSync(join(dir,'turns.jsonl'),'utf8').split('\n').filter(Boolean).map(l=>JSON.parse(l) as string)
+  try{
+    await expect.poll(()=>table.desk.master,{timeout:8000}).toBe('on')
+    table.dispatch({v:1,commands:[{op:'say',text:'I walk into the storm'}]},true)
+    await expect.poll(()=>table.desk.master,{timeout:6000}).toBe('error')
+    writeFileSync(join(dir,'back'),'')
+    await expect.poll(()=>table.desk.master,{timeout:6000}).toBe('on')
+    expect(turns().at(-1)).toContain('into the storm')
+  } finally {
+    const gone=once(dm,'exit')
+    dm.kill()
+    await gone
+    http.close()
+    await table.dispose()
+    rmSync(dir,{recursive:true,force:true})
+  }
+},30_000)

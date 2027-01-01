@@ -2,7 +2,7 @@ import { resolve } from 'node:path'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { createHash } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { closeSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs'
 import { brief,draft,glance,local,outdoors,recipe,request,stream,wantsRoom } from './table.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -111,10 +111,38 @@ async function notice({kind,data}){
 // How much the model has to read again on every call. A long conversation gets slow, and squeezing it at the very end takes minutes.
 const FULL=+(process.env.PARABLE_FULL??70_000),CALM=+(process.env.PARABLE_CALM??45_000)
 let size=0
+// OpenCode tries again by itself and says nothing while the model is switched off. Only its log knows.
+const diary=process.env.XDG_DATA_HOME&&process.env.XDG_DATA_HOME+'/opencode/log/opencode.log'
+const length=()=>{try{return statSync(diary).size}catch{return 0}}
+/** Why the model could not be reached, once OpenCode has failed three times since this point in its log. */
+function unreachable(from){
+  const to=length()
+  if(!diary||to<=from)return
+  const bytes=Buffer.alloc(Math.min(to-from,200_000)),file=openSync(diary,'r')
+  try{readSync(file,bytes,0,bytes.length,to-bytes.length)}finally{closeSync(file)}
+  const errors=[...bytes.toString('utf8').matchAll(/level=ERROR .*?"?stream error"?.*?error\.error="([^"]*)"/g)].map(m=>m[1]).filter(t=>!tooLong({message:t}))
+  return errors.length>=3?errors.at(-1).replace(/^\w+: /,''):undefined
+}
+// How long to wait for a model that is off: longer every time, and at most two minutes.
+const RETRY=+(process.env.PARABLE_RETRY??15_000)
+let away=0,voices=0
+async function rest(e){
+  console.error('OpenCode unavailable:',e.message)
+  if(!e.away){
+    report('error','OpenCode could not finish this turn. Check the DM terminal.')
+    return delay(3000)
+  }
+  report('error','The model is switched off or out of reach. The DM keeps trying by itself.')
+  const heard=voices,until=Date.now()+Math.min(120_000,RETRY*2**Math.min(away++,8)),soonest=Date.now()+Math.min(RETRY,5000)
+  while(Date.now()<until&&!(voices!==heard&&Date.now()>soonest))await delay(250)
+}
+/** What is still worth telling after a break: everything somebody said, and only the latest of the rest. */
+const recent=list=>{const old=list.filter(e=>!spoken(e)).slice(0,-60);return old.length?list.filter(e=>!old.includes(e)):list}
 const tooLong=e=>/session|overflow|context|too long/i.test(e.message)
 let last='',quiet=true,acted=false,said=false,cold=true,seen=null
 /** Somebody at the table speaks while the DM muses about something else. It drops that, unless it already did something. */
 function interrupt(spoken=false){
+  if(spoken)voices++
   // The first turn reads the whole manual. Starting that over would take longer than finishing it.
   // The last answer is out. What the DM still adds for itself keeps the next one waiting, or whoever stands before the mist.
   if(agent?.answers&&said){
@@ -166,15 +194,24 @@ async function turn(news,waiting=[],order='',wish=null,place=null){
     child.wish=wish
     child.answers=waiting.length>0
     child.place=place?.road
-    let failure,silence
+    let failure,silence,mark=length()
     const alive=()=>{clearTimeout(silence);silence=setTimeout(()=>{failure=Error('No answer for five minutes');child.kill()},300_000)}
     alive()
-    child.once('error',reject)
+    const watch=setInterval(()=>{
+      const why=unreachable(mark)
+      if(!why)return
+      clearInterval(watch)
+      failure=Object.assign(Error('The model does not answer ('+why+')'),{away:true})
+      child.kill()
+    },1000)
+    child.once('error',e=>{clearInterval(watch);reject(e)})
     child.stdin.on('error',()=>{})
     child.stdin.end(prompt)
     const lines=createInterface({input:child.stdout})
     lines.on('line',line=>{
       alive()
+      mark=length()
+      away=0
       try{
         const event=JSON.parse(line)
         if(event.sessionID)session=event.sessionID
@@ -205,6 +242,7 @@ async function turn(news,waiting=[],order='',wish=null,place=null){
     })
     child.once('close',code=>{
       clearTimeout(silence)
+      clearInterval(watch)
       if(agent===child)agent=null
       if(child.dropped)resolve('dropped')
       else if(child.settled)resolve()
@@ -245,7 +283,13 @@ async function wake(){
         busy=was
         // Said, but not done. One more try, and after that the game drops in a place of its own.
         if(!next.tried&&(await request('state')).roads?.includes(next.road)){next.tried=true;continue}
-      }catch(e){console.error('A place could not be written:',e.message);if(tooLong(e)){session=undefined;size=0}await delay(3000)}
+      }catch(e){
+        console.error('A place could not be written.')
+        if(tooLong(e)){session=undefined;size=0}
+        drafts.splice(0,drafts.length,...drafts.filter(d=>d!==next))
+        await rest(e)
+        continue
+      }
       const at=drafts.indexOf(next)
       if(at>=0)drafts.splice(at,1)
       remember()
@@ -286,12 +330,11 @@ async function wake(){
       cursor=batch.at(-1).seq
       remember()
     }catch(e){
-      report('error','OpenCode could not finish this turn. Check the DM terminal.')
-      console.error('OpenCode unavailable:',e.message)
       pending.unshift(...batch)
       if(tooLong(e)){session=undefined;size=0}
       if(e.code==='ENOENT'){console.error('Install OpenCode or set PARABLE_OPENCODE. The host is still running.');process.exit(1)}
-      await delay(3000)
+      await rest(e)
+      pending.splice(0,pending.length,...recent(pending))
     }
   }
   running=false

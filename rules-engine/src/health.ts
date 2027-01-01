@@ -56,6 +56,17 @@ export function damage(ctx:Context,c:Creature,amount:number,type:Damage,critical
     change(ctx,c,'web destroyed')
     return
   }
+  if(!c.hp&&before&&!critical&&type!=='radiant'&&has(c,'Undead Fortitude')) {
+    if(check(ctx,c,'con',5+value,true).success) {
+      c.hp=1
+      change(ctx,c,'Undead Fortitude',1)
+    }
+  }
+  if(!c.hp&&before&&c.relentless&&value<=c.relentless&&!effect(c,'relentless')) {
+    add(c,'relentless',c.id,undefined,ctx.s.time+3600)
+    c.hp=1
+    change(ctx,c,'Relentless',1)
+  }
   if(!c.hp) {
     // A venom that leaves its victim stable does so however much damage it did.
     if(c.type!=='hero'||(loss-before>=c.maxHp&&!(venom&&before))) die(ctx,c)

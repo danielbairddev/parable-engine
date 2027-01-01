@@ -56,6 +56,8 @@ const beyond = (p: Pt, d: Dir): Pt => ({ x: p.x + (d === 'e' ? 1 : d === 'w' ? -
 const between = (p: Pt, d: Dir) => d === 'n' ? `h:${p.x},${p.y}` : d === 's' ? `h:${p.x},${p.y + 1}` : d === 'w' ? `v:${p.x},${p.y}` : `v:${p.x + 1},${p.y}`;
 
 
+/** What sets the map version of one opened game apart from the next. */
+export const GAMES = 1e6;
 export class Builder {
   /** Goes up whenever the map changes, so the page knows to draw it again. */
   version = 0; /** Campaign tools can opt into continuity checks. */ force = false; /** What the last change came to, in words for the dungeon master. */ said = ''; /** Report something the heroes reached that nobody has worked out yet. */ write: (what: string) => void = () => {};
@@ -431,7 +433,7 @@ export class Builder {
   /** The first time the party walks into a new place. */
   tick() {
     if (this.onward) { const id = this.onward; this.onward = ''; this.told = ''; this.cross(id); }
-    this.leaving(); if (this.awaited && this.game.time - this.since > 150 && !this.game.fighting && !this.game.scene) { const id = this.awaited; this.awaited = ''; if (!this.beyond(id)) this.plainly(id); } const g = this.game, r = g.room ? this.made.get(g.room) : undefined; if (!r || g.fighting || g.scene || this.memo.entered.includes(r.id)) return; this.memo.entered.push(r.id); if (r.enter.length) g.world.halt(); if (r.about) g.tell(r.about); for (const d of r.enter) g.powers.run(d); for (const w of r.land?.roads ?? []) this.ahead(`road:${r.id}:${w.side}`);
+    this.leaving(); if (this.awaited && this.game.time - this.since > (this.helped() ? 150 : 10) && !this.game.fighting && !this.game.scene) { const id = this.awaited; this.awaited = ''; if (!this.beyond(id)) this.plainly(id); } const g = this.game, r = g.room ? this.made.get(g.room) : undefined; if (!r || g.fighting || g.scene || this.memo.entered.includes(r.id)) return; this.memo.entered.push(r.id); if (r.enter.length) g.world.halt(); if (r.about) g.tell(r.about); for (const d of r.enter) g.powers.run(d); for (const w of r.land?.roads ?? []) this.ahead(`road:${r.id}:${w.side}`);
     for (const t of this.game.story.things) if (t.id === `way:${r.id}`) t.label = r.name; if (!g.fighting && !g.over) g.checkpoint();
   }
 }

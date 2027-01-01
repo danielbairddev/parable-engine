@@ -1,3 +1,4 @@
+import { GAMES } from '../src/build'
 import { readdirSync, readFileSync } from 'node:fs'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -99,6 +100,20 @@ test('the question about the mist goes away by itself once the place is there', 
   dm(t, deed(hamlet)); g.built.visit('hamlet'); play(t); here(t, true); g.built.cross(road); play(t, 5); expect(g.scene!.text).toContain('Mist')
   expect(dm(t, deed({ make: 'land', id: 'wood', name: 'The dark wood', kind: 'forest', about: 'Dark.', from: road }))).toEqual([null]); play(t, 5)
   expect(g.scene).toBeNull(); expect(g.room).toBe('wood')
+  await t.dispose()
+})
+
+test('a page can tell one opened game from the next, however few changes either has', async () => {
+  const t = new Table(taproom), first = t.frame().version, save = t.game.serialize('Here')
+  t.dispatch({ v: 1, commands: [{ op: 'load', save }] }, true); const second = t.frame().version
+  expect(Math.floor(first / GAMES)).not.toBe(Math.floor(second / GAMES))
+  await t.dispose()
+})
+
+test('the mist lifts within seconds when the DM is gone', async () => {
+  const t = new Table(taproom), g = t.game, road = 'road:hamlet:e'
+  dm(t, deed(hamlet)); g.built.visit('hamlet'); play(t); here(t, true); g.built.cross(road); g.scene = null; play(t, 50); expect(g.built.beyond(road)).toBeUndefined()
+  t.dispatch({ v: 1, commands: [{ op: 'report', activity: { phase: 'error' } } as never] }); play(t, 120); expect(g.built.beyond(road)).toBeTruthy()
   await t.dispose()
 })
 

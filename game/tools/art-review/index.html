@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Parable · Art review</title><link rel="stylesheet" href="./style.css"></head>
+<body>
+<canvas id="world"></canvas><canvas id="over"></canvas>
+<header><div class="brand"><span class="sigil">✦</span> Parable <small>Art review</small></div>
+<nav><button id="maps" aria-pressed="true">Maps</button><button id="assets" aria-pressed="false">Assets</button></nav>
+<div class="tools"><button id="light">Brighten</button><button id="pause">Pause</button></div></header>
+<div id="status" role="status">Loading the art…</div>
+<footer>
+<div class="cluster"><button id="prev" aria-label="Previous map">‹</button><select id="scene" aria-label="Location"></select><button id="next" aria-label="Next map">›</button></div>
+<div class="hint">Drag to pan · Scroll to zoom · Click to inspect</div>
+<div class="cluster"><button id="minus" aria-label="Zoom out">−</button><button id="fit" title="Recenter map">Fit</button><button id="plus" aria-label="Zoom in">+</button></div>
+</footer>
+<main hidden>
+<section><input type="search" id="search" placeholder="Search assets…" aria-label="Search assets">
+<select id="filter" aria-label="Collection"><option>All assets</option><option>Latest art</option><option>Objects</option><option>Animations</option><option>Tiles</option><option>Portraits</option><option>Icons</option><option>Game sheets</option></select>
+<span id="count"></span></section><div id="grid"></div>
+</main>
+<dialog>
+<div class="row"><small id="source"></small><button id="close" aria-label="Close">×</button></div>
+<h1></h1><div id="stage"></div><div class="row"><code></code><button id="backdrop">Background</button></div>
+<div class="row" id="frames"><button id="before">‹ Frame</button><button id="loop">Pause</button><button id="after">Frame ›</button></div>
+<div class="row"><button id="last">← Previous</button><button id="find">Find in assets</button><button id="forward">Next →</button></div>
+</dialog>
+<script type="module" src="./main.js"></script></body></html>

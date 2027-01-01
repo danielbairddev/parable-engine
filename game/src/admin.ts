@@ -1,6 +1,7 @@
 /** Console commands shared by direct interventions and world scripts. */
+import { creature, CREATURES, fits, squaresOf } from './creatures';
 import { sketched } from './outdoors';
-import { abilities, applyAdmin, items, monster, type Creature, type Point } from '../../rules-engine/src/index';
+import { abilities, applyAdmin, items, monster, monsters, type Creature, type Point } from '../../rules-engine/src/index';
 import { itemName } from './combat';
 import type { Battle, Game, Save } from './game';
 import { LIQUIDS } from './objects';
@@ -10,7 +11,7 @@ import { centre, dist, square } from './world';
 export const HELP: [string, string][] = [
   ['redraw what: words', 'Ask for a better picture of something, like: redraw well: older, with moss'], ['final what', 'You are happy with a picture, so nobody changes it'], ['pictures', 'Which pictures are final, being redrawn, or still stand-ins'],
   ['heal [who|all] [n]', 'Restore hit points, all of them if you give no number'], ['hurt who n', 'Take hit points away'], ['revive [who|all]', 'Bring the dead or unconscious back'], ['kill who|foes', 'Kill a creature, a resident, or every enemy'],
-  ['spawn rat|giantRat|centipede|spider [n]', 'Put monsters next to the party'], ['guards [n]', 'Put guards next to the party. They are on nobody\'s side'], ['fight who|all', 'Make the people here attack the party'], ['give item [n] [who|all]', `n is for each hero. Items: ${Object.keys(items).join(', ')}`], ['gold n', 'Add or take party gold'], ['slots [who|all]', 'Restore spell slots'],
+  ['spawn creature [n]', `Put monsters next to the party: ${CREATURES.map(c => c.replace(/_/g, ' ')).join(', ')}`], ['guards [n]', 'Put guards next to the party. They are on nobody\'s side'], ['fight who|all', 'Make the people here attack the party'], ['give item [n] [who|all]', `n is for each hero. Items: ${Object.keys(items).join(', ')}`], ['gold n', 'Add or take party gold'], ['slots [who|all]', 'Restore spell slots'],
   ['set who what n', 'Change a number: hp, maxhp, ac, str, dex, con, int, wis or cha. Such as: set fighter str 20'], ['banish who', 'Take a resident or visitor out of the world'], ['bring who', 'Bring somebody back, even from the dead'],
   ['go place', 'Move the party to a room'], ['door open|close', 'Open or close every door'], ['smash what', 'Break the nearest one, like: smash barrel'], ['mend what|all', 'Make broken things whole again'], ['burn what', 'Set something on fire'], ['douse', 'Put out every fire'], ['spill liquid [n]', `Pour something out by the leader: ${LIQUIDS.join(', ')}`], ['push what [up|down|left|right]', 'Move something one square'], ['open what', 'Open it from here, and see what is in it'], ['item words [in what]', 'Make up a thing and put it somewhere, like: item golden key in crate. Without "in" it lies on the floor by the leader'], ['clean', 'Dry up every puddle and take away smoke and fire'], ['reveal', 'Show the whole map'], ['light', 'Make the leader shine'], ['turns', 'Give the current hero a fresh turn'], ['endfight', 'End the fight, won'], ['say words', 'Speak as the dungeon master'], ['undo', 'Take back the last command'],
 ];
@@ -26,7 +27,6 @@ export function short(words: string): string | null {
   return null;
 }
 export const helpText = HELP.map(([c, t]) => `${c}: ${t}`).join('\n');
-const NAMES: Record<string, string> = { giantrat: 'giantRat', rat: 'rat', centipede: 'centipede', spider: 'spider' };
 
 export class Admin {
   private past: { save: Save; battle: Battle | null; label: string; back?: () => void }[] = []; private count = 0;
@@ -108,9 +108,9 @@ export class Admin {
         if (!l.length) return `!${all ? 'Nobody is here' : `Nobody called "${want}" is here`}. For monsters, type something like: spawn giantRat 2`; const why = g.town.turn(l); return why ? `!They can't fight: ${why}.` : `A fight: ${l.map(n => n.name).join(', ')}.`;
       }
       case 'spawn': {
-        const kind = NAMES[word ?? '']; if (!kind) return `!Monsters: ${Object.values(NAMES).join(', ')}`; const from = g.fighting ? g.state.creatures[g.leader.id].pos : square(g.leader), n = Math.max(1, num ?? 1), taken = new Set([...Object.values(g.state.creatures).filter(c => !c.dead && c.type !== 'hero').map(c => `${c.pos.x},${c.pos.y}`), ...g.party.map(b => { const s = square(b); return `${s.x},${s.y}`; })]);
-        const spots: Point[] = [], seen = new Set([`${from.x},${from.y}`]), todo = [from], big = kind === 'spider', fits = (p: Point) => (big ? [[0, 0], [1, 0], [0, 1], [1, 1]] : [[0, 0]]).every(([x, y]) => g.world.open(p.x + x, p.y + y) && !taken.has(`${p.x + x},${p.y + y}`)) && (!big || (g.world.crosses(p.x, p.y, p.x + 1, p.y) && g.world.crosses(p.x, p.y, p.x, p.y + 1) && g.world.crosses(p.x + 1, p.y, p.x + 1, p.y + 1) && g.world.crosses(p.x, p.y + 1, p.x + 1, p.y + 1)));
-        while (todo.length && spots.length < n) { const p = todo.shift()!; if (Math.max(Math.abs(p.x - from.x), Math.abs(p.y - from.y)) >= 2 && fits(p)) { spots.push(p); for (const [x, y] of big ? [[0, 0], [1, 0], [0, 1], [1, 1]] : [[0, 0]]) taken.add(`${p.x + x},${p.y + y}`); } for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const k = `${p.x + x},${p.y + y}`; if (!seen.has(k) && g.world.steps(p.x, p.y, x, y)) { seen.add(k); todo.push({ x: p.x + x, y: p.y + y }); } } }
+        const said = a.filter(w => !/^(\d+|an?|the|some)$/.test(w)).join(' '), kind = creature(said); if (!kind) return `!The rules have no ${said || 'creature by that name'}. They have: ${CREATURES.join(', ')}`; const from = g.fighting ? g.state.creatures[g.leader.id].pos : square(g.leader), n = Math.max(1, num ?? 1), taken = new Set([...Object.values(g.state.creatures).filter(c => !c.dead && c.type !== 'hero').map(c => `${c.pos.x},${c.pos.y}`), ...g.party.map(b => { const s = square(b); return `${s.x},${s.y}`; })]);
+        const spots: Point[] = [], seen = new Set([`${from.x},${from.y}`]), todo = [from], big = monsters[kind].size === 'large';
+        while (todo.length && spots.length < n) { const p = todo.shift()!; if (Math.max(Math.abs(p.x - from.x), Math.abs(p.y - from.y)) >= 2 && fits(g, p, big, taken)) { spots.push(p); for (const k of squaresOf(p, big)) taken.add(k); } for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const k = `${p.x + x},${p.y + y}`; if (!seen.has(k) && g.world.steps(p.x, p.y, x, y)) { seen.add(k); todo.push({ x: p.x + x, y: p.y + y }); } } }
         if (!spots.length) return '!There is no room here.';
         const list = spots.map(p => monster(kind, `admin${++this.count}_${g.state.serial}`, p));
         if (g.fighting) { g.place(list); const r = applyAdmin(g.state, { field: 'encounter', value: { order: [...g.state.order, ...list.map(c => c.id)] } }); if (r.ok) g.state = r.state; }

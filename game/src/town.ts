@@ -2,6 +2,7 @@
  * What happens when the party turns on ordinary people, and who comes and goes. Fights with residents use the same rules as any other.
  * The dungeon master may decide how people react. Without it, each person acts by their own nerve. Everything lives in `flags.town`, so it is saved.
  */
+import { fits, squaresOf, statsFor } from './creatures';
 import { slug, standing, type Face, type Wanted } from './pictures';
 import { list } from './goods';
 import { applyAdmin, resident, type MonsterData, type Point } from '../../rules-engine/src/index';
@@ -147,11 +148,10 @@ export class Town {
   private join(list: Npc[], team?: string) {
     const g = this.game, m = this.memo, l = g.world.npcs, taken = new Set([...g.party.map(b => square(b)), ...Object.values(g.state.creatures).filter(c => c.type !== 'hero' && !c.dead).map(c => c.pos)].map(p => `${p.x},${p.y}`)), made = [];
     for (const n of list) {
-      const from = square(n), todo: Point[] = [from], seen = new Set([`${from.x},${from.y}`]); let at = from;
-      while (todo.length) { const p = todo.shift()!; if (!taken.has(`${p.x},${p.y}`) && g.world.open(p.x, p.y)) { at = p; break; } for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const k = `${p.x + x},${p.y + y}`; if (!seen.has(k) && g.world.steps(p.x, p.y, x, y)) { seen.add(k); todo.push({ x: p.x + x, y: p.y + y }); } } }
-      taken.add(`${at.x},${at.y}`); m.faces[n.id] = { sprite: n.sprite, face: g.story.people[n.id]?.face ?? 0 }; this.orders.delete(n.id); n.path = []; const i = l.indexOf(n); if (i >= 0) l.splice(i, 1);
+      const stats = { ...(this.def(n.id)?.stats ?? statsFor(n.sprite) ?? COMMONER), name: n.name }, big = stats.size === 'large', from = square(n), todo: Point[] = [from], seen = new Set([`${from.x},${from.y}`]); let at = from;
+      while (todo.length) { const p = todo.shift()!; if (fits(g, p, big, taken)) { at = p; break; } for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const k = `${p.x + x},${p.y + y}`; if (!seen.has(k) && g.world.steps(p.x, p.y, x, y)) { seen.add(k); todo.push({ x: p.x + x, y: p.y + y }); } } }
+      for (const k of squaresOf(at, big)) taken.add(k); m.faces[n.id] = { sprite: n.sprite, face: g.story.people[n.id]?.face ?? 0 }; this.orders.delete(n.id); n.path = []; const i = l.indexOf(n); if (i >= 0) l.splice(i, 1);
       const data = m.made?.[n.id];
-      const stats = { ...(this.def(n.id)?.stats ?? COMMONER), name: n.name };
       made.push(resident(stats,n.id,at,team ?? data?.team ?? 'monsters',data?.sheet));
       if (!m.brawl!.ids.includes(n.id)) m.brawl!.ids.push(n.id);
     }

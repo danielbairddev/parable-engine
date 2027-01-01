@@ -1,8 +1,8 @@
 import {active,all,condition,current,effect,get,copy,mod,has} from './model'
 import type {Creature,State,Point,Command,Weapon} from './model'
-import {budget,stepCost,neighbors,occupied,key,sees,visibleTo,distance,cells,feet,inside,perilous,tile} from './grid'
+import {speed,budget,stepCost,neighbors,occupied,key,sees,visibleTo,distance,cells,feet,inside,perilous,tile} from './grid'
 import {opportunities} from './reactions'
-import {attackInfo,ac} from './attack'
+import {attackInfo,ac,canStrike} from './attack'
 import {adjusted} from './health'
 import {sum} from './dice'
 import {apply} from './engine'
@@ -12,8 +12,8 @@ export type Route={at:Point,cost:number,path:Point[],provokes:string[],
 function canAct(s:State,c:Creature) {
   return !s.pending&&active(c)&&!c.surprised&&(!s.order.length||current(s)===c.id)
 }
-export function reachableTiles(s:State,id:string) {
-  const c=get(s,id),limit=s.order.length?budget(c):budget({...c,moved:0,dash:0})
+export function reachableTiles(s:State,id:string,toward?:Creature) {
+  const c=get(s,id),limit=toward?speed(c):s.order.length?budget(c):budget({...c,moved:0,dash:0})
   if(!canAct(s,c)||limit<5||c.type==='object') return []
   const origin:Route={at:c.pos,cost:0,path:[],provokes:[],perils:0}
   const best=new Map([[key(c.pos),origin]]),queue=[origin]
@@ -22,6 +22,7 @@ export function reachableTiles(s:State,id:string) {
     const prev=queue.pop()!
     if(best.get(key(prev.at))!==prev||prev.cost+5>limit) continue
     for(const at of neighbors(prev.at)) {
+      if(toward&&distance(c,toward,at)>=distance(c,toward,prev.at)) continue
       const cost=prev.cost+stepCost(s,c,prev.at,at,false)
       const old=best.get(key(at))
       if(cost>limit||old&&old.cost<cost) continue
@@ -40,7 +41,7 @@ export function reachableTiles(s:State,id:string) {
 export function attackPreview(s:State,id:string,target:string,attack:string,options:Partial<Pick<Extract<Command,{type:'attack'}>,'twoHands'|'throw'|'offhand'|'sneak'>>={}) {
   try {
     const c=get(s,id),t=get(s,target)
-    if(!canAct(s,c)||t.hidden||(!options.offhand&&!c.action)||options.offhand&&!c.bonus) return null
+    if(!canAct(s,c)||t.hidden||(!options.offhand&&!canStrike(c,attack))||options.offhand&&!c.bonus) return null
     if(options.offhand&&!apply(s,{...options,type:'attack',actor:id,target,attack}).ok) return null
     const info=attackInfo(s,c,t,{...options,type:'attack',actor:id,target,attack})
     const {adv,dis,hit,mods,dice,w,sneak}=info
@@ -76,6 +77,7 @@ export function attackPreview(s:State,id:string,target:string,attack:string,opti
         mass=next
       }
       for(let i=0;i<dice.n*factor;i++) append(dice.sides)
+      if(info.extra) for(let i=0;i<2*factor;i++) append(6)
       if(sneak) for(let i=0;i<factor;i++) append(6)
       const flat=(dice.bonus??0)+sum(mods)
       return mass.reduce((v,p,i)=>v+p*adjusted(t,i+flat,w.damage),0)
@@ -124,7 +126,11 @@ function* candidates(s:State,c:Creature):Generator<Command> {
         yield {type:'save',actor,stat,dc:10}
         for(const against of ['charm','fear','poison'] as const) yield {type:'save',actor,stat,dc:10,against}
       }
-      if(stat==='perception') yield {type:'check',actor,stat,dc:10,smell:true}
+      if(stat==='perception') {
+        yield {type:'check',actor,stat,dc:10,smell:true}
+        for(const sense of ['sight','hearing'] as const) if(has(c,sense==='sight'?'Keen Sight':'Keen Hearing'))
+          yield {type:'check',actor,stat,dc:10,sense}
+      }
       if(effect(c,'guidance')) yield {type:'check',actor,stat,dc:10,guidance:true}
     }
     for(const t of list) if(t!==c) {
@@ -153,6 +159,10 @@ function* candidates(s:State,c:Creature):Generator<Command> {
     const cmd:Command={type:'move',actor,path:route.path}
     yield cmd
     prepared.push(cmd)
+  }
+  if(s.order.length&&c.bonus&&has(c,'Aggressive')) {
+    for(const t of list) if(t.team!==c.team&&t.type!=='object'&&sees(s,c,t))
+      for(const route of reachableTiles(s,actor,t)) yield {type:'move',actor,path:route.path,toward:t.id}
   }
   for(const at of cells(c).flatMap(neighbors)) if(tile(s.board,at).door) yield {type:'door',actor,at}
   for(const at of cells(c).flatMap(p=>[p,{x:p.x+1,y:p.y},{x:p.x,y:p.y+1}])) for(const side of ['top','left'] as const)

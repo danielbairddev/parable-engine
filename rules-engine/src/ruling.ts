@@ -2,7 +2,7 @@
 import {check,isAbility,isCheck,roll} from './dice'
 import {damage} from './health'
 import {integer} from './engine'
-import {add,change,copy,get,remove,requireRule} from './model'
+import {add,change,copy,get,has,remove,requireRule} from './model'
 import {resume} from './reactions'
 import {cleanup} from './turns'
 import type {Ability,Check,Condition,Context,Damage,Dice,Result,State} from './model'
@@ -39,11 +39,16 @@ export function ruling(state:State,r:Ruling,script?:readonly number[]):Result {
     } else {
       requireRule(conditions.includes(r.condition)&&integer(r.turns,0,100),'CONDITION','Unknown condition, or too many turns')
       const name='ruling '+r.condition
-      if(!r.turns) {remove(c,name);if(r.condition==='prone') remove(c,'prone')}
-      // Getting up ends it, as it does for anybody else who was knocked down.
-      else if(r.condition==='prone') add(c,'prone',c.id,'prone')
-      else {add(c,name,c.id,r.condition);c.effects.at(-1)!.turns=r.turns}
-      change(ctx,c,r.turns?'afflicted':'relieved',r.condition)
+      if(r.turns&&(r.condition==='poisoned'&&has(c,'Poisoned Immunity')||
+        r.condition==='charmed'&&has(c,'Charmed Immunity'))) {
+        change(ctx,c,'immune',r.condition)
+      } else {
+        if(!r.turns) {remove(c,name);if(r.condition==='prone') remove(c,'prone')}
+        // Getting up ends it, as it does for anybody else who was knocked down.
+        else if(r.condition==='prone') add(c,'prone',c.id,'prone')
+        else {add(c,name,c.id,r.condition);c.effects.at(-1)!.turns=r.turns}
+        change(ctx,c,r.turns?'afflicted':'relieved',r.condition)
+      }
     }
     resume(ctx)
     if(!ctx.s.pending) cleanup(ctx)

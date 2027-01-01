@@ -1,3 +1,4 @@
+import {inSun} from './grid'
 import {abilities,skills,mod,proficiency,has,condition,effect,remove,requireRule} from './model'
 import type {Context,Creature,Check,Ability,Skill,Modifier,Sources,Dice,Event} from './model'
 
@@ -5,20 +6,26 @@ export const isAbility = (key:unknown):key is Ability => typeof key==='string' &
 export const isCheck = (key:unknown):key is Check => isAbility(key) || typeof key==='string' && Object.hasOwn(skills,key)
 export function modifiers(c:Creature,key:Check,save=false):Modifier[] {
   const ability=isAbility(key)?key:skills[key]
+  const fixed=!save&&!isAbility(key)?c.skillBonuses?.[key]:undefined
+  if(fixed!==undefined) return [{source:key,value:fixed}]
   const list:Modifier[]=[{source:ability,value:mod(c.scores[ability])}]
   const rank=save?Number(c.saves.includes(ability)):isAbility(key)?0:c.training[key]??0
   if(rank) list.push({source:rank===2?'Expertise':'Proficiency',value:rank*proficiency(c.level)})
   return list
 }
-export function sources(c:Creature,key:Check,save=false,smell=false):Sources {
+export function sources(c:Creature,key:Check,save=false,sense:boolean|'smell'|'hearing'|'sight'=false):Sources {
   const adv:string[]=[],dis:string[]=[]
   if(!save) {
     if(condition(c,'poisoned')) dis.push('Poisoned')
     if(condition(c,'frightened')) dis.push('Frightened')
     if(c.exhaustion>=1) dis.push('Exhaustion')
     if(key==='stealth' && c.armor?.stealth) dis.push('Armor')
-    if(key==='perception'&&!smell&&condition(c,'blinded')) dis.push('Blinded')
-    if(key==='perception' && smell && has(c,'Keen Smell')) adv.push('Keen Smell')
+    if(key==='perception') {
+      if((!sense||sense==='sight')&&condition(c,'blinded')) dis.push('Blinded')
+      if((sense===true||sense==='smell')&&has(c,'Keen Smell')) adv.push('Keen Smell')
+      if(sense==='sight'&&has(c,'Keen Sight')) adv.push('Keen Sight')
+      if(sense==='hearing'&&has(c,'Keen Hearing')) adv.push('Keen Hearing')
+    }
     if(effect(c,'help')) adv.push('Help')
   } else {
     if(c.exhaustion>=3) dis.push('Exhaustion')
@@ -75,8 +82,9 @@ export function roll(ctx:Context,c:Creature,label:string,d:Dice,mods:Modifier[]=
 }
 export const d20={n:1,sides:20}
 export function check(ctx:Context,c:Creature,key:Check,dc:number|null,save=false,
-  extra:Sources={adv:[],dis:[]},smell=false,guidance=false,bonus:Modifier[]=[]) {
-  const src=sources(c,key,save,smell)
+  extra:Sources={adv:[],dis:[]},sense:boolean|'smell'|'hearing'|'sight'=false,guidance=false,bonus:Modifier[]=[]) {
+  const src=sources(c,key,save,sense)
+  if(!save&&key==='perception'&&(!sense||sense==='sight')&&inSun(ctx.s,c)) src.dis.push('Sunlight Sensitivity')
   if(!save && key==='stealth'&&has(c,'Lair Stealth')&&ctx.s.board.tiles[c.pos.x+','+c.pos.y]?.lair&&
     !extra.adv.includes('Lair')) src.adv.push('Lair')
   src.adv.push(...extra.adv)

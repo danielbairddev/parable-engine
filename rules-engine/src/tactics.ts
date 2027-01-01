@@ -93,7 +93,7 @@ export function suggestCommand(s:State,id:string):Command|null {
   if(effect(c,'turned')) return end
   if(c.action&&effect(c,'web')&&legal({type:'breakWeb',actor})) return {type:'breakWeb',actor}
   if(c.action&&targets.some(t=>t.hidden)&&!enemies.length&&legal({type:'search',actor})) return {type:'search',actor}
-  if(c.action) {
+  if(c.action||c.followUp?.length) {
     for(const t of enemies) {
       const target=t.id
       if(c.casting&&distance(c,t)>5) {
@@ -102,6 +102,7 @@ export function suggestCommand(s:State,id:string):Command|null {
         if(legal(cast)) return cast
       }
       for(const [attack,w] of Object.entries(c.attacks)) {
+        if(!c.action&&!c.followUp?.includes(attack)) continue
         const dist=distance(c,t)
         if(dist>5&&(!w.range||dist>w.range[1]) || w.ammo&&near.length) continue
         if(w.thrown&&dist>5&&dist<=budget(c)+5) continue
@@ -109,7 +110,7 @@ export function suggestCommand(s:State,id:string):Command|null {
         if(legal(cmd)) return cmd
       }
     }
-    if(!near.length) {
+    if(!near.length&&Object.keys(c.attacks).length) {
       const move=approach(s,c,enemies)
       if(move&&legal(move)) return move
     }
