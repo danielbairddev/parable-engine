@@ -1,7 +1,7 @@
 
 /** Everything around the picture: party, actions, turn order, cards, menus, and turning clicks into orders. */
 import { apply, condition, current, items, speed, type Point } from '../../rules-engine/src/index';
-import { Conversation, desk, send } from './client';
+import { AT_ONCE, Conversation, desk, send } from './client';
 import { local } from './perf';
 import { amid } from './land';
 import { actionsFor, armour, itemName, mainAttack, movement, plan, reach, SPELL_NAMES, type Action, type Plan } from './combat';
@@ -18,11 +18,11 @@ import { type Sound, VOICES, type VoiceName } from './sound';
 
 import { centre, dist, square, type Pt } from './world';
 
-export interface Settings { effects: number; music: number; voices: number; pace: number; autoReact: boolean; /** Ends a turn when nothing is left to do in it, or only steps, or never. */ autoEnd: 'never' | 'nothing' | 'steps'; barks: boolean; labels: boolean;  }
+export interface Settings { effects: number; music: number; voices: number; pace: number; /** How fast words appear in a conversation, and how long speech bubbles and the narration stay. 1 is normal. */ talk: number; linger: number; autoReact: boolean; /** Ends a turn when nothing is left to do in it, or only steps, or never. */ autoEnd: 'never' | 'nothing' | 'steps'; barks: boolean; labels: boolean;  }
 type Page = 'journal' | 'bag' | 'map' | 'rest' | 'menu' | 'help' | 'admin' | 'end' | 'lost';
 /** Test games, by hand (?test) or by the scripted player, keep their saves apart from the player's. */
 const KEY = import.meta.env.DEV && /[?&]test/.test(globalThis.location?.search ?? '') ? 'dndtest:' : 'dnd:', signed = (n: number) => n < 0 ? `−${-n}` : `+${n}`;
-export const loadSettings = (): Settings => ({ effects: 0.6, music: 0.35, voices: 0.6, pace: 1, autoReact: true, autoEnd: 'nothing', barks: true, labels: false, ...read<Partial<Settings>>('settings') });
+export const loadSettings = (): Settings => ({ effects: 0.6, music: 0.35, voices: 0.6, pace: 1, talk: 1, linger: 1, autoReact: true, autoEnd: 'nothing', barks: true, labels: false, ...read<Partial<Settings>>('settings') });
 export function read<T>(k: string): T | null { try { return JSON.parse(localStorage.getItem(KEY + k) ?? 'null') as T | null; } catch { return null; } }
 export function write(k: string, v: unknown) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); return true; } catch { return false; } }
 export const readSave = (k: string) => { const s = read<Save>(k); return s?.v === 2 ? s : null; };
@@ -50,7 +50,7 @@ export class Ui {
   /** Everyone sounds a little different. The campaign can pick a voice, and the others get one by name. */
   private voiceOf(who: string): VoiceName { const names = Object.keys(VOICES) as VoiceName[], own: Record<string, VoiceName> = { fighter: 'gruff', wizard: 'old', rogue: 'hushed', cleric: 'warm' }; return this.game.story.people[who]?.murmur ?? own[who] ?? names[[...who].reduce((n, c) => n + c.charCodeAt(0), 0) % names.length]; }
 
-  apply() { this.sound.effects = this.options.effects; this.sound.music = this.options.music; this.sound.voices = this.options.voices; this.sound.levels(); this.game.options.pace = this.options.pace; this.game.options.autoReact = this.options.autoReact; this.overlay.labels = this.options.labels; if (this.game.life) this.game.life.chatty = this.options.barks; write('settings', this.options); }
+  apply() { this.sound.effects = this.options.effects; this.sound.music = this.options.music; this.sound.voices = this.options.voices; this.sound.levels(); this.game.options.pace = this.options.pace; this.game.options.linger = this.options.linger; this.talk.speed = this.options.talk; this.game.options.autoReact = this.options.autoReact; this.overlay.labels = this.options.labels; if (this.game.life) this.game.life.chatty = this.options.barks; write('settings', this.options); }
   private where() { const r = this.game.room; return r ? this.game.story.map.names[r] : this.game.story.title; }
   toast(t: string) { const e = $('#toast'); e.textContent = t; e.hidden = false; this.toastUntil = this.game.time + 2.4; }
   skip() { this.told.shift(); $('#told').hidden = true; }
@@ -241,7 +241,7 @@ export class Ui {
       return list; });
 
     this.part('#feed .lines', `${g.log.length}${g.log.at(-1)?.text}`, () => { setTimeout(() => { const f = $('#feed .lines'); f.scrollTop = f.scrollHeight; }); return [...g.log.slice(-60).map(l => make('p', { className: l.kind }, l.who ? make('b', {}, `${l.who}: `) : '', ...rich(l.text)))]; });
-    const told = $('#told'), now = this.told[0], quiet = !!g.scene || busy || !!this.page || !this.started; if (now && !now.until && !quiet) { now.since = g.time; now.until = g.time + 3 + now.text.length * 0.045; told.replaceChildren(...rich(now.text)); } told.hidden = !now?.until || quiet; if (now?.until && g.time > now.until) this.skip();
+    const told = $('#told'), now = this.told[0], quiet = !!g.scene || busy || !!this.page || !this.started; if (now && !now.until && !quiet) { now.since = g.time; now.until = g.time + (3 + now.text.length * 0.045) * this.options.linger; told.replaceChildren(...rich(now.text)); } told.hidden = !now?.until || quiet; if (now?.until && g.time > now.until) this.skip();
     if (g.time > this.toastUntil) $('#toast').hidden = true; $('#free').hidden = !this.view.free || busy;
     if (g.scene) { const sc = g.scene; $('#cover').hidden = false; this.part('#card', `scene${g.time < 0}${sc.title}${sc.text}${sc.choices.length}`, () => { const card = $('#card'); card.className = ''; return [make('div', { className: 'top' }, sc.face !== undefined && face(sc.face, 'big'), make('div', {}, make('h2', {}, sc.title), make('p', { className: 'tale' }, ...rich(sc.text)))), make('div', { className: 'choices' }, ...sc.choices.map((c, i) => button(`${i + 1}. ${c.label}`, c.run, { hint: c.hint })))]; }); }
     else if (!this.page) { if (!$('#cover').hidden) { $('#cover').hidden = true; this.shown.delete('#card'); } }
@@ -326,9 +326,11 @@ export class Ui {
     form.onsubmit = e => { e.preventDefault(); const t = box.value.trim(); if (t) { box.value = ''; this.wish(t); } }; return [make('h2', {}, 'Admin'), log, form]; }
   private menuPage() {
     const g = this.game, o = this.options, slide = (label: string, k: 'effects' | 'music' | 'voices') => { const i = make('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(o[k]) }); i.oninput = () => { o[k] = Number(i.value); this.apply(); }; i.onchange = () => k === 'voices' ? this.sound.phrase('warm', 9) : this.sound.play('good'); return make('label', {}, i, label); }, tick = (label: string, k: 'autoReact' | 'barks' | 'labels') => { const i = make('input', { type: 'checkbox', checked: o[k] }); i.onchange = () => { o[k] = i.checked; this.apply(); }; return make('label', {}, i, label); };
+    const timing = (label: string, k: 'talk' | 'linger', max: number, top?: string) => { const shown = make('small'), i = make('input', { type: 'range', min: '0.5', max: String(max), step: '0.25', value: String(o[k]) }), show = () => { shown.textContent = o[k] === 1 ? 'normal' : top && o[k] >= max ? top : `${o[k]} times`; }; i.oninput = () => { o[k] = Number(i.value); show(); this.apply(); }; show(); return make('label', {}, i, label, shown); };
     const busy = g.over ? '' : g.acting || (g.fighting && !g.mine) ? 'You can save on a hero\'s turn.' : '';
     const slot = (k: string, name: string) => { const s = readSave(k); return make('div', { className: 'row' }, make('span', { style: 'min-width:260px' }, `${name}: ${s ? `${s.place}, ${new Date(s.when).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : 'empty'}`), ...(k !== 'auto' ? [button('Save', () => { this.toast(write(k, g.serialize(this.where())) ? 'Saved' : 'The browser had no room to save'); this.render(); }, { disabled: !!busy })] : []), button('Load', () => { if (s) this.load(s); }, { disabled: !s })); };
     return [make('h2', {}, 'Menu'), make('h3', {}, 'Saved games'), slot('auto', 'Automatic'), slot('1', 'Slot 1'), slot('2', 'Slot 2'), slot('3', 'Slot 3'), busy ? make('small', {}, busy) : '', make('h3', {}, 'Settings'), slide('Sound effects', 'effects'), slide('Music', 'music'), slide('Voices', 'voices'),
+      timing('How fast people\'s words appear in a talk', 'talk', AT_ONCE, 'all at once'), timing('How long speech bubbles and narration stay', 'linger', 4),
       make('div', { className: 'row' }, 'Fight speed', ...([1, 1.7, 3] as const).map((n, i) => button(['Normal', 'Fast', 'Very fast'][i], () => { o.pace = n; this.apply(); this.render(); }, { cls: o.pace === n ? 'main' : '' }))),
       make('div', { className: 'row' }, 'End a turn by itself', ...([['nothing', 'When nothing is left to do'], ['steps', 'When only walking is left'], ['never', 'Never']] as const).map(([k, n]) => button(n, () => { o.autoEnd = k; this.apply(); this.render(); }, { cls: o.autoEnd === k ? 'main' : '' }))),
       tick('Strike automatically when an enemy moves away', 'autoReact'), tick('People talk to themselves', 'barks'), tick('Always name everything you can use (L)', 'labels'), make('div', { className: 'row' }, button('DM view', () => window.open('./watch.html', '_blank', 'noopener')), button('Report a problem or idea', () => this.report()), button('Admin commands', () => { this.page = 'admin'; this.render(); }), button('Back to the title screen', () => { this.close(); this.quit(); }))];

@@ -107,7 +107,7 @@ export class Table {
   }
 
   /** How the player likes to play. It belongs to them and not to the adventure, so a new game or a loaded one keeps it. */
-  private settings(){const {pace,autoReact,autoEnd}=this.game.options;return {pace,autoReact,autoEnd,barks:this.game.life?.chatty??true}}
+  private settings(){const {pace,linger,autoReact,autoEnd}=this.game.options;return {pace,linger,autoReact,autoEnd,barks:this.game.life?.chatty??true}}
   private prefer(s?:Partial<ReturnType<Table['settings']>>){
     if(!s)return
     const {barks,...options}=s
@@ -602,6 +602,7 @@ export class Table {
       case 'play':requireSuccess(g.command(c.command,c.then));break
       case 'settings':
         if(typeof c.pace==='number' && c.pace>0)g.options.pace=c.pace
+        if(typeof c.linger==='number' && c.linger>0)g.options.linger=Math.min(10,c.linger)
         if(c.autoReact!==undefined)g.options.autoReact=c.autoReact
         if(c.autoEnd&&['never','nothing','steps'].includes(c.autoEnd))g.options.autoEnd=c.autoEnd
         if(c.auto)g.options.auto=new Set(c.auto)

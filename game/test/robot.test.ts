@@ -57,8 +57,12 @@ describe('a turn that ends by itself', () => {
     expect(t.game.mine).toBe(id)
   })
   it('keeps how the player likes to play through a new game and a restart', () => {
-    t = new Table(taproom); t.send({ op: 'settings', autoEnd: 'steps', pace: 3, autoReact: false, barks: false }, 'player'); t.send({ op: 'new' }, 'player')
-    expect(t.game.options).toMatchObject({ autoEnd: 'steps', pace: 3, autoReact: false }); expect(t.game.life!.chatty).toBe(false)
-    const again = new Table(taproom, JSON.parse(JSON.stringify(t.save()))); expect(again.game.options).toMatchObject({ autoEnd: 'steps', pace: 3, autoReact: false }); expect(again.game.life!.chatty).toBe(false); void again.dispose()
+    t = new Table(taproom); t.send({ op: 'settings', autoEnd: 'steps', pace: 3, linger: 2, autoReact: false, barks: false }, 'player'); t.send({ op: 'new' }, 'player')
+    expect(t.game.options).toMatchObject({ autoEnd: 'steps', pace: 3, linger: 2, autoReact: false }); expect(t.game.life!.chatty).toBe(false)
+    const again = new Table(taproom, JSON.parse(JSON.stringify(t.save()))); expect(again.game.options).toMatchObject({ autoEnd: 'steps', pace: 3, linger: 2, autoReact: false }); expect(again.game.life!.chatty).toBe(false); void again.dispose()
+  })
+  it('lets the player choose how long speech bubbles stay', () => {
+    t = new Table(taproom); const who = t.game.world.npcs[0].id, life = () => { t.game.bubble(who, 'Good evening to you all.', true); return t.game.fx.find(f => f.kind === 'bubble')!.life }, usual = life()
+    t.send({ op: 'settings', linger: 3 }, 'player'); expect(life()).toBeCloseTo(usual * 3); t.send({ op: 'settings', linger: 0 }, 'player'); expect(life()).toBeCloseTo(usual * 3)
   })
 })

@@ -109,7 +109,7 @@ async function start() {
       sent=now
       moving=walking
     }
-    const controls=JSON.stringify({op:'settings',pace:game.options.pace,autoReact:game.options.autoReact,
+    const controls=JSON.stringify({op:'settings',pace:game.options.pace,linger:game.options.linger,autoReact:game.options.autoReact,
       autoEnd:settings.autoEnd,barks:settings.barks})
     if(controls!==previous){previous=controls;send(JSON.parse(controls))}
     if (ui.started && !feedback.isOpen) timed('panels', () => ui.update(passed)); timed('drawing', () => view.draw(now / 1000, passed, ui.overlay));

@@ -78,7 +78,7 @@ export class Game {
   observe: (kind: string, data: unknown) => void = () => {};
   /** Says how the pictures are coming along, if somebody keeps track. */ gallery?: () => string;
   witness: (weight: number, what: string) => void = () => {};
-  options = { instant: false, pace: 1, autoReact: true, /** When a hero's turn ends by itself. */ autoEnd: 'never' as 'never' | 'nothing' | 'steps', auto: new Set<string>() };
+  options = { instant: false, pace: 1, /** How long words stay on screen: 2 is twice as long as usual. */ linger: 1, autoReact: true, /** When a hero's turn ends by itself. */ autoEnd: 'never' as 'never' | 'nothing' | 'steps', auto: new Set<string>() };
   /** The hero with nothing left to do, and for how long the player has been able to see that. */
   private spent = { state: null as State | null, left: 'acts' as ReturnType<typeof leftover>, time: 0 };
   /** Set by the page. */
@@ -162,7 +162,7 @@ export class Game {
   bubble(id: string, text: string, loud = false) {
     const n = this.world.npcs.find(n => n.id === id); if (!n) return; this.fx = this.fx.filter(f => f.kind !== 'bubble' || f.look !== id); loud &&= this.roomAt(n) === this.room; const clear = loud ? 1 : this.hears(n), got = clear >= 1;
     this.observe('speech', { id, text, loud });
-    this.fx.push({ kind: 'bubble', x: 0, y: 0, look: id, text, color: '#fff', age: 0, life: 2.6 + text.length * 0.062, loud, got }); if (got) this.say('say', text, n.name); this.heard(`voice:${id}:${clear.toFixed(2)}`);
+    this.fx.push({ kind: 'bubble', x: 0, y: 0, look: id, text, color: '#fff', age: 0, life: (2.6 + text.length * 0.062) * this.options.linger, loud, got }); if (got) this.say('say', text, n.name); this.heard(`voice:${id}:${clear.toFixed(2)}`);
   }
   ask(scene: Scene) {
     const wrap = (c: Choice): Choice => ({ ...c, run: () => { if (this.scene !== shown) return; this.scene = null; c.run(); } });

@@ -31,7 +31,7 @@ export class Chatter {
     if (c.left > 0) return; const line = c.d.lines[c.i++]; if (!line) return this.stop();
     const who = c.who.find(n => n.id === line[0])!, other = c.who.find(n => n !== who)!;
     for (const n of c.who) { const to = n === who ? other : who; g.world.face(n, to.x - n.x, to.y - n.y); }
-    g.bubble(who.id, line[1]); c.left = 1.5 + line[1].length * 0.055;
+    g.bubble(who.id, line[1]); c.left = (1.5 + line[1].length * 0.055) * g.options.linger;
   }
   /** Keeps the people in a conversation together. True means their own routine waits. */
   holds(n: Npc, dt: number): boolean {

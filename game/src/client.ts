@@ -78,7 +78,7 @@ export function mirror(f:Frame){
   const w=Object.create(World.prototype) as World
   g.world=w
   Object.assign(g,{
-    options:{pace:1,autoReact:true,autoEnd:'nothing',auto:new Set(f.auto)},saved:()=>{},spoke:()=>{},heard:()=>{},
+    options:{pace:1,linger:1,autoReact:true,autoEnd:'nothing',auto:new Set(f.auto)},saved:()=>{},spoke:()=>{},heard:()=>{},
     witness:()=>{},town:{look:(id:string)=>current.faces[id],assault:(id:string)=>send({op:'attack',id})},
     use:(t:{id:string})=>{send({op:'use',id:t.id});return true},objects:new Objects(g),
     look:(id:string)=>{send({op:'look',id});return null},smash:(id:string)=>{send({op:'smash',id});return null},
@@ -141,12 +141,18 @@ export const desk=()=>current.desk
 
 const signed=(n:number)=>n<0?`− ${-n}`:`+ ${n}`
 type Spoken=NonNullable<Frame['dialogue']>['lines'][number]
+/** The fastest setting for words in a conversation shows them without any typing. */
+export const AT_ONCE=4
+/** How many letters appear in this many seconds. */
+export const letters=(seconds:number,speed:number)=>speed>=AT_ONCE?Infinity:seconds*48*speed
 /** The conversation box: what was said, ready-made lines, and a box for typing anything. */
 export class Conversation {
   /** Called for each syllable as somebody's words appear. */
   murmur:(who:string,letter:string)=>void=()=>{}
   /** Something typed with a slash. */
   command:(line:string)=>void=()=>{}
+  /** How fast words appear: 2 is twice as fast as usual. From `AT_ONCE` on they are simply there. */
+  speed=1
   /** Lines shown in full, and how much of the next one is. */
   private told=0
   private letters=0
@@ -213,8 +219,8 @@ export class Conversation {
     const next=d.lines[this.told],text=next&&'text' in next?next.text:''
     if(text){
       const before=Math.floor(this.letters)
-      this.letters+=passed*48
-      for(let i=before;i<Math.min(text.length,Math.floor(this.letters));i++)if(/[a-z]/i.test(text[i])&&++this.due%3===1)this.murmur(d.id,text[i])
+      this.letters+=letters(passed,this.speed)
+      if(this.speed<AT_ONCE)for(let i=before;i<Math.min(text.length,Math.floor(this.letters));i++)if(/[a-z]/i.test(text[i])&&++this.due%3===1)this.murmur(d.id,text[i])
       if(this.still||this.letters>=text.length){this.told++;this.letters=0}
     }
     const telling=text&&this.told<d.lines.length&&d.lines[this.told]===next
