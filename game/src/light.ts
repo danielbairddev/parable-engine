@@ -1,6 +1,7 @@
 /** Light and fog of war. Light is worked out on a fine grid and stopped by walls and closed doors. */
 import type { Board } from '../../rules-engine/src/index';
 import type { GameMap, Light } from './place';
+import type { Game } from './game';
 
 export const PER_TILE = 6;
 export interface Lamp { x: number; y: number; radius: number }
@@ -12,16 +13,29 @@ const AMBIENT: Record<'sky' | 'bright' | 'below', RGB> = { /** Daylight. */ sky:
 const DARKVISION: RGB = [0.15, 0.17, 0.24], REMEMBERED: RGB = [0.13, 0.14, 0.21];
 const LAMP: RGB = [1, 0.95, 0.8];
 
+/** Whose eyes the party looks through, and how many squares each makes out in the dark. */
+export const eyesOf = (g: Game) => g.party.filter(b => !b.down).map(b => ({ x: b.x, y: b.y, dark: (g.state.creatures[b.id]?.darkvision ?? 0) / 5 }));
+/** Everybody who is a light: with a torch, a spell, or because they are made of fire. */
+export const lampsOf = (g: Game): Lamp[] => [...g.party.filter(b => b.conds.includes('Light') || b.conds.includes('Torch')).map(b => ({ x: b.x, y: b.y, radius: 8 })),
+  ...g.bodies.filter(b => !b.dead && !b.hidden && !b.gone && (b.sprite === 'fire_spider' || g.state.creatures[b.id]?.features.includes('Illumination'))).map(b => ({ x: b.x, y: b.y, radius: 4 }))];
+/** Even in the dark people know what is right next to them, in squares. */
+const TOUCH = 1.5;
+
 export function clearLine(b: Board, ax: number, ay: number, bx: number, by: number) {
   const shut = (k: string) => { const e = b.edges?.[k]; return !!e && (e.kind === 'wall' || (e.kind === 'door' && !e.open)); };
   const wall = (x: number, y: number) => !!b.tiles[`${x},${y}`]?.wall;
   const dx = bx - ax, dy = by - ay, ex = Math.floor(bx), ey = Math.floor(by);
+  // A line exactly through a corner passes if there is a way round on either side, as in the rules. Rounding would pick one side at random.
+  const near = (v: number) => Math.abs(v - Math.round(v)) < 1e-9, corner = (x: number, y: number) => {
+    const x0 = dx > 0 ? x - 1 : x, x1 = dx > 0 ? x : x - 1, y0 = dy > 0 ? y - 1 : y, y1 = dy > 0 ? y : y - 1; if (wall(x1, y1) && !(x1 === ex && y1 === ey)) return false;
+    return !(wall(x1, y0) || shut(`v:${x},${y0}`) || shut(`h:${x1},${y}`)) || !(wall(x0, y1) || shut(`h:${x0},${y}`) || shut(`v:${x},${y1}`));
+  };
   for (let k = Math.min(Math.floor(ax), ex) + 1, end = Math.max(Math.floor(ax), ex); k <= end; k++) {
-    const y = Math.floor(ay + dy * (k - ax) / dx); if (shut(`v:${k},${y}`)) return false;
+    const v = ay + dy * (k - ax) / dx, y = Math.floor(v); if (dy && near(v)) { if (!corner(k, Math.round(v))) return false; continue; } if (shut(`v:${k},${y}`)) return false;
     const x = dx > 0 ? k : k - 1; if (wall(x, y) && !(x === ex && y === ey)) return false;
   }
   for (let k = Math.min(Math.floor(ay), ey) + 1, end = Math.max(Math.floor(ay), ey); k <= end; k++) {
-    const x = Math.floor(ax + dx * (k - ay) / dy); if (shut(`h:${x},${k}`)) return false;
+    const v = ax + dx * (k - ay) / dy, x = Math.floor(v); if (dx && near(v)) { if (!corner(Math.round(v), k)) return false; continue; } if (shut(`h:${x},${k}`)) return false;
     const y = dy > 0 ? k : k - 1; if (wall(x, y) && !(x === ex && y === ey)) return false;
   }
   return true;
@@ -64,7 +78,7 @@ export class Lighting {
       const v = (1 - d * d) ** 2, o = box ? (j - box.y0) * (box.x1 - box.x0) + i - box.x0 : j * this.w + i; if (v > out[o] && clearLine(b, lx, ly, x, y)) out[o] = v;
     }
   }
-  /** Works out what the party can see from here. `eyes` have a reach in the dark: 0 for humans and halflings. */
+  /** Works out what the party can see from here. `eyes` have a reach in the dark: 0 for humans and halflings, who still know the squares around them. */
   look(eyes: { x: number; y: number; dark: number }[], lamps: Lamp[], everything = false) {
     const { w, h, rooms } = this.map, b = this.board();
     const doors = Object.entries(b.edges ?? {}).filter(([, e]) => e.kind === 'door' && e.open).map(([k]) => k).join();
@@ -78,7 +92,7 @@ export class Lighting {
       const cx = x + 0.5, cy = y + 0.5;
       const lit = bright.has(rooms[i]!) || lamps.some(l => Math.hypot(l.x - cx, l.y - cy) <= l.radius && clearLine(b, l.x, l.y, cx, cy))
         || this.fixed.some(p => this.at(p, x * PER_TILE + 3, y * PER_TILE + 3) > 0.08);
-      const ok = everything || (bright.has(rooms[i]!) ? homes.has(rooms[i]!) : eyes.some(e => (lit || Math.hypot(e.x - cx, e.y - cy) <= e.dark) && clearLine(b, e.x, e.y, cx, cy)));
+      const ok = everything || (bright.has(rooms[i]!) ? homes.has(rooms[i]!) : eyes.some(e => (lit || Math.hypot(e.x - cx, e.y - cy) <= Math.max(e.dark, TOUCH)) && clearLine(b, e.x, e.y, cx, cy)));
       if (ok) this.seen[i] = this.known[i] = 1;
     }
     return true;

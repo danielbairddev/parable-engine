@@ -9,7 +9,7 @@ import { paint, turf, type Ground } from './ground';
 import type { Body, Game } from './game';
 import { footing, keyOf, kindOf, type Item as Thingy } from './objects';
 import type { LandMark, Mark, Prop } from './place';
-import { flicker, Lighting, PER_TILE, type Face } from './light';
+import { eyesOf, flicker, lampsOf, Lighting, PER_TILE, type Face } from './light';
 import type { Pt, Unit } from './world';
 
 export const T = atlas.tile;
@@ -276,8 +276,7 @@ export class View {
     if (this.free) { this.ready = true; this.cam.x = this.free.x - this.vw / 2; this.cam.y = this.free.y - this.vh / 2; } else
     if (!this.ready || Math.hypot(tx - this.cam.x, ty - this.cam.y) > 420) { this.cam.x = tx; this.cam.y = ty; this.ready = true; } else { const k = 1 - Math.exp(-dt * 7); this.cam.x += (tx - this.cam.x) * k; this.cam.y += (ty - this.cam.y) * k; }
     const jolt = game.shake > 0 ? Math.sin(time * 70) * game.shake * 7 : 0; this.at = Math.round(this.cam.x + jolt); this.atY = Math.round(this.cam.y);
-    const eyes = game.party.filter(b => !b.down).map(b => ({ x: b.x, y: b.y, dark: b.id === 'wizard' || b.id === 'cleric' ? 12 : 0 }));
-    const lamps = game.party.filter(b => b.conds.includes('Light') || b.conds.includes('Torch')).map(b => ({ x: b.x, y: b.y, radius: 8 })); this.fires = this.flaming();
+    const eyes = eyesOf(game), lamps = lampsOf(game); this.fires = this.flaming();
     // Flames light up the room. Those close together count as one, so a big fire costs no more than a small one.
     for (const f of this.fires) if (lamps.length < 10 && !lamps.some(l => Math.hypot(l.x - f.x - 0.5, l.y - f.y - 0.5) < 2.5)) lamps.push({ x: f.x + 0.5, y: f.y + 0.5, radius: 4 });
     if (this.lighting.look(eyes.length ? eyes : game.party.map(b => ({ x: b.x, y: b.y, dark: 1 })), lamps, !!game.flags.everything)) game.known = Array.from(this.lighting.known.keys()).filter(i => this.lighting.known[i]);

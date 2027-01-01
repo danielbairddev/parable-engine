@@ -1,5 +1,5 @@
 import {test,expect} from 'vitest'
-import {apply,visibleTo,add,cover} from '../src'
+import {apply,visibleTo,add,cover,monsters} from '../src'
 import {dummy,setup,play} from './helpers'
 test('16. footprints and movement through allies',()=>{
   const a=dummy('a'),b=dummy('b',1)
@@ -26,4 +26,15 @@ test('doors, cover, corners, blindness and light',()=>{
   expect(visibleTo(open,'a').tiles).toEqual([])
   add(open.creatures.a!,'torch','a')
   expect(visibleTo(open,'a').creatures).toContain('b')
+})
+test('a creature made of fire is seen in the dark, and lights up who stands beside it',()=>{
+  const a=dummy('a'),b=dummy('b',3),c=dummy('c',4)
+  const s=setup(a,b,c)
+  s.board.light='dark'
+  expect(visibleTo(s,'a').creatures).toEqual(['a'])
+  s.creatures.b!.features.push('Illumination')
+  expect(visibleTo(s,'a').creatures).toEqual(['a','b','c'])
+  s.creatures.b!.dead=true
+  expect(visibleTo(s,'a').creatures).toEqual(['a'])
+  expect(monsters.spider!.features).toContain('Illumination')
 })

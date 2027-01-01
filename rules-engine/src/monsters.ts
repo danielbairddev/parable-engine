@@ -14,7 +14,7 @@ export const monsters:Record<string,MonsterData>={
   giantRat:bestiary.giant_rat!,
   centipede:bestiary.giant_centipede!,
   spider:{name:'Giant Inferno Spider',size:'large',naturalAC:14,hp:32,speed:30,climb:30,darkvision:60,blindsight:10,xp:200,
-    scores:[14,14,12,2,11,4],features:['Spider Climb','Lair Stealth'],resist:['fire'],
+    scores:[14,14,12,2,11,4],features:['Spider Climb','Lair Stealth','Illumination'],resist:['fire'],
     attacks:{bite:{name:'Flaming Bite',hit:5,dice:{n:1,sides:8,bonus:2},damage:'piercing',
       rider:{ability:'con',dc:11,dice:{n:2,sides:6},damage:'fire'}},
       web:{name:'Burning Web',hit:5,dice:{n:0,sides:6},damage:'fire',range:[30,60],

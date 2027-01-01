@@ -239,6 +239,8 @@ export function light(s:State,p:Point) {
     return feet(p,q)<=r
   }
   for(const c of all(s)) if((effect(c,'torch')||effect(c,'light'))&&shines(c.pos,20)) return 'bright'
+  // Something made of fire lights up its own surroundings for as long as it lives.
+  for(const c of all(s)) if(has(c,'Illumination')&&!c.dead&&cells(c).some(q=>shines(q,10))) return 'bright'
   for(const [k,t] of Object.entries(s.board.tiles)) {
     const r=t.source??(t.hazard?.damage==='fire'?10:0)
     if(!r) continue
