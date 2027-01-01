@@ -37,6 +37,12 @@ requests = [{**r, **first.get(r['files'][0], {}), 'batch': r['batch']} for r in 
 have = {f[:-4] for f in os.listdir(HERE) if f.endswith('.png')}
 
 
+def generated(t):
+    """Whether the image generator's own picture is there. Something drawn by code is not finished."""
+    try: return max(Image.open(f"{HERE}/local/raw/{t['files'][0]}.png").size) >= 512
+    except OSError: return False
+
+
 def edge(im):
     """How much of the picture's edge is dark."""
     p = im.load(); rim = dark = 0
@@ -90,7 +96,9 @@ if pics:
         if x + w > 1600: x, y, row = 0, y + row, 0
         place.append((p.resize((p.width * k, p.height * k), 0), x + 6, y + 6)); x += w; row = max(row, h)
     sheet = Image.new('RGBA', (1600, y + row), (88, 84, 98, 255)); [sheet.alpha_composite(p, (a, b)) for p, a, b in place]; os.makedirs(f'{HERE}/local', exist_ok=True); sheet.save(f'{HERE}/local/preview.png')
-left = [(t, [f for f in t['files'] if (made(f) <= t['was'] if 'was' in t else f not in have)]) for t in todo]; left = [(t, f) for t, f in left if f]
+left = [(t, [f for f in t['files'] if not generated(t) or (made(f) <= t['was'] if 'was' in t else f not in have)]) for t in todo]; left = [(t, f) for t, f in left if f]
 print(f'{len(pics)} pictures checked, {problems} problems. {len(todo) - len(left)} of {len(todo)} subjects finished.')
+drawn = [t for t, _ in left if t['files'][0] in have and not generated(t)]
+if drawn: print(f"{len(drawn)} of them have pictures but no generated original in local/raw/, so they have to be made again: {', '.join(t['files'][0] for t in drawn[:12])}")
 for t, f in left[:8]: print(f"next: {', '.join(f)}{' (about %dx%d)' % (t['w'], t['h']) if 'w' in t else ''}. {t['what']} [{t['batch']}]")
 sys.exit(problems > 0)
