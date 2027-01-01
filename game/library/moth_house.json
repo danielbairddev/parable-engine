@@ -1,0 +1,100 @@
+{
+ "id": "moth_house",
+ "name": "The moth house",
+ "kind": "forest",
+ "about": "A woodland refuge for nocturnal insects",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The moth house",
+   "kind": "forest",
+   "about": "Little paper shades cover the lanterns. Big white moths rest under them like folded letters.",
+   "roads": [
+    {
+     "side": "e",
+     "to": "The hazel trail",
+     "kind": "forest"
+    },
+    {
+     "side": "w",
+     "to": "The cart road",
+     "kind": "road"
+    }
+   ],
+   "houses": [
+    {
+     "id": "house",
+     "name": "The Moth House",
+     "about": "Muslin curtains separate the beds from a wall of sleeping wings."
+    },
+    {
+     "id": "shop",
+     "name": "The Wick Shop",
+     "about": "Jars hold wicks sorted by how quietly they burn.",
+     "lock": 11
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_brin",
+   "name": "Brin",
+   "look": "worker_c",
+   "role": "a keeper hoping to see a rare moth emerge tonight",
+   "hello": "If you hear paper tearing, don't turn the page.",
+   "room": "@_house",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_foss",
+   "name": "Foss",
+   "look": "pedlar",
+   "role": "a candlemaker who wants to make a lamp too dull to distract a moth",
+   "hello": "I can sell you an hour of light or a whole week of almost.",
+   "room": "@",
+   "x": 19,
+   "y": 10
+  },
+  {
+   "make": "thing",
+   "id": "@_bottle",
+   "label": "A lamp in blue glass",
+   "item": "bottle",
+   "room": "@",
+   "x": 17,
+   "y": 8,
+   "about": "Each pane is a different thickness. The bottle has a broad stopper.",
+   "options": [
+    {
+     "label": "Shade the warm side",
+     "stat": "nature",
+     "dc": 11,
+     "win": "The moths prefer warmth to the flame. Brin shows Foss where to set an unlit bottle of hot water.",
+     "lose": "Every moth in reach comes to sit on your warm hands. Foss starts measuring you for gloves."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_sacks",
+   "label": "Soft bags of last year's cocoons",
+   "item": "sacks",
+   "room": "@",
+   "x": 17,
+   "y": 12,
+   "about": "The muslin bags are light enough to sway when you speak.",
+   "options": [
+    {
+     "label": "Listen for movement",
+     "stat": "perception",
+     "dc": 13,
+     "win": "One late cocoon is ticking inside. A silver wing presses against the gauze.",
+     "lose": "The rustle comes from a mouse carrying a whole cocoon as a hat. The keeper offers to trade it for a crumb."
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,100 @@
+{
+ "id": "reed_court",
+ "name": "Reed Court",
+ "kind": "town",
+ "about": "A sunken theatre with a flooded orchestra pit",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "Reed Court",
+   "kind": "town",
+   "about": "Benches rise on three sides of a tiled pool. Reeds poke through the seats in the front row.",
+   "roads": [
+    {
+     "side": "s",
+     "to": "The orchard road",
+     "kind": "road"
+    },
+    {
+     "side": "n",
+     "to": "The outlying farms",
+     "kind": "field"
+    }
+   ],
+   "houses": [
+    {
+     "id": "hall",
+     "name": "The Players' Hall",
+     "about": "A long mirror has been divided into equal shares with chalk."
+    },
+    {
+     "id": "shop",
+     "name": "The Costume Shop",
+     "about": "Brocade dries on wooden saints with very broad shoulders.",
+     "lock": 12
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_fen",
+   "name": "Fen",
+   "look": "worker_c",
+   "role": "a prompter who wants to hear the lost last line of a comedy",
+   "hello": "You don't have to remember it. Tell me what you'd say if a swan walked in.",
+   "room": "@_hall",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_sola",
+   "name": "Sola",
+   "look": "worker_d",
+   "role": "a mask maker trying to get a laugh without speaking",
+   "hello": "Here. Try the eyebrows. Both at once, please.",
+   "room": "@",
+   "x": 19,
+   "y": 10
+  },
+  {
+   "make": "thing",
+   "id": "@_chest",
+   "label": "A box of painted masks",
+   "item": "chest",
+   "room": "@",
+   "x": 17,
+   "y": 8,
+   "about": "A painted tear has run down the side of the box.",
+   "options": [
+    {
+     "label": "Try the saddest face",
+     "stat": "insight",
+     "dc": 11,
+     "win": "It grins when tilted. Sola has carved Fen's downturned mouth into a joke that works from the back row.",
+     "lose": "Your eyebrows jam. Fen improvises an entire scene about a worried magistrate."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_bench",
+   "label": "The submerged front bench",
+   "item": "bench",
+   "room": "@",
+   "x": 17,
+   "y": 12,
+   "about": "A row of green bubbles rises when anyone sits above it.",
+   "options": [
+    {
+     "label": "Lift one end",
+     "stat": "athletics",
+     "dc": 14,
+     "win": "A little water organ under the seat plays a clear chord as the water drains.",
+     "lose": "A jet of water hits the cheap seats. Somebody shouts for a second performance."
+    }
+   ]
+  }
+ ]
+}

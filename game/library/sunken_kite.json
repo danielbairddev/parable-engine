@@ -1,0 +1,100 @@
+{
+ "id": "sunken_kite",
+ "name": "The sunken kite",
+ "kind": "field",
+ "about": "A hay meadow where a kite pulls downwards",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The sunken kite",
+   "kind": "field",
+   "about": "A tight red line runs from a child's fist into a hole in the turf. The hollow ground sighs in the wind.",
+   "roads": [
+    {
+     "side": "s",
+     "to": "The lane by the hedge",
+     "kind": "village"
+    },
+    {
+     "side": "n",
+     "to": "The next pasture",
+     "kind": "field"
+    }
+   ],
+   "houses": [
+    {
+     "id": "barn",
+     "name": "The Kite Barn",
+     "about": "A long paper tail passes twice around the rafters."
+    },
+    {
+     "id": "house",
+     "name": "The Haymaker's House",
+     "about": "A muddy boot props a cracked cellar door closed.",
+     "lock": 14
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_fia",
+   "name": "Fia",
+   "look": "worker_d",
+   "role": "a kite flier anxious to recover her best red tail",
+   "hello": "It went down when the wind went up. I'm quite certain about which end I held.",
+   "room": "@",
+   "x": 15,
+   "y": 10
+  },
+  {
+   "make": "person",
+   "id": "@_tull",
+   "name": "Tull",
+   "look": "farmer",
+   "role": "a haymaker who wants the old sinkhole marked before mowing",
+   "hello": "If you see the top of my rake, tell me. That's where the edge was.",
+   "room": "@",
+   "x": 19,
+   "y": 10
+  },
+  {
+   "make": "thing",
+   "id": "@_pick",
+   "label": "A pick with a red thread wound round it",
+   "item": "pick",
+   "room": "@",
+   "x": 17,
+   "y": 8,
+   "about": "One end of the thread dives straight down into the turf.",
+   "options": [
+    {
+     "label": "Follow the thread without pulling",
+     "stat": "investigation",
+     "dc": 13,
+     "win": "Tull's missing rake is holding Fia's kite across a narrow shaft. A loop of twine would lift both.",
+     "lose": "The pick slips into a pocket of air. The whistle from below changes to a low warning growl."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_straw",
+   "label": "A trembling mat of hay",
+   "item": "straw",
+   "room": "@",
+   "x": 17,
+   "y": 12,
+   "about": "A little hollow travels across the surface against the wind.",
+   "options": [
+    {
+     "label": "Read the dips from firm ground",
+     "stat": "nature",
+     "dc": 15,
+     "win": "A dry underground channel runs under the mowing strip. Darker grass outlines a safe detour.",
+     "lose": "Your test stalk vanishes. A flurry of chaff blows out of a second hole right beside the first."
+    }
+   ]
+  }
+ ]
+}

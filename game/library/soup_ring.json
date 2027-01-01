@@ -1,0 +1,100 @@
+{
+ "id": "soup_ring",
+ "name": "The soup ring",
+ "kind": "village",
+ "about": "A communal kitchen with a pot for every season",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The soup ring",
+   "kind": "village",
+   "about": "Four chimneys feed one long flue. Every passer-by is offered a bowl and a place at the chopping board.",
+   "roads": [
+    {
+     "side": "n",
+     "to": "The old drove",
+     "kind": "road"
+    },
+    {
+     "side": "s",
+     "to": "The meadow path",
+     "kind": "field"
+    }
+   ],
+   "houses": [
+    {
+     "id": "inn",
+     "name": "The Open Ladle Inn",
+     "about": "Steam clouds the lower half of every window."
+    },
+    {
+     "id": "barn",
+     "name": "The Onion Barn",
+     "about": "Braids of onions soften the sound of footsteps.",
+     "lock": 11
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_bess",
+   "name": "Bess",
+   "look": "worker_b",
+   "role": "a cook looking for a good name for a new soup",
+   "hello": "Tell me the first place it takes you. Mind the bay leaf.",
+   "room": "@_inn",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_ulmo",
+   "name": "Ulmo",
+   "look": "farmer",
+   "role": "a gardener who would like his parsnips recognised by taste",
+   "hello": "See this elbow? That's the shape they grow here. Comes of the stones.",
+   "room": "@",
+   "x": 21,
+   "y": 9
+  },
+  {
+   "make": "thing",
+   "id": "@_pot",
+   "label": "A green-glazed tasting pot",
+   "item": "pot",
+   "room": "@",
+   "x": 19,
+   "y": 7,
+   "about": "A circle of little spoons surrounds one very large one.",
+   "options": [
+    {
+     "label": "Pick out the sweetest root",
+     "stat": "nature",
+     "dc": 10,
+     "win": "Ulmo's parsnips have turned almost to honey. Bess sets aside the last ladleful for him.",
+     "lose": "The pepper catches in your throat. Bess hands you a roll with a hole for blowing through."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_bench",
+   "label": "A bench polished by generations",
+   "item": "bench",
+   "room": "@",
+   "x": 19,
+   "y": 11,
+   "about": "Lines in the wood run from the broad seat to the narrow end.",
+   "options": [
+    {
+     "label": "Trace the old knife marks",
+     "stat": "history",
+     "dc": 13,
+     "win": "The marks form a family tree of cooks. There is room left at the end for another branch.",
+     "lose": "You trace them backwards and describe an extraordinary family of progressively smaller spoons."
+    }
+   ]
+  }
+ ]
+}

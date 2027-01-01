@@ -1,0 +1,100 @@
+{
+ "id": "root_post",
+ "name": "Root Post",
+ "kind": "forest",
+ "about": "A mail exchange between two hollow trees",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "Root Post",
+   "kind": "forest",
+   "about": "A new branch has grown through the slot of the letter box. The leaves are folded neatly in half.",
+   "roads": [
+    {
+     "side": "s",
+     "to": "The hazel trail",
+     "kind": "forest"
+    },
+    {
+     "side": "n",
+     "to": "The cart road",
+     "kind": "road"
+    }
+   ],
+   "houses": [
+    {
+     "id": "house",
+     "name": "The Letter House",
+     "about": "Shelves are sorted by what the writer meant to say."
+    },
+    {
+     "id": "hut",
+     "name": "The Returned Letter Hut",
+     "about": "An enormous brass keyhole sits at knee height.",
+     "lock": 12
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_lark",
+   "name": "Lark",
+   "look": "pedlar",
+   "role": "a carrier eager to deliver a letter addressed to a smell",
+   "hello": "Warm sugar and wet bark. That's all I've got to go on.",
+   "room": "@_house",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_pera",
+   "name": "Pera",
+   "look": "worker_b",
+   "role": "a charcoal burner who wants a reply from the old postmaster",
+   "hello": "He's retired. That doesn't get him out of answering his daughter.",
+   "room": "@",
+   "x": 21,
+   "y": 9
+  },
+  {
+   "make": "thing",
+   "id": "@_chest",
+   "label": "A tarred mail chest",
+   "item": "chest",
+   "room": "@",
+   "x": 19,
+   "y": 7,
+   "about": "A dozen little air holes have been drilled under the lip.",
+   "options": [
+    {
+     "label": "Sort the scented packets",
+     "stat": "investigation",
+     "dc": 12,
+     "win": "Pera's burnt sugar cakes have left the same two smells on Lark's parcel. It rattles like a tin of replies.",
+     "lose": "Two packets stick together and peel apart, leaving the same thumbprint on both seals."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_notice_board",
+   "label": "A mossy route board",
+   "item": "notice_board",
+   "room": "@_house",
+   "x": 4,
+   "y": 3,
+   "about": "Only the thickest lines have survived the moss.",
+   "options": [
+    {
+     "label": "Reconstruct the oldest route",
+     "stat": "history",
+     "dc": 14,
+     "win": "The first delivery was between the two trees. The walk around them is still marked in tiny arrows.",
+     "lose": "You follow a squirrel trail back to the start and are handed a letter for the trip."
+    }
+   ]
+  }
+ ]
+}

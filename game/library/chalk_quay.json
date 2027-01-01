@@ -1,0 +1,100 @@
+{
+ "id": "chalk_quay",
+ "name": "Chalk Quay",
+ "kind": "town",
+ "about": "A busy salt quay under a white cliff",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "Chalk Quay",
+   "kind": "town",
+   "about": "Each doorway has a high white tide mark. A cargo net hangs slack over a hole in the pier.",
+   "roads": [
+    {
+     "side": "w",
+     "to": "The orchard road",
+     "kind": "road"
+    },
+    {
+     "side": "e",
+     "to": "The outlying farms",
+     "kind": "field"
+    }
+   ],
+   "houses": [
+    {
+     "id": "shop",
+     "name": "The Salt Shop",
+     "about": "Rock salt in long pink prisms fills an old fish case."
+    },
+    {
+     "id": "shed",
+     "name": "The Rope House",
+     "about": "A great coil hangs over the door like a wreath.",
+     "lock": 13
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_kel",
+   "name": "Kel",
+   "look": "worker_a",
+   "role": "a stevedore looking for someone light enough to test the new staging",
+   "hello": "Walk along the painted strip. Anywhere else you're testing the sea.",
+   "room": "@_shop",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_vina",
+   "name": "Vina",
+   "look": "warden",
+   "role": "a harbour inspector intent on closing the pier until it is safe",
+   "hello": "I have one dry boot left. That's my entire budget for today.",
+   "room": "@",
+   "x": 21,
+   "y": 9
+  },
+  {
+   "make": "thing",
+   "id": "@_crate",
+   "label": "A crate tied with blue rope",
+   "item": "crate",
+   "room": "@",
+   "x": 19,
+   "y": 7,
+   "about": "The cleat at the edge of the pier rocks with the swell.",
+   "options": [
+    {
+     "label": "Inspect the knots",
+     "stat": "investigation",
+     "dc": 14,
+     "win": "Kel and Vina have both tied off to the same rotten cleat. A sound post stands one pace inland.",
+     "lose": "The cleat twists. The crate slides a foot and catches on a red safety line nobody claimed to have fitted."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_chains",
+   "label": "A chain vanishing into the water",
+   "item": "chains",
+   "room": "@_shop",
+   "x": 4,
+   "y": 3,
+   "about": "The far end sends up a little chain of bubbles.",
+   "options": [
+    {
+     "label": "Haul on a dry link",
+     "stat": "athletics",
+     "dc": 15,
+     "win": "Up comes a ladder with a stranded basket of live crabs on its bottom rung.",
+     "lose": "A rusty link gives way. A buoy pops up to mark the hole, ringing furiously."
+    }
+   ]
+  }
+ ]
+}

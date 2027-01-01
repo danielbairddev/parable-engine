@@ -1,0 +1,100 @@
+{
+ "id": "last_signal",
+ "name": "The last signal",
+ "kind": "hill",
+ "about": "An old signal post being dismantled by its last crew",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The last signal",
+   "kind": "hill",
+   "about": "One pole stands on the crest. A neatly furled flag lies across two packed bags.",
+   "roads": [
+    {
+     "side": "s",
+     "to": "The high saddle",
+     "kind": "hill"
+    },
+    {
+     "side": "n",
+     "to": "The descent",
+     "kind": "road"
+    }
+   ],
+   "houses": [
+    {
+     "id": "tower",
+     "name": "The Signal Tower",
+     "about": "Strips of different coloured glass line a narrow slit."
+    },
+    {
+     "id": "shed",
+     "name": "The Flag Shed",
+     "about": "A rack holds the flags for fog, fire and the safe return of the flock.",
+     "lock": 12
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_vale",
+   "name": "Vale",
+   "look": "warden",
+   "role": "a veteran who wants the last signal sent exactly on time",
+   "hello": "Keep your eye on the top knot. That's where the flag catches.",
+   "room": "@_tower",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_iri",
+   "name": "Iri",
+   "look": "worker_c",
+   "role": "a signal stitcher who wants to keep the old flag in use as a quilt",
+   "hello": "It has kept people safe for years. It could manage warm.",
+   "room": "@",
+   "x": 20,
+   "y": 8
+  },
+  {
+   "make": "thing",
+   "id": "@_banner",
+   "label": "A folded signal flag",
+   "item": "banner",
+   "room": "@",
+   "x": 18,
+   "y": 6,
+   "about": "A seam of bright thread runs along the hoist.",
+   "options": [
+    {
+     "label": "Follow the coloured bars",
+     "stat": "history",
+     "dc": 13,
+     "win": "The final signal means all hands home. Iri has already sewn Vale's initials into the lining.",
+     "lose": "You raise the breakfast signal. Vale gives you half a cold potato and a formal salute."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_fire_basket",
+   "label": "A cold signal basket",
+   "item": "fire_basket",
+   "room": "@",
+   "x": 18,
+   "y": 10,
+   "about": "Three rings of iron surround a little cone of ash.",
+   "options": [
+    {
+     "label": "Look through the iron lattice",
+     "stat": "perception",
+     "dc": 11,
+     "win": "The uprights frame the longest patch of evening sun. It reaches the knot just as the shift ends.",
+     "lose": "You find a nest in the basket. A furious wren gives a much more convincing alarm than you could."
+    }
+   ]
+  }
+ ]
+}

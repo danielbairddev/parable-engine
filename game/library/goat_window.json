@@ -1,0 +1,95 @@
+{
+ "id": "goat_window",
+ "name": "The goat window",
+ "kind": "hill",
+ "about": "A hillside observatory occupied by a very curious goat",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The goat window",
+   "kind": "hill",
+   "about": "A round shutter in a turf roof turns to follow the sky. Two curved horns turn with it.",
+   "roads": [
+    {
+     "side": "e",
+     "to": "The high saddle",
+     "kind": "hill"
+    }
+   ],
+   "houses": [
+    {
+     "id": "tower",
+     "name": "The Low Observatory",
+     "about": "A brass tube points through the roof at a tuft of cloud."
+    },
+    {
+     "id": "barn",
+     "name": "The Night Barn",
+     "about": "Bundles of oats are stacked behind a formidable latch.",
+     "lock": 13
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_eve",
+   "name": "Eve",
+   "look": "worker_c",
+   "role": "an astronomer who wants one uninterrupted view of the evening star",
+   "hello": "Every third star has a beard. That's how I knew it was in here.",
+   "room": "@_tower",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_marn",
+   "name": "Marn",
+   "look": "farmer",
+   "role": "a goatherd trying to teach an old goat to come down a ladder",
+   "hello": "Getting her up was her idea. Getting her down appears to be mine.",
+   "room": "@",
+   "x": 17,
+   "y": 8
+  },
+  {
+   "make": "thing",
+   "id": "@_slate",
+   "label": "A star chart smudged with oats",
+   "item": "slate",
+   "room": "@",
+   "x": 15,
+   "y": 6,
+   "about": "A little row of crescents crosses a careful diagram of the night sky.",
+   "options": [
+    {
+     "label": "Compare the little crescents",
+     "stat": "investigation",
+     "dc": 14,
+     "win": "Eve's crescents are hoof marks. They chart a walkable route from the shutter to Marn's hayloft.",
+     "lose": "Your sleeve wipes out half the sky. A nose pokes through the hatch after the oats on your cuff."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_bell",
+   "label": "A tiny bell with a felt clapper",
+   "item": "bell",
+   "room": "@",
+   "x": 15,
+   "y": 10,
+   "about": "The bell has been silenced with felt but the ribbon still flutters.",
+   "options": [
+    {
+     "label": "Try the silent bell",
+     "stat": "insight",
+     "dc": 11,
+     "win": "The goat responds to the motion of the ribbon. One slow swing brings her to the edge of the roof.",
+     "lose": "Marn takes the gesture for a dinner invitation and starts laying places. The goat looks interested too."
+    }
+   ]
+  }
+ ]
+}

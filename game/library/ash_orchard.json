@@ -1,0 +1,100 @@
+{
+ "id": "ash_orchard",
+ "name": "The ash orchard",
+ "kind": "forest",
+ "about": "A burnt orchard putting out its first leaves",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The ash orchard",
+   "kind": "forest",
+   "about": "Charred pear trees stand in measured rows. Small green shoots crowd the old grafts.",
+   "roads": [
+    {
+     "side": "w",
+     "to": "The hazel trail",
+     "kind": "forest"
+    },
+    {
+     "side": "e",
+     "to": "The cart road",
+     "kind": "road"
+    }
+   ],
+   "houses": [
+    {
+     "id": "barn",
+     "name": "The Pear Barn",
+     "about": "Half the roof has been patched with a sail."
+    },
+    {
+     "id": "house",
+     "name": "The Grafting House",
+     "about": "A narrow cot stands beside a basin of clean water.",
+     "lock": 12
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_ulva",
+   "name": "Ulva",
+   "look": "farmer",
+   "role": "a grower searching for a living branch of the winter pear",
+   "hello": "I know every stump. Tell me if one of them surprises you.",
+   "room": "@_barn",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_reed",
+   "name": "Reed",
+   "look": "worker_d",
+   "role": "an apprentice hiding a successful graft until it takes",
+   "hello": "I might have saved one. Can we let it decide first?",
+   "room": "@",
+   "x": 18,
+   "y": 9
+  },
+  {
+   "make": "thing",
+   "id": "@_ash",
+   "label": "A circle of grey ash",
+   "item": "ash",
+   "room": "@",
+   "x": 16,
+   "y": 7,
+   "about": "One shoot rises from beneath a blackened stone.",
+   "options": [
+    {
+     "label": "Brush the ash from the root",
+     "stat": "nature",
+     "dc": 12,
+     "win": "A green seam leads to Reed's graft. Ulva can take a second cutting here without harming it.",
+     "lose": "The wind lifts a black cloud. When it clears, a line of white fungi marks the buried root."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_bucket",
+   "label": "A water bucket with a split rim",
+   "item": "bucket",
+   "room": "@_barn",
+   "x": 4,
+   "y": 3,
+   "about": "A scrap of wood has been driven into a crack from inside.",
+   "options": [
+    {
+     "label": "Test the leak",
+     "stat": "investigation",
+     "dc": 11,
+     "win": "A sliver of pear wood meters the water a drop at a time into a clay pipe.",
+     "lose": "The sliver comes loose. A quick gush reveals a buried row of numbered pots."
+    }
+   ]
+  }
+ ]
+}

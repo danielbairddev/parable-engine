@@ -1,0 +1,100 @@
+{
+ "id": "indigo_steps",
+ "name": "The blue steps",
+ "kind": "town",
+ "about": "Dyed linen dries over a stair street",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The blue steps",
+   "kind": "town",
+   "about": "A hundred blue lengths pull at their lines. Halfway up the steps a white skirt turns slowly in the shade.",
+   "roads": [
+    {
+     "side": "n",
+     "to": "The orchard road",
+     "kind": "road"
+    },
+    {
+     "side": "s",
+     "to": "The outlying farms",
+     "kind": "field"
+    }
+   ],
+   "houses": [
+    {
+     "id": "shop",
+     "name": "The Indigo Shop",
+     "about": "Three shallow vats and a kitten with blue ankles."
+    },
+    {
+     "id": "loft",
+     "name": "The Calender Loft",
+     "about": "An iron roller as big as a hog hangs over the boards.",
+     "lock": 13
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_lella",
+   "name": "Lella",
+   "look": "worker_a",
+   "role": "a dyer who needs a second pair of hands to finish a wedding skirt",
+   "hello": "One end each. If you twist, we'll have to call it a fashion.",
+   "room": "@_shop",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_tovin",
+   "name": "Tovin",
+   "look": "pedlar",
+   "role": "a cloth seller saving the first bolt for his own wedding",
+   "hello": "I said the colour of dusk. She asked what time of year.",
+   "room": "@",
+   "x": 18,
+   "y": 9
+  },
+  {
+   "make": "thing",
+   "id": "@_bucket",
+   "label": "A foaming dye bath",
+   "item": "bucket",
+   "room": "@",
+   "x": 16,
+   "y": 7,
+   "about": "A violet skin gathers around the ladle. Someone has tied a length of thread to the handle.",
+   "options": [
+    {
+     "label": "Test a loose thread",
+     "stat": "nature",
+     "dc": 12,
+     "win": "A second dip will match the blue sample sewn into Tovin's cuff. Lella still has enough dye.",
+     "lose": "The thread goes green. Lella offers it to Tovin for a buttonhole and he accepts."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_rug",
+   "label": "A length of drying linen",
+   "item": "rug",
+   "room": "@_shop",
+   "x": 4,
+   "y": 3,
+   "about": "The wet hem is weighted with little brass fish.",
+   "options": [
+    {
+     "label": "Turn the wet hem",
+     "stat": "sleightOfHand",
+     "dc": 11,
+     "win": "The pattern is a row of little boats that only show against the light.",
+     "lose": "A blue handprint joins the boats. A child puts a white sail on it."
+    }
+   ]
+  }
+ ]
+}

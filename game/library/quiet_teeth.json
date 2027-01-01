@@ -1,0 +1,100 @@
+{
+ "id": "quiet_teeth",
+ "name": "Quiet Teeth",
+ "kind": "forest",
+ "about": "A timber camp under a suspended load",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "Quiet Teeth",
+   "kind": "forest",
+   "about": "Sawn trunks hang above a clearing. One rope is beginning to sing and the men below have stopped talking.",
+   "roads": [
+    {
+     "side": "n",
+     "to": "The hazel trail",
+     "kind": "forest"
+    },
+    {
+     "side": "s",
+     "to": "The cart road",
+     "kind": "road"
+    }
+   ],
+   "houses": [
+    {
+     "id": "mill",
+     "name": "The Saw Mill",
+     "about": "A blade has bitten halfway through a forked log."
+    },
+    {
+     "id": "shed",
+     "name": "The Wedge Shed",
+     "about": "Iron wedges lie in order of thickness on an oiled cloth.",
+     "lock": 14
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_asto",
+   "name": "Asto",
+   "look": "worker_a",
+   "role": "a sawyer who needs someone to stop the runaway drum",
+   "hello": "If I let go, the whole stack comes down. Keep off the pale chips.",
+   "room": "@",
+   "x": 16,
+   "y": 8
+  },
+  {
+   "make": "person",
+   "id": "@_kera",
+   "name": "Kera",
+   "look": "warden",
+   "role": "a forester who wants the clearing empty before the cable snaps",
+   "hello": "Walk out sideways. Leave the tools. I've counted you in, I'll count you out.",
+   "room": "@",
+   "x": 20,
+   "y": 8
+  },
+  {
+   "make": "thing",
+   "id": "@_chains",
+   "label": "A shivering chain",
+   "item": "chains",
+   "room": "@",
+   "x": 18,
+   "y": 6,
+   "about": "The links narrow to a bright line where they rub together.",
+   "options": [
+    {
+     "label": "Trace the strain from cover",
+     "stat": "investigation",
+     "dc": 15,
+     "win": "Asto can release the chain a link at a time if Kera wedges the drum from her side.",
+     "lose": "A link cracks like a whip. One log drops into a cradle of stumps, opening a safe path around the back."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_wood_pile",
+   "label": "A stack of split rounds",
+   "item": "wood_pile",
+   "room": "@",
+   "x": 18,
+   "y": 10,
+   "about": "A few rounds have been cut with a notch on one side.",
+   "options": [
+    {
+     "label": "Roll a chock into place",
+     "stat": "athletics",
+     "dc": 12,
+     "win": "The chock seats in a root and catches the lowest trunk. The rope falls silent.",
+     "lose": "The round splits and goes spinning. Its halves pin the emergency lever in plain view."
+    }
+   ]
+  }
+ ]
+}

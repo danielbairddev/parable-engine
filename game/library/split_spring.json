@@ -1,0 +1,100 @@
+{
+ "id": "split_spring",
+ "name": "Split Spring",
+ "kind": "hill",
+ "about": "A summit spring with a stream on each side",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "Split Spring",
+   "kind": "hill",
+   "about": "Two channels cut away from a single bubbling spring. A badly split wooden trough tilts in the middle.",
+   "roads": [
+    {
+     "side": "w",
+     "to": "The high saddle",
+     "kind": "hill"
+    },
+    {
+     "side": "e",
+     "to": "The descent",
+     "kind": "road"
+    }
+   ],
+   "houses": [
+    {
+     "id": "mill",
+     "name": "The East Mill",
+     "about": "A small wheel dips into a thumb of water."
+    },
+    {
+     "id": "house",
+     "name": "The West Dairy",
+     "about": "A cool room with one stone trough and a heavy door.",
+     "lock": 12
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_wick",
+   "name": "Wick",
+   "look": "worker_a",
+   "role": "a miller who wants one hour of steady water",
+   "hello": "I can grind a sack in an hour. Two half hours gets you two wet sacks.",
+   "room": "@_mill",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_osma",
+   "name": "Osma",
+   "look": "farmer",
+   "role": "a dairy keeper who wants the milk kept cool until sundown",
+   "hello": "Hold this jug. That's how warm the milk is, and I'm out of jugs.",
+   "room": "@",
+   "x": 19,
+   "y": 10
+  },
+  {
+   "make": "thing",
+   "id": "@_horse_trough",
+   "label": "The dividing trough",
+   "item": "horse_trough",
+   "room": "@",
+   "x": 17,
+   "y": 8,
+   "about": "A crack runs the length of the trough. Each end has a separate plug.",
+   "options": [
+    {
+     "label": "Check under the middle board",
+     "stat": "investigation",
+     "dc": 12,
+     "win": "Wick's wheel and Osma's cooler could run in sequence. There is a disused return channel just below the wheel.",
+     "lose": "The board shifts. A rush of water briefly turns the wheel and flushes a cork out of the lower channel."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_rubble",
+   "label": "A bank of wet stones",
+   "item": "rubble",
+   "room": "@_mill",
+   "x": 4,
+   "y": 3,
+   "about": "The top stone is much flatter than the others.",
+   "options": [
+    {
+     "label": "Lift the flat capstone",
+     "stat": "athletics",
+     "dc": 13,
+     "win": "A lined drain runs intact under the pile. A loose stone makes a serviceable sluice.",
+     "lose": "The capstone slides back and soaks your boots. The water drains away surprisingly fast under the mill."
+    }
+   ]
+  }
+ ]
+}

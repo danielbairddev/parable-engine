@@ -1,0 +1,95 @@
+{
+ "id": "tin_gardens",
+ "name": "Tin Gardens",
+ "kind": "town",
+ "about": "An alley of flowerpots and retired armourers",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "Tin Gardens",
+   "kind": "town",
+   "about": "Old helmets sprout thyme and purple pansies. A watering can travels between roofs on a cord.",
+   "roads": [
+    {
+     "side": "n",
+     "to": "The orchard road",
+     "kind": "road"
+    }
+   ],
+   "houses": [
+    {
+     "id": "smithy",
+     "name": "The Quiet Smithy",
+     "about": "A tiny hammer waits on an anvil polished like a mirror."
+    },
+    {
+     "id": "house",
+     "name": "The Green House",
+     "about": "New seedlings stand in ranks inside copper breastplates.",
+     "lock": 11
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_gess",
+   "name": "Gess",
+   "look": "worker_b",
+   "role": "a retired smith who wants a new flower named after her mother",
+   "hello": "She'd have hated the pink. That's rather why I chose it.",
+   "room": "@",
+   "x": 13,
+   "y": 8
+  },
+  {
+   "make": "person",
+   "id": "@_dun",
+   "name": "Dun",
+   "look": "farmer",
+   "role": "a gardener who wants to give every visitor a cutting",
+   "hello": "Open your hand. Now try very hard to stay damp.",
+   "room": "@",
+   "x": 17,
+   "y": 8
+  },
+  {
+   "make": "thing",
+   "id": "@_pot",
+   "label": "A dented parade helm full of soil",
+   "item": "pot",
+   "room": "@",
+   "x": 15,
+   "y": 6,
+   "about": "A tiny flower with bright pink edges grows through a dent.",
+   "options": [
+    {
+     "label": "Separate two roots",
+     "stat": "nature",
+     "dc": 10,
+     "win": "Dun's silver thyme and Gess's pink flower have grown around each other. Both will transplant together.",
+     "lose": "A shower of seeds gets into your sleeves. Dun says that's the other way to do it."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_hammer",
+   "label": "A jeweller's hammer",
+   "item": "hammer",
+   "room": "@",
+   "x": 15,
+   "y": 10,
+   "about": "Smaller hammers have been stamped into the handle in a line.",
+   "options": [
+    {
+     "label": "Tap a petal into the rim",
+     "stat": "sleightOfHand",
+     "dc": 12,
+     "win": "The metal takes the impression down to the veins. Gess asks you to sign with a thumbprint.",
+     "lose": "A hollow note brings a neighbour to the window with a tuning fork and a hopeful expression."
+    }
+   ]
+  }
+ ]
+}

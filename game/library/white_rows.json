@@ -1,0 +1,100 @@
+{
+ "id": "white_rows",
+ "name": "The white rows",
+ "kind": "field",
+ "about": "A cloth bleaching field where two sisters are keeping score",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The white rows",
+   "kind": "field",
+   "about": "Sheets spread over the grass glow like snow. A narrow dry lane runs between them.",
+   "roads": [
+    {
+     "side": "e",
+     "to": "The lane by the hedge",
+     "kind": "village"
+    },
+    {
+     "side": "w",
+     "to": "The next pasture",
+     "kind": "field"
+    }
+   ],
+   "houses": [
+    {
+     "id": "house",
+     "name": "The Wash House",
+     "about": "The beams are bleached nearly as white as the linen."
+    },
+    {
+     "id": "shed",
+     "name": "The Blue Shed",
+     "about": "A bowl of powdered blue stands high above the damp floor.",
+     "lock": 11
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_avet",
+   "name": "Avet",
+   "look": "worker_a",
+   "role": "a washerwoman who wants to make the softest bedsheet in the valley",
+   "hello": "Touch that corner with your cheek. Hands are terrible judges.",
+   "room": "@_house",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_nim",
+   "name": "Nim",
+   "look": "worker_c",
+   "role": "a seamstress seeking a verdict on whether white has shades",
+   "hello": "Her white is the white of a boiled egg. Mine is the white of a cloud.",
+   "room": "@",
+   "x": 20,
+   "y": 8
+  },
+  {
+   "make": "thing",
+   "id": "@_rug",
+   "label": "Two sample squares",
+   "item": "rug",
+   "room": "@",
+   "x": 18,
+   "y": 6,
+   "about": "One square is edged with silver thread too fine to feel.",
+   "options": [
+    {
+     "label": "Hold the samples against the sky",
+     "stat": "perception",
+     "dc": 12,
+     "win": "A silver edge sewn by Nim is what catches the light. Avet's cloth underneath is identical.",
+     "lose": "Your silhouette shows through both squares. The sisters agree you make an excellent third colour."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_pot",
+   "label": "A pot of dried flower heads",
+   "item": "pot",
+   "room": "@_house",
+   "x": 4,
+   "y": 3,
+   "about": "Tiny brown burrs cling to the outside of the pot.",
+   "options": [
+    {
+     "label": "Rub a petal between your fingers",
+     "stat": "nature",
+     "dc": 10,
+     "win": "The flowers are sweet woodruff. A few between the folds will keep a whole press fragrant.",
+     "lose": "A pod bursts in your palm. Little hooks attach themselves to the cleanest part of your coat."
+    }
+   ]
+  }
+ ]
+}

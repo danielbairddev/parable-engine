@@ -1,0 +1,100 @@
+{
+ "id": "wind_shelf",
+ "name": "Wind Shelf",
+ "kind": "hill",
+ "about": "An exposed ledge where the wind sorts coins",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "Wind Shelf",
+   "kind": "hill",
+   "about": "A stone lip runs across the ridge. Coppers lie in one crack and silver in another.",
+   "roads": [
+    {
+     "side": "e",
+     "to": "The high saddle",
+     "kind": "hill"
+    },
+    {
+     "side": "w",
+     "to": "The descent",
+     "kind": "road"
+    }
+   ],
+   "houses": [
+    {
+     "id": "inn",
+     "name": "The Weighted Cup Inn",
+     "about": "Every mug has a lump of lead in the base."
+    },
+    {
+     "id": "house",
+     "name": "The Counting House",
+     "about": "The only window faces a bare rock wall.",
+     "lock": 13
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_ginn",
+   "name": "Ginn",
+   "look": "pedlar",
+   "role": "a money changer trying to demonstrate a wind-powered balance",
+   "hello": "Put your thumb on the copper until I say. The last one's still going.",
+   "room": "@",
+   "x": 14,
+   "y": 9
+  },
+  {
+   "make": "person",
+   "id": "@_lune",
+   "name": "Lune",
+   "look": "worker_b",
+   "role": "an innkeeper who wants the morning's takings back",
+   "hello": "Four bowls and two beds went over that edge. At least I kept the spoons.",
+   "room": "@",
+   "x": 18,
+   "y": 9
+  },
+  {
+   "make": "thing",
+   "id": "@_bowl",
+   "label": "A shallow bowl nailed to the rock",
+   "item": "pot",
+   "room": "@",
+   "x": 16,
+   "y": 7,
+   "about": "Scratches fan out from the nail. The rim is polished smooth.",
+   "options": [
+    {
+     "label": "Inspect the scratches",
+     "stat": "investigation",
+     "dc": 13,
+     "win": "A groove leads from Ginn's balance to a knothole. Lune's silver is jammed inside the lip.",
+     "lose": "The nail comes free and the bowl spins down the groove, stopping against a very full knothole."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_chains",
+   "label": "A chain tied to an iron ring",
+   "item": "chains",
+   "room": "@",
+   "x": 16,
+   "y": 11,
+   "about": "The chain is greasy except for a single worn handhold.",
+   "options": [
+    {
+     "label": "Lean out on the chain",
+     "stat": "athletics",
+     "dc": 12,
+     "win": "A second ledge below is covered in bright little coins and a respectable collection of spoons.",
+     "lose": "A gust swings you back onto the turf. A spoon falls out of your collar."
+    }
+   ]
+  }
+ ]
+}

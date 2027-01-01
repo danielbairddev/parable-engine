@@ -62,7 +62,7 @@ To answer somebody in a conversation, use the `say` deed with the person the `in
 
 `{"op":"deed","action":{"do":…,"who":…,"to":…,"text":…,"n":…}}`
 
-- `tell`: text that everyone sees or hears. `say`: who, text, for residents only. What a hero says is up to the player. `show`: who, one or two words that float above them.
+- `tell`: text that everyone sees or hears. `say`: who, text, for residents only. What a hero says is up to the player: a line for a hero is told as your own words instead. `show`: who, one or two words that float above them.
 - `go`: who, to a place id, a person or `"x,y"`; n 1 to run. For who `party` or a hero, also to a room or to something in `things`, such as a hatch. They walk there and use it, and the adventure shows what comes next by itself, so don't tell it. Only when the player said so. `leave`: who. `enter`: who, a listed visitor. `feel`: who, text `afraid`, `angry` or `calm`.
 - `create`: who a new id, to a look, text `Name | who they are | first words`. Looks with a picture are warden, farmer, carter, pedlar, worker_a to worker_d, rat, giant_rat, giant_centipede and fire_spider. Any other look works too, such as `dog`: see New pictures.
 - `act`: what the player wants a hero to do by the rules. who is the hero, text one of `turn.can` in the state, `attack`, `move` or `end`, and to is a foe, a friend, `nearest` or `"x,y"`. In a fight only the hero in `turn.who` can act. It works like a click: it walks into reach, rolls, and shows the result by itself. After an error, `turn.can` has what is possible.

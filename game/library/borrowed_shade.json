@@ -1,0 +1,100 @@
+{
+ "id": "borrowed_shade",
+ "name": "Borrowed Shade",
+ "kind": "road",
+ "about": "A shaded rest stop with a sunlit empty chair",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "Borrowed Shade",
+   "kind": "road",
+   "about": "A single elm shades the verge. At its foot an empty chair has been set carefully in the sun.",
+   "roads": [
+    {
+     "side": "n",
+     "to": "The tree-lined bend",
+     "kind": "road"
+    },
+    {
+     "side": "s",
+     "to": "The upland path",
+     "kind": "hill"
+    }
+   ],
+   "houses": [
+    {
+     "id": "inn",
+     "name": "The Long Noon Inn",
+     "about": "Someone has scrubbed a pale square into the floor where a chair used to stand."
+    },
+    {
+     "id": "house",
+     "name": "The Sexton's Cottage",
+     "about": "Bunches of dried lavender hang over an empty workbench.",
+     "lock": 12
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_nes",
+   "name": "Nes",
+   "look": "worker_c",
+   "role": "a widow who wants to finish her first meal alone in company",
+   "hello": "Would you mind talking? I don't need to join in yet.",
+   "room": "@_inn",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_otho",
+   "name": "Otho",
+   "look": "farmer",
+   "role": "a chair maker trying to ask his sister for a favourite memory",
+   "hello": "She won't have the chair indoors. I keep oiling it just the same.",
+   "room": "@",
+   "x": 19,
+   "y": 10
+  },
+  {
+   "make": "thing",
+   "id": "@_chair",
+   "label": "A chair with a fresh rush seat",
+   "item": "chair",
+   "room": "@",
+   "x": 17,
+   "y": 8,
+   "about": "The back has been oiled recently. The seat has never been sat in.",
+   "options": [
+    {
+     "label": "Look at the worn arms",
+     "stat": "insight",
+     "dc": 10,
+     "win": "One arm has two rows of finger taps. Otho taps the first and Nes finishes the tune on her cup.",
+     "lose": "The chair creaks so like a sigh that Nes starts laughing and crying together."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_bottle",
+   "label": "Two cups and a stoppered bottle",
+   "item": "bottle",
+   "room": "@_inn",
+   "x": 4,
+   "y": 3,
+   "about": "One cup is tall and the other has a repaired handle.",
+   "options": [
+    {
+     "label": "Recognise the stamped seal",
+     "stat": "history",
+     "dc": 12,
+     "win": "It is a picnic vintage bottled for two, traditionally shared with the next person to pass.",
+     "lose": "You mistake the seal for a wedding date. Nes corrects you with a story about a terrible picnic."
+    }
+   ]
+  }
+ ]
+}

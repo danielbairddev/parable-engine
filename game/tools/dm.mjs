@@ -112,7 +112,7 @@ async function notice({kind,data}){
 const FULL=+(process.env.PARABLE_FULL??70_000),CALM=+(process.env.PARABLE_CALM??45_000)
 let size=0
 const tooLong=e=>/session|overflow|context|too long/i.test(e.message)
-let last='',quiet=true,acted=false,cold=true,seen=null
+let last='',quiet=true,acted=false,said=false,cold=true,seen=null
 /** Somebody at the table speaks while the DM muses about something else. It drops that, unless it already did something. */
 function interrupt(spoken=false){
   // The first turn reads the whole manual. Starting that over would take longer than finishing it.
@@ -127,6 +127,10 @@ function interrupt(spoken=false){
 const spoken=e=>e.kind==='intent'&&!e.data.handled
 /** What the adventure has written about the things a player mentions. */
 const written=near=>near.length?'\nThe adventure has its own text, checks and finds for '+near.join(', ')+'. Does the player look at it, read it, search it or use it? Then send only {"op":"deed","action":{"do":"go","who":"party","to":"'+near[0].split(' ')[0]+'"}}, and it all shows by itself. If they try something else with it, judge that as usual. But never make up what it says, hides or does, and never say it is solved, safe or open: only the game decides that.':''
+/** The things near a player's words that the adventure has text for. A door only leads somewhere. */
+const known=list=>[...new Set(list.flatMap(e=>e.data.near??[]))].filter(n=>!/^(door|road):/.test(n))
+/** Questions that only the DM can answer. */
+const questions=list=>list.filter(e=>/\?/.test(e.data.text??'')&&!known([e]).length)
 /** In a fight, words are nearly always an order for the hero whose turn it is. */
 function inFight({turn}){
   if(!turn)return ''
@@ -137,6 +141,7 @@ function inFight({turn}){
 async function turn(news,waiting=[],order='',wish=null,place=null){
   last=''
   acted=false
+  said=false
   quiet=!waiting.length&&!order
   cold=!session
   const state=await request('state')
@@ -147,7 +152,8 @@ async function turn(news,waiting=[],order='',wish=null,place=null){
   const args=['run',...(process.env.PARABLE_MODEL?['--model',process.env.PARABLE_MODEL]:[]),'--agent','dungeon-master','--format','json',...(waiting.length||cold||order==='quick'||place?['--variant','quick']:[]),...(session?['--session',session]:[])]
   const prompt=(session?'':manual())+'\nThe table right now, no need to ask for it: '+JSON.stringify(glance(state,!whole))+'\n'+news
     +(waiting.length?'\nA PLAYER IS WAITING FOR YOUR ANSWER. Your very first tool call sends it, before any reading or planning: '+waiting.map(e=>JSON.stringify(e.data)).join(' ')+inFight(state)
-      +written([...new Set(waiting.flatMap(e=>e.data.near??[]))])
+      +written(known(waiting))
+      +(questions(waiting).length?'\nThey ask something, and going somewhere is no answer. Put a tell, or a say by somebody who is there, in the same batch. Gossip, names, prices, weather and who sits at the next table are yours to invent, as long as it fits the adventure.':'')
       +(wishes.length?'\nThe order from the owner gets a turn of its own right after this one. Now send only the answer.':''):'')
   return new Promise((resolve,reject)=>{
     const child=agent=spawn(binary,args,{cwd:root,stdio:['pipe','pipe','inherit']})
@@ -179,6 +185,7 @@ async function turn(news,waiting=[],order='',wish=null,place=null){
           const text=input.command?.includes('tools/table.mjs')?input.command:
             input.filePath??input.description??state.title??tool
           if(/table\.mjs send|edit|write/.test(input.command??tool))acted=true
+          if(/"(do|op)"\s*:\s*"(tell|say|check|object|scene|option)"/.test(input.command??''))said=true
           report('tool',text,{tool,outcome:state.status})
           // The order is settled. Whatever the DM still wants to look over only keeps everybody else waiting.
           if(wish&&/"op"\s*:\s*"done"/.test(input.command??''))void request('state').then(s=>{
@@ -266,6 +273,8 @@ async function wake(){
         report('watching','Somebody spoke')
         continue
       }
+      // Walking them to the inn is not telling them who is in it. Once more, unless somebody has gone on talking.
+      if(!said&&questions(waiting).length&&!pending.some(spoken))await turn('The player asked this and has heard nothing from you yet. Answer it now with one tell, or with a say by somebody who is there.',questions(waiting))
       report('watching','Turn complete')
       cursor=batch.at(-1).seq
       remember()

@@ -1,0 +1,100 @@
+{
+ "id": "kite_cairn",
+ "name": "Kite Cairn",
+ "kind": "hill",
+ "about": "A hilltop gathering of kite makers",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "Kite Cairn",
+   "kind": "hill",
+   "about": "Little strings tug at pegs all over the summit. The largest kite carries a basket of warm buns.",
+   "roads": [
+    {
+     "side": "n",
+     "to": "The high saddle",
+     "kind": "hill"
+    },
+    {
+     "side": "s",
+     "to": "The descent",
+     "kind": "road"
+    }
+   ],
+   "houses": [
+    {
+     "id": "shop",
+     "name": "The String Shop",
+     "about": "The stock runs from spider silk to ship's cable."
+    },
+    {
+     "id": "barn",
+     "name": "The Wing Barn",
+     "about": "A pair of enormous wooden wings folds around a tiny stool.",
+     "lock": 11
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_paz",
+   "name": "Paz",
+   "look": "worker_d",
+   "role": "a kite builder trying to get a hot bun to her grandfather without climbing down",
+   "hello": "I can do height. It's breakfast I'm having trouble with.",
+   "room": "@",
+   "x": 17,
+   "y": 9
+  },
+  {
+   "make": "person",
+   "id": "@_borin",
+   "name": "Borin",
+   "look": "worker_b",
+   "role": "a baker who wants an accurate count of the buns that land",
+   "hello": "The basket's for twelve. The gulls and I differ on how many that means.",
+   "room": "@",
+   "x": 21,
+   "y": 9
+  },
+  {
+   "make": "thing",
+   "id": "@_crate",
+   "label": "A wicker basket on a bridle",
+   "item": "crate",
+   "room": "@",
+   "x": 19,
+   "y": 7,
+   "about": "A string loop hangs from each of the four corners.",
+   "options": [
+    {
+     "label": "Tie a quick release",
+     "stat": "sleightOfHand",
+     "dc": 12,
+     "win": "A clean tug drops one bun at a time. Paz gives Borin the end of the line for counting.",
+     "lose": "The whole bottom opens. Three buns roll downhill in a remarkably straight line."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_straw",
+   "label": "A bundle of hollow spars",
+   "item": "straw",
+   "room": "@",
+   "x": 19,
+   "y": 11,
+   "about": "One of the reeds hums a lower note than its neighbours.",
+   "options": [
+    {
+     "label": "Test a spar in the breeze",
+     "stat": "nature",
+     "dc": 10,
+     "win": "The lightest reed bends without splitting. A little fin of it steadies the kite.",
+     "lose": "A spar whistles and every gull on the hillside turns to face you."
+    }
+   ]
+  }
+ ]
+}

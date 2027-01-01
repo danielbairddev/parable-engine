@@ -1,0 +1,100 @@
+{
+ "id": "copper_hour",
+ "name": "The copper hour",
+ "kind": "town",
+ "about": "A town that sets its clocks by the smell of bread",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The copper hour",
+   "kind": "town",
+   "about": "At noon two bells disagree. Every oven door opens at the earlier of the two.",
+   "roads": [
+    {
+     "side": "e",
+     "to": "The orchard road",
+     "kind": "road"
+    },
+    {
+     "side": "w",
+     "to": "The outlying farms",
+     "kind": "field"
+    }
+   ],
+   "houses": [
+    {
+     "id": "inn",
+     "name": "The First Loaf Inn",
+     "about": "Loaves cool in the windows on lengths of clean chain."
+    },
+    {
+     "id": "tower",
+     "name": "The Hour Tower",
+     "about": "A ladder disappears into a dark well of ticking.",
+     "lock": 14
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_asra",
+   "name": "Asra",
+   "look": "worker_b",
+   "role": "a baker who wants the morning bell pushed back by six minutes",
+   "hello": "Hear that crust cracking? That's how you tell the time.",
+   "room": "@",
+   "x": 16,
+   "y": 8
+  },
+  {
+   "make": "person",
+   "id": "@_pell",
+   "name": "Pell",
+   "look": "warden",
+   "role": "the bell keeper who needs an honest witness to his punctuality",
+   "hello": "Give me a shadow with a straight edge and I'll prove it.",
+   "room": "@",
+   "x": 20,
+   "y": 8
+  },
+  {
+   "make": "thing",
+   "id": "@_bell",
+   "label": "A copper bell on a testing stand",
+   "item": "bell",
+   "room": "@",
+   "x": 18,
+   "y": 6,
+   "about": "Two wooden mallets hang at different heights beside the stand.",
+   "options": [
+    {
+     "label": "Listen through the last note",
+     "stat": "perception",
+     "dc": 13,
+     "win": "A second, smaller bell sounds from Asra's oven just before Pell strikes. Both are keeping good time.",
+     "lose": "You miss the echo and raise a cheer by taking the bread out on the wrong beat."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_slate",
+   "label": "A brass-strapped time slate",
+   "item": "slate",
+   "room": "@",
+   "x": 18,
+   "y": 10,
+   "about": "An old timetable has almost worn away under a fresh set of tally marks.",
+   "options": [
+    {
+     "label": "Read the rubbed marks",
+     "stat": "history",
+     "dc": 10,
+     "win": "The market always ran on two clocks, one for bakers and one for customers.",
+     "lose": "You read a laundry rota out loud. Three people promptly bring sheets."
+    }
+   ]
+  }
+ ]
+}

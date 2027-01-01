@@ -1,0 +1,100 @@
+{
+ "id": "honey_ford",
+ "name": "Honey Ford",
+ "kind": "village",
+ "about": "A ford where the ferryman keeps bees",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "Honey Ford",
+   "kind": "village",
+   "about": "The river is barely ankle deep. Bees come down for water in neat little files along the stones.",
+   "roads": [
+    {
+     "side": "e",
+     "to": "The old drove",
+     "kind": "road"
+    },
+    {
+     "side": "w",
+     "to": "The meadow path",
+     "kind": "field"
+    }
+   ],
+   "houses": [
+    {
+     "id": "inn",
+     "name": "The Comb Inn",
+     "about": "Warm wax, clean spoons and a slab of yellow butter."
+    },
+    {
+     "id": "shed",
+     "name": "The Ferry Shed",
+     "about": "A flat boat hangs from the rafters above six winter hives.",
+     "lock": 12
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_nell",
+   "name": "Nell",
+   "look": "farmer",
+   "role": "a beekeeper who wants help telling her queens apart",
+   "hello": "If the one on your wrist has a white dot, do stay for tea.",
+   "room": "@_inn",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_osric",
+   "name": "Osric",
+   "look": "worker_a",
+   "role": "a ferryman building floating hives for the spring thaw",
+   "hello": "Four passengers, or eight thousand if they sit still.",
+   "room": "@",
+   "x": 18,
+   "y": 9
+  },
+  {
+   "make": "thing",
+   "id": "@_barrel",
+   "label": "A barrel of beeswax",
+   "item": "barrel",
+   "room": "@",
+   "x": 16,
+   "y": 7,
+   "about": "A busy crescent of bees dances on the warm lid.",
+   "options": [
+    {
+     "label": "Follow the dance on the lid",
+     "stat": "nature",
+     "dc": 12,
+     "win": "The bees lead you to Osric's boat. Nell's marked queen is already aboard.",
+     "lose": "They lead you round the barrel twice. A late arrival settles on your nose to give directions."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_bucket",
+   "label": "A little tin bailer",
+   "item": "bucket",
+   "room": "@",
+   "x": 16,
+   "y": 11,
+   "about": "The wooden grip is bored through from end to end.",
+   "options": [
+    {
+     "label": "Listen to its hum",
+     "stat": "perception",
+     "dc": 10,
+     "win": "A hollow handle whistles in the wind. Stop it with a thumb and the bees settle.",
+     "lose": "The handle pipes a new note. Three boatmen answer from the bank."
+    }
+   ]
+  }
+ ]
+}

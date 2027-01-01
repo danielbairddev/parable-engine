@@ -1,0 +1,100 @@
+{
+ "id": "red_switch",
+ "name": "Red Switch",
+ "kind": "road",
+ "about": "A steep bend under a loosening bank",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "Red Switch",
+   "kind": "road",
+   "about": "Red grit skips across the road. An abandoned handcart leans against a freshly planted warning post.",
+   "roads": [
+    {
+     "side": "e",
+     "to": "The tree-lined bend",
+     "kind": "road"
+    },
+    {
+     "side": "w",
+     "to": "The upland path",
+     "kind": "hill"
+    }
+   ],
+   "houses": [
+    {
+     "id": "shed",
+     "name": "The Brake Shed",
+     "about": "Long wooden shoes for slowing wagons lie beside a heavy mallet."
+    },
+    {
+     "id": "store",
+     "name": "The Powder Store",
+     "about": "Sacks of dry chalk fill a windowless hut with a red door.",
+     "lock": 15
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_yarrow",
+   "name": "Yarrow",
+   "look": "warden",
+   "role": "a road guard who wants traffic held until the bank is braced",
+   "hello": "That hiss means small stones. The big ones come down quiet.",
+   "room": "@",
+   "x": 17,
+   "y": 9
+  },
+  {
+   "make": "person",
+   "id": "@_deke",
+   "name": "Deke",
+   "look": "worker_a",
+   "role": "a ditch digger determined to save the cart before the next slide",
+   "hello": "Pull the near handle when I whistle. If I cough, drop it.",
+   "room": "@",
+   "x": 21,
+   "y": 9
+  },
+  {
+   "make": "thing",
+   "id": "@_pick",
+   "label": "A pick buried in the bank",
+   "item": "pick",
+   "room": "@",
+   "x": 19,
+   "y": 7,
+   "about": "Only the handle is visible above the moving gravel.",
+   "options": [
+    {
+     "label": "Trace the wet streak",
+     "stat": "nature",
+     "dc": 13,
+     "win": "A blocked drain is feeding the slip. Deke's trench could carry it clear if Yarrow opens the gate.",
+     "lose": "The earth slumps over your boot, exposing a stone drain with a jammed wooden gate."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_crates",
+   "label": "An overturned load of crates",
+   "item": "crates",
+   "room": "@",
+   "x": 19,
+   "y": 11,
+   "about": "The lids are stove in. The ones on the outside bear a painted apple.",
+   "options": [
+    {
+     "label": "Drag the top crate clear",
+     "stat": "athletics",
+     "dc": 14,
+     "win": "A set of wheel chocks and a sound rope slide free. The cart can be hauled from cover.",
+     "lose": "A crate splits and a hundred apples rattle down the slope, showing exactly where the slide will run."
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,95 @@
+{
+ "id": "paper_march",
+ "name": "The paper march",
+ "kind": "road",
+ "about": "A roadside parade of folded paper animals",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The paper march",
+   "kind": "road",
+   "about": "Paper beasts march along the coping of a low wall. The last is a very small dragon in a bonnet.",
+   "roads": [
+    {
+     "side": "s",
+     "to": "The tree-lined bend",
+     "kind": "road"
+    }
+   ],
+   "houses": [
+    {
+     "id": "shop",
+     "name": "The Fold Shop",
+     "about": "A single sheet of paper unfolds into the entire shop sign."
+    },
+    {
+     "id": "house",
+     "name": "The Dry House",
+     "about": "An iron stove keeps the air crisp enough to crackle.",
+     "lock": 11
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_bis",
+   "name": "Bis",
+   "look": "worker_d",
+   "role": "a paper folder who wants a convincing pigeon",
+   "hello": "Don't breathe on the elephant. It's having a structural morning.",
+   "room": "@_shop",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_naro",
+   "name": "Naro",
+   "look": "pedlar",
+   "role": "a hawker who wants to trade a real feather for a paper one",
+   "hello": "I can do a quill or a tail. A wing will cost you two rabbits.",
+   "room": "@",
+   "x": 17,
+   "y": 8
+  },
+  {
+   "make": "thing",
+   "id": "@_slate",
+   "label": "A folding board",
+   "item": "slate",
+   "room": "@",
+   "x": 15,
+   "y": 6,
+   "about": "A grid of silver creases covers the dark surface.",
+   "options": [
+    {
+     "label": "Fold along the silver creases",
+     "stat": "sleightOfHand",
+     "dc": 12,
+     "win": "A pigeon lifts its wings when squeezed. Bis gives Naro the first feather from its tail.",
+     "lose": "The pigeon has four legs. Bis calls it a table bird and makes it a place in the procession."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_sack",
+   "label": "A sack that chirps",
+   "item": "sack",
+   "room": "@",
+   "x": 15,
+   "y": 10,
+   "about": "The noise stops whenever the sack is perfectly still.",
+   "options": [
+    {
+     "label": "Wait for the chirp",
+     "stat": "perception",
+     "dc": 11,
+     "win": "Two folded grass stems rub together whenever the sack moves. The sound is exactly a hungry chick.",
+     "lose": "A gust tips the sack and sends a fleet of tiny paper boats across the road."
+    }
+   ]
+  }
+ ]
+}

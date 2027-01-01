@@ -1,0 +1,100 @@
+{
+ "id": "glass_mile",
+ "name": "The glass mile",
+ "kind": "road",
+ "about": "A stretch of road paved with furnace waste",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The glass mile",
+   "kind": "road",
+   "about": "Green glass glints among the paving stones. A gust carries a hiss from the road ahead.",
+   "roads": [
+    {
+     "side": "s",
+     "to": "The tree-lined bend",
+     "kind": "road"
+    },
+    {
+     "side": "n",
+     "to": "The upland path",
+     "kind": "hill"
+    }
+   ],
+   "houses": [
+    {
+     "id": "shop",
+     "name": "The Glazier's Shop",
+     "about": "Rounded squares of coloured glass are sold by the handful."
+    },
+    {
+     "id": "kiln",
+     "name": "The Cooling House",
+     "about": "The lintel is hot enough to blister a palm.",
+     "lock": 15
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_tarn",
+   "name": "Tarn",
+   "look": "worker_a",
+   "role": "a glass worker trying to cordon off a patch that never cooled",
+   "hello": "Step where I step. If I start dancing, run for the verge.",
+   "room": "@",
+   "x": 14,
+   "y": 9
+  },
+  {
+   "make": "person",
+   "id": "@_iva",
+   "name": "Iva",
+   "look": "warden",
+   "role": "a road keeper who wants to get a cart of eggs through intact",
+   "hello": "A broken axle I can mend. I'm no use to an egg.",
+   "room": "@",
+   "x": 18,
+   "y": 9
+  },
+  {
+   "make": "thing",
+   "id": "@_rubble",
+   "label": "A glittering seam in the road",
+   "item": "rubble",
+   "room": "@",
+   "x": 16,
+   "y": 7,
+   "about": "The seam runs across the wheel tracks like a green vein.",
+   "options": [
+    {
+     "label": "Watch the dust settle",
+     "stat": "perception",
+     "dc": 12,
+     "win": "Dust lifts from a hot wheel rut. Tarn has marked a cooler line just wide enough for Iva's cart.",
+     "lose": "Your sole sticks briefly. A glass thread follows you like a leash and snaps with a ping."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_bucket",
+   "label": "A bucket with a long spout",
+   "item": "bucket",
+   "room": "@",
+   "x": 16,
+   "y": 11,
+   "about": "Fine white grains cling to the spout.",
+   "options": [
+    {
+     "label": "Test the sand inside",
+     "stat": "investigation",
+     "dc": 14,
+     "win": "The pale grit is crushed shell. A layer will insulate a crossing until the next cart passes.",
+     "lose": "Steam spits from a damp pocket of sand, outlining a hot crack between your feet."
+    }
+   ]
+  }
+ ]
+}

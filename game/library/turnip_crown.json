@@ -1,0 +1,95 @@
+{
+ "id": "turnip_crown",
+ "name": "The turnip crown",
+ "kind": "field",
+ "about": "A harvest contest with an exceptionally quiet monarch",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The turnip crown",
+   "kind": "field",
+   "about": "An enormous turnip sits on a velvet cushion. Villagers bow to it with straight faces.",
+   "roads": [
+    {
+     "side": "n",
+     "to": "The lane by the hedge",
+     "kind": "village"
+    }
+   ],
+   "houses": [
+    {
+     "id": "hall",
+     "name": "The Root Hall",
+     "about": "A ceremonial peeler lies across the arms of a throne."
+    },
+    {
+     "id": "shop",
+     "name": "The Ribbon Shop",
+     "about": "Every ribbon is cut to the circumference of a vegetable.",
+     "lock": 10
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_clem",
+   "name": "Clem",
+   "look": "pedlar",
+   "role": "a ribbon seller who wants a royal warrant for her wares",
+   "hello": "His Majesty has excellent taste. He ordered purple by remaining silent.",
+   "room": "@_hall",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_hob",
+   "name": "Hob",
+   "look": "worker_a",
+   "role": "a carver hoping to turn the royal portrait into dinner",
+   "hello": "I'll do the likeness in butter. We'll need the original for the pot.",
+   "room": "@",
+   "x": 17,
+   "y": 8
+  },
+  {
+   "make": "thing",
+   "id": "@_crate",
+   "label": "A cushioned turnip",
+   "item": "crate",
+   "room": "@",
+   "x": 15,
+   "y": 6,
+   "about": "A tiny crown is pinned to the cushion with a skewer.",
+   "options": [
+    {
+     "label": "Study the royal audience",
+     "stat": "insight",
+     "dc": 10,
+     "win": "Clem is waiting for Hob to serve the soup. The longer the audience lasts, the more ribbons she sells.",
+     "lose": "You bow too long and are appointed confidential adviser to the root."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_hammer",
+   "label": "A wooden tenderiser with a gilt handle",
+   "item": "hammer",
+   "room": "@_hall",
+   "x": 4,
+   "y": 3,
+   "about": "Rows of shallow dents cover one side of the head.",
+   "options": [
+    {
+     "label": "Identify the ceremonial dents",
+     "stat": "history",
+     "dc": 14,
+     "win": "Each dent counts a winter the stores fed everyone. The villagers invite you to add this year's mark.",
+     "lose": "You call it a sceptre. An old woman insists on demonstrating the ancient rite of mashing peas."
+    }
+   ]
+  }
+ ]
+}

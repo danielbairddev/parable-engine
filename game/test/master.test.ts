@@ -134,8 +134,13 @@ test('the DM walks the heroes to people and places, but not out of their choices
 
 test('the DM never puts words in a hero\'s mouth, and a line for a resident is just said',()=>{
   const t=new Table(taproom),say=(who:string)=>t.dispatch({v:1,commands:[{op:'say',who,text:'Hello there.'} as never]})[0],asked=()=>t.events.filter(e=>e.kind==='intent').length
-  for(const who of ['fighter','Cleric',''])expect(say(who)).toMatchObject({ok:false,error:{message:expect.stringContaining('only the player')}})
-  expect(say('host').ok).toBe(true);expect(asked()).toBe(0);expect(t.game.log.some(l=>l.who==='Fighter')).toBe(false)
+  expect(say('')).toMatchObject({ok:false,error:{message:expect.stringContaining('who speaks')}})
+  for(const who of ['fighter','Cleric']){expect(say(who).ok).toBe(true);expect(t.game.log.at(-1)).toMatchObject({kind:'dm',text:'Hello there.'})}
+  expect(t.game.log.some(l=>l.who==='Fighter')).toBe(false)
+  // What the player typed themselves is in the log already, and is not told a second time.
+  t.send({op:'say',text:'Good evening, all!'},'player');const lines=()=>t.game.log.filter(l=>/good evening/i.test(l.text)).length,before=lines()
+  t.dispatch({v:1,commands:[{op:'deed',action:{do:'say',who:'fighter',text:'Good evening, all.'}} as never]});expect(lines()).toBe(before)
+  const heard=asked();expect(say('host').ok).toBe(true);expect(asked()).toBe(heard)
   void t.dispose()
 })
 
@@ -144,7 +149,9 @@ test('the DM does not walk or speak for the heroes until somebody at the table s
   while(g.scene)g.scene.choices[0].run()
   const own=[{op:'deed',action:{do:'go',who:'party',to:'bar'}},{op:'deed',action:{do:'command',text:'go taproom'}},{op:'option',id:'accept',who:'host'}]
   for(const c of own)expect(code(send(c)[0]),JSON.stringify(c)).toBe('UNASKED')
-  expect(send({op:'deed',action:{do:'say',who:g.leader.id,text:'Onwards!'}})[0]).toMatchObject({ok:false,error:{message:expect.stringContaining('speak for themselves')}})
+  // Words meant for a hero's mouth come from the storyteller instead. Nothing is lost, and nobody speaks for the player.
+  for(const c of [{op:'deed',action:{do:'say',who:g.leader.id,text:'There is an inn by the well.'}},{op:'say',who:g.leader.id,text:'It serves eels.'}])expect(send(c)[0]).toMatchObject({ok:true})
+  expect(g.log.slice(-2).map(l=>[l.text,l.who])).toEqual([['There is an inn by the well.',undefined],['It serves eels.',undefined]])
   // What the story does to them is still possible, and residents move as ever.
   expect(code(send({...own[1],force:true})[0])).not.toBe('UNASKED')
   expect(code(send({op:'deed',action:{do:'go',who:'host',to:'bar'}})[0])).not.toBe('UNASKED')

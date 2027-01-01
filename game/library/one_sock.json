@@ -1,0 +1,100 @@
+{
+ "id": "one_sock",
+ "name": "One Sock Green",
+ "kind": "village",
+ "about": "A village debating the rules of a race",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "One Sock Green",
+   "kind": "village",
+   "about": "Woollen socks hang from a line across the green. Below them a dozen hens doze on the starting mark.",
+   "roads": [
+    {
+     "side": "s",
+     "to": "The old drove",
+     "kind": "road"
+    },
+    {
+     "side": "n",
+     "to": "The meadow path",
+     "kind": "field"
+    }
+   ],
+   "houses": [
+    {
+     "id": "barn",
+     "name": "The Running Barn",
+     "about": "The doors are just wide enough for two runners abreast."
+    },
+    {
+     "id": "shop",
+     "name": "The Spare Sock Shop",
+     "about": "Single stockings hang under glass like rare specimens.",
+     "lock": 10
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_doff",
+   "name": "Doff",
+   "look": "worker_c",
+   "role": "a race steward trying to hold a dignified start",
+   "hello": "One sock per runner. Hens have had ample warning.",
+   "room": "@_barn",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_pippa",
+   "name": "Pippa",
+   "look": "worker_d",
+   "role": "a young knitter campaigning to enter both her hands",
+   "hello": "My hands are faster than his feet. Want to see?",
+   "room": "@",
+   "x": 20,
+   "y": 8
+  },
+  {
+   "make": "thing",
+   "id": "@_notice_board",
+   "label": "A race notice with a wool border",
+   "item": "notice_board",
+   "room": "@",
+   "x": 18,
+   "y": 6,
+   "about": "One clause is sewn on rather than written.",
+   "options": [
+    {
+     "label": "Untangle the rules",
+     "stat": "investigation",
+     "dc": 11,
+     "win": "Pippa has found a loophole in Doff's wording. It specifies one sock and says nothing about feet.",
+     "lose": "Pulling the border unravels the disputed sentence. Doff calls for a vote."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_stool",
+   "label": "A stool with one knitted leg warmer",
+   "item": "bench",
+   "room": "@_barn",
+   "x": 4,
+   "y": 3,
+   "about": "The seat gives a soft click when a hen lands on it.",
+   "options": [
+    {
+     "label": "Fit a second sock",
+     "stat": "sleightOfHand",
+     "dc": 13,
+     "win": "A hidden spring launches the starter's flag. The hens leave in perfect order.",
+     "lose": "The sock snaps back over your hand. A child solemnly awards you last place."
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,100 @@
+{
+ "id": "barley_post",
+ "name": "Barley Post",
+ "kind": "field",
+ "about": "A scarecrow wearing a guard's best coat",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "Barley Post",
+   "kind": "field",
+   "about": "Barley bends in a steady breeze. Above it a brass-buttoned coat salutes at regular intervals.",
+   "roads": [
+    {
+     "side": "n",
+     "to": "The lane by the hedge",
+     "kind": "village"
+    },
+    {
+     "side": "s",
+     "to": "The next pasture",
+     "kind": "field"
+    }
+   ],
+   "houses": [
+    {
+     "id": "barn",
+     "name": "The Button Barn",
+     "about": "A heap of uniforms has been sorted by missing buttons."
+    },
+    {
+     "id": "house",
+     "name": "The Watch Cottage",
+     "about": "A wooden goose guards a cupboard of polished medals.",
+     "lock": 13
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_gant",
+   "name": "Gant",
+   "look": "warden",
+   "role": "a guard who wants his good coat back before inspection",
+   "hello": "That fellow's done three watches without relief. I'd like my sleeves back.",
+   "room": "@_barn",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_tess",
+   "name": "Tess",
+   "look": "farmer",
+   "role": "a barley grower hoping to keep the birds off until tomorrow",
+   "hello": "He lent it to me for a day. I meant a growing day.",
+   "room": "@",
+   "x": 18,
+   "y": 9
+  },
+  {
+   "make": "thing",
+   "id": "@_scarecrow",
+   "label": "The decorated scarecrow",
+   "item": "scarecrow",
+   "room": "@",
+   "x": 16,
+   "y": 7,
+   "about": "A straw hand is stitched to the peak of the cap.",
+   "options": [
+    {
+     "label": "Unpick a brass button",
+     "stat": "sleightOfHand",
+     "dc": 13,
+     "win": "The buttons ring together to scare the birds. A string of them would let Gant and Tess both have their way.",
+     "lose": "The coat salutes you and a sparrow pops out of the breast pocket wearing a loose thread."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_sacks",
+   "label": "Seed bags with a false bottom",
+   "item": "sacks",
+   "room": "@",
+   "x": 16,
+   "y": 11,
+   "about": "The stitching halfway up the bag is newer than the rest.",
+   "options": [
+    {
+     "label": "Feel under the barley",
+     "stat": "investigation",
+     "dc": 11,
+     "win": "A perfectly good spare coat lies under the seed. It smells of the last harvest.",
+     "lose": "You spill grain into your boots and attract a surprisingly orderly honour guard of pigeons."
+    }
+   ]
+  }
+ ]
+}

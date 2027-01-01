@@ -1,0 +1,100 @@
+{
+ "id": "net_menders",
+ "name": "The net menders",
+ "kind": "village",
+ "about": "Two siblings repairing a net for an empty lake",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The net menders",
+   "kind": "village",
+   "about": "A pale ring marks the old shore. Two people sit a street apart, working on opposite ends of a single net.",
+   "roads": [
+    {
+     "side": "w",
+     "to": "The old drove",
+     "kind": "road"
+    },
+    {
+     "side": "e",
+     "to": "The meadow path",
+     "kind": "field"
+    }
+   ],
+   "houses": [
+    {
+     "id": "house",
+     "name": "The Float House",
+     "about": "Cork floats cover every spare nail in the kitchen."
+    },
+    {
+     "id": "shop",
+     "name": "The Lead Shop",
+     "about": "Little stone weights sit in the pans of an idle balance.",
+     "lock": 12
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_siven",
+   "name": "Siven",
+   "look": "worker_a",
+   "role": "a net maker who wants to turn the nets into hammocks",
+   "hello": "I can get six beds from this if my brother will stop putting weights on it.",
+   "room": "@",
+   "x": 15,
+   "y": 10
+  },
+  {
+   "make": "person",
+   "id": "@_arel",
+   "name": "Arel",
+   "look": "worker_b",
+   "role": "a fisherman who wants to be ready if the water comes back",
+   "hello": "You can sleep any night. You get one chance at a shoal.",
+   "room": "@",
+   "x": 19,
+   "y": 10
+  },
+  {
+   "make": "thing",
+   "id": "@_sack",
+   "label": "A sagging sack of cork floats",
+   "item": "sack",
+   "room": "@",
+   "x": 17,
+   "y": 8,
+   "about": "Each float has a different tiny face.",
+   "options": [
+    {
+     "label": "Feel for hollow cork",
+     "stat": "perception",
+     "dc": 12,
+     "win": "Arel has hidden a tiny carved bed in one. He likes Siven's plan more than he lets on.",
+     "lose": "The sack spills. A line of corks rolls downhill and stops at a damp patch of earth."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_well",
+   "label": "The old sounding well",
+   "item": "well",
+   "room": "@",
+   "x": 17,
+   "y": 12,
+   "about": "Chalk lines run down the stones inside the shaft.",
+   "options": [
+    {
+     "label": "Test the water with a reed",
+     "stat": "nature",
+     "dc": 14,
+     "win": "The water tastes fresh and has risen two finger widths since the last chalk line.",
+     "lose": "A pale blind fish takes the reed, leaving you holding a frantic line."
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,95 @@
+{
+ "id": "low_music",
+ "name": "Low Music",
+ "kind": "village",
+ "about": "A hamlet that plays lullabies under the floor",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "Low Music",
+   "kind": "village",
+   "about": "A very low note trembles in the cobbles every few breaths. A row of babies sleeps through it.",
+   "roads": [
+    {
+     "side": "e",
+     "to": "The old drove",
+     "kind": "road"
+    }
+   ],
+   "houses": [
+    {
+     "id": "mill",
+     "name": "The Bellows Mill",
+     "about": "The wheel drives a great leather lung."
+    },
+    {
+     "id": "hall",
+     "name": "The Listening Hall",
+     "about": "Blankets cover the floor above a nest of copper pipes.",
+     "lock": 14
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_orris",
+   "name": "Orris",
+   "look": "worker_a",
+   "role": "a pipe fitter who wants to restore a missing bass note",
+   "hello": "Sit on the flags. You hear this one through your trousers.",
+   "room": "@_mill",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_mella",
+   "name": "Mella",
+   "look": "worker_c",
+   "role": "a nurse who wants the music kept soft until sunset",
+   "hello": "Raise a finger for louder. Raise a baby and you can rock it yourself.",
+   "room": "@",
+   "x": 17,
+   "y": 8
+  },
+  {
+   "make": "thing",
+   "id": "@_bell",
+   "label": "An upturned bell full of wool",
+   "item": "bell",
+   "room": "@",
+   "x": 15,
+   "y": 6,
+   "about": "Wool bulges out of the mouth of a deep bronze bell.",
+   "options": [
+    {
+     "label": "Study the stuffing",
+     "stat": "insight",
+     "dc": 12,
+     "win": "Mella has tucked the missing note away in plain sight. Orris left a folded blanket for her beside it.",
+     "lose": "You dislodge a tuft. A baby laughs in its sleep and the whole street holds its breath."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_slate",
+   "label": "A slate vibrating on two pegs",
+   "item": "slate",
+   "room": "@_mill",
+   "x": 4,
+   "y": 3,
+   "about": "The pegs are worn smooth and the slate chatters on them.",
+   "options": [
+    {
+     "label": "Balance a coin on the edge",
+     "stat": "sleightOfHand",
+     "dc": 14,
+     "win": "The coin dances in time with a loose valve under the sill. A gentle push settles it.",
+     "lose": "The coin rattles into the pipe and gives the next bar a bright little trill."
+    }
+   ]
+  }
+ ]
+}

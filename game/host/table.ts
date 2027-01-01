@@ -575,7 +575,7 @@ export class Table {
         // What a player types. From the DM it is a line for a resident, and never one for a hero.
         if(dm){
           const who=(c as {who?:string}).who??''
-          if(!who||g.party.some(b=>b.id===who.toLowerCase()||b.name.toLowerCase()===who.toLowerCase()))throw new Error('The heroes speak for themselves: only the player decides what they say. For a resident: {"op":"deed","action":{"do":"say","who":"…","text":"…"}}')
+          if(!who)throw new Error('Say who speaks: {"op":"deed","action":{"do":"say","who":"…","text":"…"}}, or use tell')
           const why=g.powers.run({do:'say',who,to:'',text:c.text,n:0})
           if(why)throw new Error(why)
           break

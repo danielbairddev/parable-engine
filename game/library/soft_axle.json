@@ -1,0 +1,100 @@
+{
+ "id": "soft_axle",
+ "name": "The soft axle",
+ "kind": "road",
+ "about": "A cartwright holds a roadside picnic",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The soft axle",
+   "kind": "road",
+   "about": "Wheels hang from the orchard trees. They turn slowly whenever a breeze comes up the lane.",
+   "roads": [
+    {
+     "side": "w",
+     "to": "The tree-lined bend",
+     "kind": "road"
+    },
+    {
+     "side": "e",
+     "to": "The upland path",
+     "kind": "hill"
+    }
+   ],
+   "houses": [
+    {
+     "id": "smithy",
+     "name": "The Wheel Smithy",
+     "about": "A row of little iron tyres waits on a rack."
+    },
+    {
+     "id": "barn",
+     "name": "The Axle Barn",
+     "about": "Every beam has a different kind of timber pegged to it.",
+     "lock": 11
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_migo",
+   "name": "Migo",
+   "look": "worker_b",
+   "role": "a cartwright who wants strangers to try his new sprung seat",
+   "hello": "Bring your bowl. If the soup stays in, I've done my job.",
+   "room": "@_smithy",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_linn",
+   "name": "Linn",
+   "look": "pedlar",
+   "role": "a travelling cook looking for a less bumpy way to serve lunch",
+   "hello": "You can have the thick soup or the very thick soup. He's testing springs.",
+   "room": "@",
+   "x": 20,
+   "y": 8
+  },
+  {
+   "make": "thing",
+   "id": "@_bench",
+   "label": "A seat on leather straps",
+   "item": "bench",
+   "room": "@",
+   "x": 18,
+   "y": 6,
+   "about": "Two stiff straps support a polished plank over a little axle.",
+   "options": [
+    {
+     "label": "Bounce in the middle",
+     "stat": "athletics",
+     "dc": 11,
+     "win": "The seat stays level. Migo laughs so hard that Linn has to catch his bowl.",
+     "lose": "The seat pitches forward and delivers the bread neatly into your lap."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_pot",
+   "label": "A covered pot on wheels",
+   "item": "pot",
+   "room": "@",
+   "x": 18,
+   "y": 10,
+   "about": "The iron lid is held down by a sprig of dill.",
+   "options": [
+    {
+     "label": "Listen beside the lid",
+     "stat": "perception",
+     "dc": 10,
+     "win": "You can hear three little compartments rattling. Each holds a different garnish.",
+     "lose": "The lid opens under your chin. A cloud of dill clings to you for the afternoon."
+    }
+   ]
+  }
+ ]
+}

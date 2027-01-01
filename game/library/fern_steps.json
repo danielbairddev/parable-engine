@@ -1,0 +1,95 @@
+{
+ "id": "fern_steps",
+ "name": "Fern Steps",
+ "kind": "forest",
+ "about": "A family bathhouse around a cold spring",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "Fern Steps",
+   "kind": "forest",
+   "about": "Wet steps lead down through ferns. Slippers of every size wait in pairs at the top.",
+   "roads": [
+    {
+     "side": "w",
+     "to": "The hazel trail",
+     "kind": "forest"
+    }
+   ],
+   "houses": [
+    {
+     "id": "inn",
+     "name": "The Bathers' Inn",
+     "about": "There is hot broth at the bar and cold water everywhere else."
+    },
+    {
+     "id": "house",
+     "name": "The Towel House",
+     "about": "Clean linen fills a cedar cupboard from floor to ceiling.",
+     "lock": 10
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_yen",
+   "name": "Yen",
+   "look": "worker_a",
+   "role": "a bath attendant who wants a judge for the annual shortest dip",
+   "hello": "First one back out wins. Toes count if they're attached.",
+   "room": "@",
+   "x": 13,
+   "y": 8
+  },
+  {
+   "make": "person",
+   "id": "@_dilla",
+   "name": "Dilla",
+   "look": "worker_d",
+   "role": "a defending champion looking for a worthy opponent",
+   "hello": "I've been practising all winter. Mostly getting out.",
+   "room": "@",
+   "x": 17,
+   "y": 8
+  },
+  {
+   "make": "thing",
+   "id": "@_well",
+   "label": "A spring lined with river stones",
+   "item": "well",
+   "room": "@",
+   "x": 15,
+   "y": 6,
+   "about": "A string of bubbles rises at the foot of the steps.",
+   "options": [
+    {
+     "label": "Watch the bubbles",
+     "stat": "perception",
+     "dc": 10,
+     "win": "A warm current flows up the left edge. Dilla has left that side for Yen to try.",
+     "lose": "The first bubble pops against your nose. Dilla awards you a time of half a breath."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_rug",
+   "label": "A mat of woven fern stems",
+   "item": "rug",
+   "room": "@",
+   "x": 15,
+   "y": 10,
+   "about": "Somebody has worked a dry strip into the weave.",
+   "options": [
+    {
+     "label": "Weave in a loose end",
+     "stat": "sleightOfHand",
+     "dc": 12,
+     "win": "A perfect pocket forms along the edge. It will keep a pair of socks dry.",
+     "lose": "You leave a loop big enough for a heel. Yen demonstrates an extremely fast exit."
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,100 @@
+{
+ "id": "last_furrow",
+ "name": "The last furrow",
+ "kind": "field",
+ "about": "A plough rests halfway across a field of flowers",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The last furrow",
+   "kind": "field",
+   "about": "One strip of untouched earth divides two neat fields. A ploughshare lies under a clean folded shirt.",
+   "roads": [
+    {
+     "side": "w",
+     "to": "The lane by the hedge",
+     "kind": "village"
+    },
+    {
+     "side": "e",
+     "to": "The next pasture",
+     "kind": "field"
+    }
+   ],
+   "houses": [
+    {
+     "id": "house",
+     "name": "The Ploughman's House",
+     "about": "A little wooden plough sits in the middle of an unlaid table."
+    },
+    {
+     "id": "barn",
+     "name": "The Seed Barn",
+     "about": "Seed jars stand beside a single dusty pair of boots.",
+     "lock": 12
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_gora",
+   "name": "Gora",
+   "look": "farmer",
+   "role": "a farmer reluctant to turn the last strip her father ploughed",
+   "hello": "He always got this bit crooked. See that lovely bend?",
+   "room": "@_house",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_mett",
+   "name": "Mett",
+   "look": "worker_c",
+   "role": "a neighbour who wants a footpath left through the flowers",
+   "hello": "If you walk it with me we can call it a path. Otherwise it's just me trespassing.",
+   "room": "@",
+   "x": 21,
+   "y": 9
+  },
+  {
+   "make": "thing",
+   "id": "@_gravestone",
+   "label": "A little marker at the headland",
+   "item": "gravestone",
+   "room": "@",
+   "x": 19,
+   "y": 7,
+   "about": "The new stone has a shallow cup on top for rain.",
+   "options": [
+    {
+     "label": "Feel the shallow carving",
+     "stat": "history",
+     "dc": 11,
+     "win": "Two sets of footprints were cut here long ago. Gora's father and Mett once surveyed this path together.",
+     "lose": "The stone tips towards you. Under it sit two clay marbles and the remains of a child's game."
+    }
+   ]
+  },
+  {
+   "make": "thing",
+   "id": "@_sack",
+   "label": "A sack humming with insects",
+   "item": "sack",
+   "room": "@",
+   "x": 19,
+   "y": 11,
+   "about": "Dry stems stick out through the loose weave.",
+   "options": [
+    {
+     "label": "Look among the seed husks",
+     "stat": "nature",
+     "dc": 12,
+     "win": "Solitary bees are nesting in the hollow stems. One unploughed strip will keep them here.",
+     "lose": "A bee crawls into your cuff. Staying still long enough to free it gives you time to notice ten more nests."
+    }
+   ]
+  }
+ ]
+}

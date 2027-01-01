@@ -263,3 +263,33 @@ test('the DM goes on where it was, but reads a manual that has changed in a new 
     }
   }
 },25_000)
+
+test('a question gets an answer: the DM is asked once more when it only did something',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'parable-')),table=new Table(taproom),http=serve(table,'sample')
+  http.server.listen(0,'127.0.0.1')
+  await once(http.server,'listening')
+  writeFileSync(join(dir,'table.json'),JSON.stringify({port:(http.server.address() as AddressInfo).port,token:'sample'}))
+  writeFileSync(join(dir,'turns.jsonl'),'')
+  writeFileSync(join(dir,'agent.cjs'),AGENT,{mode:0o755})
+  const dm=spawn(process.execPath,['tools/dm.mjs'],{env:{...process.env,PARABLE_LOCAL:dir,PARABLE_OPENCODE:join(dir,'agent.cjs')},stdio:'ignore'})
+  const turns=()=>readFileSync(join(dir,'turns.jsonl'),'utf8').split('\n').filter(Boolean).map(l=>JSON.parse(l) as string),about=(what:string)=>turns().filter(t=>t.split('PLAYER IS WAITING')[1]?.includes(what))
+  try{
+    await expect.poll(()=>turns().length,{timeout:8000}).toBe(1)
+    table.dispatch({v:1,commands:[{op:'say',text:'What are they gossiping about in there?'}]},true)
+    await expect.poll(()=>about('gossiping').length,{timeout:5000}).toBe(2)
+    expect(about('gossiping')[0]).toContain('yours to invent')
+    expect(about('gossiping')[1]).toContain('heard nothing from you yet')
+    table.dispatch({v:1,commands:[{op:'say',text:'I hum along'}]},true)
+    await expect.poll(()=>about('hum along').length,{timeout:5000}).toBe(1)
+    table.dispatch({v:1,commands:[{op:'say',text:'I hum louder'}]},true)
+    await expect.poll(()=>about('hum louder').length,{timeout:5000}).toBe(1)
+    expect([about('gossiping').length,about('hum along').length]).toEqual([2,1])
+  } finally {
+    const gone=once(dm,'exit')
+    dm.kill()
+    await gone
+    http.close()
+    await table.dispose()
+    rmSync(dir,{recursive:true,force:true})
+  }
+},20_000)
