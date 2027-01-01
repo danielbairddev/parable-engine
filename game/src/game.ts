@@ -27,7 +27,7 @@ export type LogKind = 'dm' | 'roll' | 'info' | 'good' | 'bad' | 'say';
 export interface Line { kind: LogKind; text: string; who?: string; at?: number }
 export interface Choice { label: string; hint?: string; run(): void }
 export interface Scene { title: string; text: string; face?: Face; choices: Choice[]; }
-export interface Thing { id: string; label: string; at: Pt[]; show?(): boolean; use(): void; /** Shown to the dungeon master. */ about?: string; /** Nothing to do here but look. */ plain?: boolean; /** The room it leads to. */ leads?: string }
+export interface Thing { id: string; label: string; at: Pt[]; /** Looked at from next to it. Stepping on it is something else. */ aside?: boolean; /** Other words people have for it. */ also?: string; show?(): boolean; /** Still there for words when a click means something else. */ told?(): boolean; use(): void; /** Shown to the dungeon master. */ about?: string; /** Nothing to do here but look. */ plain?: boolean; /** The room it leads to. */ leads?: string }
 export interface Fx { kind: 'text' | 'shot' | 'burst' | 'ring' | 'bubble' | 'splash'; x: number; y: number; tx?: number; ty?: number; text?: string; color: string; age: number; life: number; look?: string; /** Meant for the party, so they hear every word. */ loud?: boolean; /** The party has heard all of it. */ got?: boolean }
 export interface Battle { id: string; name: string; surprised: string[]; flee?: State['flee']; intro?: string }
 export interface Story {
@@ -526,6 +526,8 @@ export class Game {
   wake(id: string, hp: number) { this.edit(id, c => { if (c.dead) return; c.hp = Math.min(c.maxHp, Math.max(c.hp, hp)); c.stable = false; c.successes = c.failures = 0; c.effects = c.effects.filter(e => !['dying', 'prone', 'venom', 'venom paralysis'].includes(e.name)); }); }
 
   // ---- Exploring ----
+  /** What words can mean from here: the things of this room, and a way on that is close by. */
+  told() { return this.story.things.filter(t => ((t.show?.() ?? true) || t.told?.()) && t.at.some(p => this.roomAt(centre(p.x, p.y)) === this.room || this.world.beside(p.x, p.y).some(q => this.roomAt(centre(q.x, q.y)) === this.room) || !!t.leads && dist(centre(p.x, p.y), this.leader) < 9)); }
   thingAt(x: number, y: number) { return this.story.things.find(t => t.at.some(p => p.x === x && p.y === y) && (t.show?.() ?? true)); }
   foeAt(x: number, y: number) { return this.foes.find(b => !b.hidden && !b.dead && Math.abs(b.x - x) < (b.big ? 1 : 0.5) && y > b.y - (b.big ? 1.6 : 0.9) && y < b.y + (b.big ? 0.9 : 0.4)); }
   /** Whoever stands on this square, or else whoever's upper body is drawn there. */
@@ -534,9 +536,9 @@ export class Game {
     return this.foeAt(x, y) ?? this.party.find(b => (this.fighting || b !== this.leader) && Math.abs(b.x - x) < 0.45 && y > b.y - 1.05 && y < b.y + 0.4);
   }
   use(t: Thing) {
-    const spots = t.at.flatMap(p => this.world.open(p.x, p.y) ? [p] : this.world.beside(p.x, p.y)); if (!spots.length) return false;
+    const on = (q: Pt) => t.at.some(p => p.x === q.x && p.y === q.y), spots = t.at.flatMap(p => t.aside ? this.world.beside(p.x, p.y).filter(q => !on(q)) : this.world.open(p.x, p.y) ? [p] : this.world.beside(p.x, p.y)); if (!spots.length) return false;
     const mid = { x: t.at.reduce((n, p) => n + p.x + 0.5, 0) / t.at.length, y: t.at.reduce((n, p) => n + p.y + 0.5, 0) / t.at.length };
-    const near = spots.some(p => dist(centre(p.x, p.y), this.leader) < 0.75); if (near) { this.world.halt(); this.world.face(this.leader, mid.x - this.leader.x, mid.y - this.leader.y); t.use(); return true; }
+    const near = t.aside && on(square(this.leader)) || spots.some(p => dist(centre(p.x, p.y), this.leader) < 0.75); if (near) { this.world.halt(); this.world.face(this.leader, mid.x - this.leader.x, mid.y - this.leader.y); t.use(); return true; }
     return this.world.approach(spots, mid, () => t.use());
   }
   near(): { thing?: Thing; npc?: Npc } | null {

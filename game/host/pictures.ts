@@ -19,7 +19,12 @@ export class Pictures {
     this.scan()
   }
   want(w:Wanted){
-    if(this.list.some(x=>x.name===w.name&&x.kind===w.kind))return
+    const old=this.list.find(x=>x.name===w.name&&x.kind===w.kind)
+    if(old){
+      // Described better the second time, and nobody has drawn it yet.
+      if(!old.done&&old.about!==w.about&&!w.about.startsWith('Nothing special')){Object.assign(old,w);this.save()}
+      return
+    }
     this.list.push({...w,asked:new Date().toISOString(),...(this.has(w.name)&&{done:true})})
     this.save()
   }

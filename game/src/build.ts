@@ -28,13 +28,16 @@ export const FLOORS = ['boards', 'stone', 'tower', 'dirt', 'grass'] as const, LI
 type Dir = 'n' | 'e' | 's' | 'w';
 interface Option { label: string; stat: string; dc: number; need: string; win: string; lose: string; then: Deed[]; or: Deed[] }
 /** An item that was made up: what it is like, and how it stands. */
-interface Own { like: NonNullable<Prop['like']>; flat?: boolean; wide?: number }
+interface Own { like: NonNullable<Prop['like']>; flat?: boolean; wide?: number; /** A fire burns in it. */ lit?: boolean }
 /** How an item stands. Anything can be named. What the art doesn't have gets a stand-in. */
-const shape = (item: string, own?: Own): Kind => ITEMS[item] ?? { sprite: item, ...(own?.flat ? { flat: true } : { solid: true, wide: own?.wide ?? 1 }) };
-const own = (d: Record<string, unknown>): Own => ({ like: { ...(word(d.label, 40) ? { name: word(d.label, 40) } : {}), of: one(d.of, ['wood', 'metal', 'stone', 'glass', 'clay', 'cloth', 'straw'] as const, 'wood'), size: one(d.size, ['tiny', 'small', 'medium', 'large'] as const, 'medium'), about: word(d.about, 160) || 'Nothing special about it.', ...(d.opens === true || d.opens === 'lid' || d.opens === 'shelf' || goods(d.inside) ? { opens: d.opens === 'shelf' ? 'shelf' as const : 'lid' as const } : {}) }, ...(d.flat === true ? { flat: true } : {}), wide: whole(d.wide, 1, 3, 1) });
+const shape = (item: string, own?: Own): Kind => ITEMS[item] ?? { sprite: item, ...(own?.flat ? { flat: true } : { solid: true, wide: own?.wide ?? 1 }), ...(own?.lit ? { light: { radius: 6, color: FIRE } } : {}) };
+const COLD = /\b(cold|unlit|dead|empty)\b/i, HOT = /fire_?place|hearth|camp_?fire|bonfire|furnace|forge$/, STONE = /fire_?place|hearth|oven|statue|altar|fountain|pillar|column|tomb|gravestone/, IRON = /armou?r|cauldron|cage|anvil|furnace|safe$|gong/;
+const own = (d: Record<string, unknown>): Own => ({ like: { ...(word(d.label, 40) ? { name: word(d.label, 40) } : {}), of: one(d.of, ['wood', 'metal', 'stone', 'glass', 'clay', 'cloth', 'straw'] as const, STONE.test(slug(d.item)) ? 'stone' : IRON.test(slug(d.item)) ? 'metal' : 'wood'), size: one(d.size, ['tiny', 'small', 'medium', 'large'] as const, 'medium'), about: word(d.about, 160) || 'Nothing special about it.', ...(d.opens === true || d.opens === 'lid' || d.opens === 'shelf' || goods(d.inside) ? { opens: d.opens === 'shelf' ? 'shelf' as const : 'lid' as const } : {}) }, ...(d.flat === true ? { flat: true } : {}), ...(d.lit === true || (d.lit !== false && HOT.test(slug(d.item)) && !COLD.test(word(d.about, 160))) ? { lit: true } : {}), wide: whole(d.wide, 1, 3, 1) });
+/** What the art has stays what it is, under the name and the description it was given here. */
+const renamed = (d: Record<string, unknown>): { own?: Own } => { const label = word(d.label, 40), about = word(d.about, 160), k = kindOf(ITEMS[slug(d.item)].sprite ?? slug(d.item)); return label || about ? { own: { like: { of: k.of, size: k.size, name: label || k.name, about: about || k.about } } } : {}; };
 type Work = { make: 'room'; id: string; name: string; about: string; x: number; y: number; w: number; h: number; way: 'door' | 'gap' | 'passage'; key?: string; gate: Pt; mouth: Pt; floor: typeof FLOORS[number]; light: typeof LIGHTS[number]; enter: Deed[]; lock: number; level: string }
-  | { make: 'prop'; item: string; x: number; y: number; id?: string; own?: Own; in?: string[] } | { make: 'clear'; x: number; y: number } | { make: 'edge'; key: string; as: 'wall' | 'gap' | 'door' }
-  | { make: 'thing'; id: string; label: string; about: string; at: Pt; text: string; options: Option[] } | { make: 'gone'; id: string; /** Its furniture goes too. */ whole?: boolean };
+  | { make: 'prop'; item: string; x: number; y: number; id?: string; own?: Own; in?: string[]; /** The square that was asked for. */ ask?: Pt } | { make: 'clear'; x: number; y: number } | { make: 'edge'; key: string; as: 'wall' | 'gap' | 'door' }
+  | { make: 'thing'; id: string; label: string; about: string; at: Pt; text: string; options: Option[] } | { make: 'gone'; id: string; /** Its furniture goes too. */ whole?: boolean; /** One object, by its key. */ key?: string };
 
 const LONGEST = 90, MOST = 80, SPARE = 14;
 const word = (v: unknown, max: number) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '', whole = (v: unknown, lo: number, hi: number, or: number) => Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v as number))) : or;
@@ -47,7 +50,7 @@ const between = (p: Pt, d: Dir) => d === 'n' ? `h:${p.x},${p.y}` : d === 's' ? `
 
 export class Builder {
   /** Goes up whenever the map changes, so the page knows to draw it again. */
-  version = 0; /** Campaign tools can opt into continuity checks. */ force = false; /** Report something the heroes reached that nobody has worked out yet. */ write: (what: string) => void = () => {};
+  version = 0; /** Campaign tools can opt into continuity checks. */ force = false; /** What the last change came to, in words for the dungeon master. */ said = ''; /** Report something the heroes reached that nobody has worked out yet. */ write: (what: string) => void = () => {};
   private readonly clean: Omit<GameMap, 'wall'>; private readonly things: Thing[]; private readonly board: () => Board; private made = new Map<string, Extract<Work, { make: 'room' }>>();
   constructor(private game: Game) {
     // Empty columns on the right, so there is somewhere to build to the east. The width never changes after this, because saves count squares by it.
@@ -71,11 +74,13 @@ export class Builder {
     const p = room && of(near) !== room && of(n) === room ? n : near, r = of(p);
     return !Number.isInteger(p.x) || !Number.isInteger(p.y) || p.x < 0 || p.x >= m.w || !r || (room && r !== room) ? `square ${d.x},${d.y} is not inside ${room ? `the room "${room}"` : 'any room'}` : p;
   }
-  /** The nearest square of the same room where an item fits. */
-  private fit(item: string, p: Pt, own?: Own): Pt {
+  /** The nearest square of the same room where an item fits and everybody can still get past. */
+  private fit(item: string, p: Pt, own?: Own, exact = false): Pt {
+    if (exact) return p;
     const g = this.game, m = g.story.map, k = shape(item, own), room = m.rooms[p.y * m.w + p.x], kept = this.kept(), wide = k.wide ?? 1, E = this.board().edges ?? {};
     const ok = (q: Pt) => wallItem(item) ? E[`h:${q.x},${q.y}`]?.kind === 'wall' && !m.props.some(o => o.wall && Math.abs(o.x - q.x - 0.5) < 0.8 && Math.abs(o.y - q.y) < 1) : !k.solid || Array.from({ length: wide }, (_, i) => ({ x: q.x + i, y: q.y })).every(s => m.rooms[s.y * m.w + s.x] === room && !kept.has(`${s.x},${s.y}`) && !this.stood(s) && g.world.open(s.x, s.y));
-    if (ok(p)) return p; const near = m.rooms.flatMap((r, i) => r === room ? [{ x: i % m.w, y: Math.floor(i / m.w) }] : []).filter(q => dist(q, p) < (wallItem(item) ? 7 : 2.5) && ok(q)).sort((a, b) => dist(a, p) - dist(b, p)); return near[0] ?? p;
+    const whole = k.solid ? this.pieces() : 0, past = (q: Pt) => !k.solid || this.pieces(Array.from({ length: wide }, (_, i) => ({ x: q.x + i, y: q.y }))) <= whole;
+    if (ok(p) && past(p)) return p; const near = m.rooms.flatMap((r, i) => r === room ? [{ x: i % m.w, y: Math.floor(i / m.w) }] : []).filter(q => dist(q, p) < (wallItem(item) ? 7 : 12) && ok(q)).sort((a, b) => dist(a, p) - dist(b, p)); return near.find(past) ?? near[0] ?? p;
   }
   private options(v: unknown): Option[] {
     return (Array.isArray(v) ? v as Record<string, unknown>[] : []).slice(0, 4).flatMap(o => { const label = word(o?.label, 60); if (!label) return []; const stat = TESTS.find(s => s === o.stat) ?? ''; return [{ label, stat, dc: stat ? whole(o.dc, 5, 25, 12) : 0, need: word(o.need, 40), win: word(o.win, 300), lose: word(o.lose, 300), then: readDeeds(o.then), or: readDeeds(o.or) }]; });
@@ -83,9 +88,16 @@ export class Builder {
   /** The middle of a free square of a room. */
   inside(room: string, x: number, y: number): Pt | null { const p = this.at({ room, x, y }); if (typeof p === 'string') return null; const m = this.game.story.map, here = m.rooms[p.y * m.w + p.x], ok = (q: Pt) => this.game.world.open(q.x, q.y) && !this.stood(q); if (ok(p)) return centre(p.x, p.y);
     const l = m.rooms.flatMap((r, i) => r === here ? [{ x: i % m.w, y: Math.floor(i / m.w) }] : []).filter(q => dist(q, p) < 4 && ok(q)).sort((a, b) => dist(a, p) - dist(b, p)); return l[0] ? centre(l[0].x, l[0].y) : null; }
+  /** A room by its id or name, or the floor right next to a square in a wall. */
+  private named(from: string): Pt | null {
+    const m = this.game.story.map, want = from.toLowerCase().replace(/^the /, ''), id = Object.keys(m.names).find(r => r === want || m.names[r].toLowerCase().replace(/^the /, '') === want), n = /^\s*(\d+)\s*,\s*(\d+)\s*$/.exec(from), at = n ? { x: Number(n[1]), y: Number(n[2]) } : null;
+    const l = m.rooms.flatMap((r, i) => { const p = { x: i % m.w, y: Math.floor(i / m.w) }; return r && (id ? r === id : at && dist(p, at) < 2.3) ? [p] : []; }); if (!l.length) return null;
+    const mid = at ?? { x: l.reduce((s, p) => s + p.x, 0) / l.length, y: l.reduce((s, p) => s + p.y, 0) / l.length }, p = l.sort((a, b) => dist(a, mid) - dist(b, mid))[0]; return centre(p.x, p.y);
+  }
   /** Finds a place for a new room: against a wall near `from` if there is space, or further away behind a passage. */
   private place(d: Record<string, unknown>): Work | string {
-    const g = this.game, m = g.story.map, id = name(d.id), title = word(d.name, 40), from = word(d.from, 40), thing = g.story.things.find(t => t.id === from), start = thing ? centre(thing.at[0].x, thing.at[0].y) : g.powers.spot(from) ?? { ...g.leader };
+    const g = this.game, m = g.story.map, id = name(d.id), title = word(d.name, 40), from = word(d.from, 40), thing = g.story.things.find(t => t.id === from) ?? this.things.find(t => t.id === from), start = thing ? centre(thing.at[0].x, thing.at[0].y) : g.powers.spot(from) ?? this.named(from) ?? (from ? null : { ...g.leader });
+    if (!start) return `"${from}" is not a place to build from. Use a thing, a room or a square inside a room`;
     if (!id || !title) return 'a room needs an id and a name'; if (m.names[id]) return `there is already a room "${id}"`;
     const home = g.roomAt(start) ?? g.room; if (!home) return `"${from}" is not in a room`; const w = whole(d.w, 3, 10, 5), h = whole(d.h, 3, 10, 5), level = levelOf(m, home), board = this.board(), reach = this.kept(), want = ['n', 'e', 's', 'w'].find(s => s === d.side);
     const free = (x: number, y: number, w: number, h: number) => { if (x < 1 || y < 2 || x + w > m.w - 1 || y + h > LONGEST) return false; for (let j = y - 1; j <= y + h; j++) for (let i = x - 1; i <= x + w; i++) { const r = m.rooms[j * m.w + i]; if (r && (i >= x && j >= y && i < x + w && j < y + h || levelOf(m, r) !== level)) return false; } return true; };
@@ -117,11 +129,11 @@ export class Builder {
       }
       case 'thing': {
         const id = name(d.id), label = word(d.label, 40), p = this.at(d), text = word(d.text, 500); if (!id || !label || !text) return 'a thing needs an id, a label and a text'; if (typeof p === 'string') return p;
-        if (this.things.some(t => t.id === id) && !g.story.loose?.includes(id) && !this.force) return `"${id}" belongs to the story and can't be replaced`; const item = slug(d.item), mine = item && !ITEMS[item] ? { own: own({ ...d, about: d.about ?? label }) } : {};
-        const spot = item ? this.fit(item, p, mine.own) : p; return [{ make: 'gone', id }, ...(item ? [{ make: 'prop' as const, item, ...mine, ...spot, id: `thing:${id}` }] : []), { make: 'thing', id, label, about: word(d.about, 160), at: spot, text, options: this.options(d.options) }];
+        if (this.things.some(t => t.id === id) && !g.story.loose?.includes(id) && !this.force) return `"${id}" belongs to the story and can't be replaced`; const item = slug(d.item), mine: { own?: Own } = !item ? {} : ITEMS[item] ? renamed(d) : { own: own({ ...d, about: d.about ?? label }) };
+        const spot = item ? this.fit(item, p, mine.own, d.exact === true) : p; return [{ make: 'gone', id }, ...(item ? [{ make: 'prop' as const, item, ...mine, ...spot, id: `thing:${id}` }] : []), { make: 'thing', id, label, about: word(d.about, 160), at: spot, text, options: this.options(d.options) }];
       }
-      case 'prop': { const p = this.at(d), item = slug(d.item); if (typeof p === 'string') return p; if (!item) return 'a prop needs an item'; const mine = ITEMS[item] ? {} : { own: own(d) }; const inside = goods(d.inside); return [{ make: 'prop', item, ...mine, ...(inside ? { in: inside } : {}), ...this.fit(item, p, mine.own) }]; }
-      case 'remove': { const id = word(d.id, 30), t = g.story.things.find(t => t.id === id); if (!t) return `there is no thing "${id}"`; return !this.force && this.things.includes(t) && !g.story.loose?.includes(id) ? `"${id}" belongs to the story and can't be removed` : [{ make: 'gone', id, whole: true }]; }
+      case 'prop': { const p = this.at(d), item = slug(d.item); if (typeof p === 'string') return p; if (!item) return 'a prop needs an item'; const mine = ITEMS[item] ? renamed(d) : { own: own(d) }; const inside = goods(d.inside); return [{ make: 'prop', item, ...mine, ...(inside ? { in: inside } : {}), ask: p, ...this.fit(item, p, mine.own, d.exact === true) }]; }
+      case 'remove': { const id = word(d.id, 30), t = g.story.things.find(t => t.id === id); if (!t) { const o = g.objects.get(word(d.id, 60)) ?? g.objects.find(word(d.id, 60)); if (!o) return `there is no thing "${id}"`; return o.prop && (this.force || this.works.some((_, n) => o.id.endsWith(`:${n}`))) ? [{ make: 'gone', id: o.id, key: o.id }] : `"${id}" belongs to the story and can't be removed`; } return !this.force && this.things.includes(t) && !g.story.loose?.includes(id) ? `"${id}" belongs to the story and can't be removed` : [{ make: 'gone', id, whole: true }]; }
       case 'clear': { const p = this.at(d); return typeof p === 'string' ? p : [{ make: 'clear', ...p }]; }
       case 'edge': { const p = this.at(d); if (typeof p === 'string') return p; const side = one(d.side, ['n', 'e', 's', 'w'] as const, 'n'), o = beyond(p, side), as = one(d.as, ['wall', 'gap', 'door'] as const, 'wall'); if (!m.rooms[o.y * m.w + o.x]) return 'there is nothing beyond that wall. Make a room there instead'; const key = between(p, side); return this.clean.board.edges?.[key]?.kind === 'door' && !this.force ? 'that door belongs to the story' : [{ make: 'edge', key, as }]; }
       default: return `"${String(d.make)}" can't be built`;
@@ -145,6 +157,7 @@ export class Builder {
       for (const x of [w.x - 1, w.x, w.x + 1]) if (x === w.x || hit.some(p => Math.abs(p.x - x - 0.5) < 0.6)) { const t = { ...tiles[`${x},${w.y}`] }; delete t.solid; delete t.cover; delete t.difficult; tiles[`${x},${w.y}`] = t; }
       m.lights = m.lights.filter(l => l.steady || Math.abs(l.x - w.x - 0.5) > 0.6 || Math.floor(l.y) !== w.y);
     } else if (w.make === 'edge') { if (w.as === 'gap') delete edges[w.key]; else edges[w.key] = w.as === 'door' ? { kind: 'door', open: false } : { kind: 'wall' }; }
+    else if (w.make === 'gone' && w.key) { const p = m.props.find(p => p.key === w.key); if (p) { m.props = m.props.filter(q => q !== p); for (const s of p.on ?? []) { const t = { ...tiles[`${s.x},${s.y}`] }; delete t.solid; delete t.cover; tiles[`${s.x},${s.y}`] = t; } m.lights = m.lights.filter(l => l.steady || Math.hypot(l.x - p.x, l.y - p.y) > 0.9); } }
     else if (w.make === 'gone') { const old = m.props.filter(p => p.id === `thing:${w.id}` || (w.whole && p.id === w.id)); m.props = m.props.filter(p => !old.includes(p)); for (const p of old) if (!p.flat && !p.wall) { const k = `${Math.floor(p.x)},${Math.floor(p.y - 0.05)}`, t = { ...tiles[k] }; delete t.solid; delete t.cover; tiles[k] = t; } }
   }
   /** Puts the campaign's map back, and every change since on top of it. Doors stay as they are now. */
@@ -188,9 +201,9 @@ export class Builder {
     const g = this.game, l = keys.flatMap(k => g.objects.get(k) ?? []); if (l.some(o => o.broken && o.prop?.on && o.squares.some(s => this.stood(s)))) return 'somebody is standing in the way';
     for (const o of l) { g.objects.heal(o.id); g.observe('object', { id: o.id, name: o.kind.name, mended: true }); } if (l.some(o => o.broken)) this.rebuild(); return null;
   }
-  /** How many separate stretches of floor there are, with every door open. */
-  private pieces() {
-    const m = this.game.story.map, W = this.game.world, seen = new Set<number>(), b = m.board; let n = 0;
+  /** How many separate stretches of floor there are, with every door open and something standing on these squares. */
+  private pieces(taken: Pt[] = []) {
+    const m = this.game.story.map, W = this.game.world, seen = new Set<number>(taken.map(p => p.y * m.w + p.x)), b = m.board; let n = 0;
     for (let i = 0; i < m.rooms.length; i++) { if (seen.has(i) || !W.open(i % m.w, Math.floor(i / m.w))) continue; n++; const todo = [i]; seen.add(i);
       while (todo.length) { const c = todo.pop()!, x = c % m.w, y = Math.floor(c / m.w); for (const [dx, dy, k] of [[0, -1, `h:${x},${y}`], [0, 1, `h:${x},${y + 1}`], [-1, 0, `v:${x},${y}`], [1, 0, `v:${x + 1},${y}`]] as const) { const e = b.edges![k], j = (y + dy) * m.w + x + dx; if (seen.has(j) || !W.open(x + dx, y + dy) || (e && e.kind !== 'door')) continue; seen.add(j); todo.push(j); } } }
     return n;
@@ -199,17 +212,30 @@ export class Builder {
   /** Squares the story needs: where people work, come in, or wait. */
   kept() { const g = this.game, s = g.story; return new Set([...(s.places ?? []), ...(s.keep ?? []), ...s.things.flatMap(t => t.at), ...(s.door ? [s.door.at] : []), ...(s.hall ? [square(s.hall)] : []), ...[...this.made.values()].flatMap(r => [r.gate, r.mouth])].map(p => `${p.x},${p.y}`)); }
   private reached() { const g = this.game, W = g.world; return new Set(this.things.concat(g.story.things).filter(t => t.at.some(p => W.open(p.x, p.y) || W.beside(p.x, p.y).length)).map(t => t.id)); }
+  /** The same item asked for on the same square is the same one, described better. A room's furniture is often named twice. */
+  private again(d: Record<string, unknown>): boolean {
+    const p = this.at(d), item = slug(d.item); if (typeof p === 'string' || d.exact === true || shape(item).flat) return false;
+    const n = this.works.findIndex((w, n) => { const o = w.make === 'prop' && w.item === item && w.ask?.x === p.x && w.ask.y === p.y ? this.game.objects.get(`${w.item}@${w.x},${w.y}:${n}`) : undefined; return !!o && !o.broken; }); if (n < 0) return false;
+    const w = this.works[n] as Extract<Work, { make: 'prop' }>, inside = goods(d.inside), like = own(d);
+    this.works[n] = { ...w, ...(w.own ? { own: { ...like, flat: w.own.flat, wide: w.own.wide, lit: like.lit ?? w.own.lit } } : {}), ...(inside ? { in: inside } : {}) }; this.rebuild(); this.want([this.works[n]]); return true;
+  }
+  private report(list: Work[]): string {
+    const g = this.game, m = g.story.map, r = list.find(w => w.make === 'room') as Extract<Work, { make: 'room' }> | undefined; if (r) return `${r.name} (${r.id}) is ${r.w} by ${r.h} squares. Its ${r.way === 'passage' ? 'way in' : r.way} is at ${r.gate.x},${r.gate.y} in ${m.names[g.roomAt(centre(r.gate.x, r.gate.y)) ?? ''] ?? 'the open'}. In it: ${g.objects.list(r.id).filter(o => !o.id.startsWith('door:')).map(o => o.id).join(', ') || 'nothing'}.`;
+    const p = list.at(-1); return p?.make === 'prop' ? `It stands at ${p.x},${p.y}.` : '';
+  }
+  private want(list: Work[]) { if (!this.trying) for (const w of list) if (w.make === 'prop' && !ITEMS[w.item] && !drawn(w.item)) this.game.observe('wanted', { name: w.item, kind: 'object', title: w.own?.like.name ?? kindOf(w.item).name, about: `${w.own?.like.about ?? ''} Made of ${w.own?.like.of ?? 'wood'}, ${w.own?.like.size ?? 'medium'}.`.trim(), ...(w.own?.flat ? { flat: true } : {}), ...((w.own?.wide ?? 1) > 1 ? { wide: w.own!.wide } : {}) } satisfies Wanted); }
   /** Makes one change, or says why it can't be. Nothing is left half done. */
   make(d: Record<string, unknown>): string | null {
-    const g = this.game; if (g.fighting && !this.force) return 'nothing can be built during a fight';  const list = this.read(d); if (typeof list === 'string') return list;
+    const g = this.game; if (g.fighting && !this.force) return 'nothing can be built during a fight'; this.said = ''; if (d.make === 'prop' && this.again(d)) { this.said = 'It was there already, and is described like this now.'; return null; } const list = this.read(d); if (typeof list === 'string') return list;
     const kept = this.kept(), n = this.works.length, pieces = this.pieces(), reached = this.reached(); for (const w of list) if (w.make === 'prop' && !list.some(l => l.make === 'room')) { const k = shape(w.item, w.own); if (k.solid) for (let i = 0; i < (k.wide ?? 1); i++) { const p = { x: w.x + i, y: w.y }; if ((!this.force && kept.has(`${p.x},${p.y}`)) || this.stood(p)) return 'somebody needs that square'; if (!g.world.open(p.x, p.y)) return 'something already stands there'; } if (k.wall !== undefined && this.board().edges?.[`h:${w.x},${w.y}`]?.kind !== 'wall') return `${w.item} needs a wall above it`; }
-    this.game.flags.built ??= []; const undo = (why: string) => { this.works.splice(n); this.rebuild(); return why; }; this.works.push(...list);
+    this.game.flags.built ??= []; const undo = (why: string) => { this.works.splice(n); this.rebuild(); return why; }; this.works.push(...list); for (const w of list) if (w.make === 'gone' && w.key) { g.objects.forget(w.key); g.flags.loose = this.loose.filter(l => `${CARGO}${l.id}` !== w.key); }
     try { this.rebuild(); } catch { return undo('it made no sense'); }
     const room = list.find(w => w.make === 'room') as Extract<Work, { make: 'room' }> | undefined; if (!this.force && this.pieces() > pieces + (room?.way === 'passage' ? 1 : 0)) return undo('it would cut part of the place off');
+    if (list.length === 1 && list[0].make === 'prop' && d.exact !== true && this.pieces() > pieces) return undo('there is no space for it where people can still get past. To block the way on purpose, add "exact":true');
     const now = this.reached(), dropped = new Set(list.flatMap(w => w.make === 'gone' ? [w.id] : [])); for (const id of reached) if (!this.force && !now.has(id) && !dropped.has(id)) return undo(`nobody could reach "${id}" any more`);
     if (room) { if (room.lock && room.way === 'door') this.memo.locks[room.id] = room.lock; const bad: string[] = []; for (const f of (Array.isArray(d.furniture) ? d.furniture as Record<string, unknown>[] : []).slice(0, 14)) { const why = this.make({ ...f, make: 'prop', room: room.id }); if (why) bad.push(why); } }
     if (!this.trying) for (const w of list) if (w.make === 'prop') for (const n of w.in ?? []) this.draw(n);
-    if (!this.trying) for (const w of list) if (w.make === 'prop' && !ITEMS[w.item] && !drawn(w.item)) g.observe('wanted', { name: w.item, kind: 'object', title: w.own?.like.name ?? kindOf(w.item).name, about: `${w.own?.like.about ?? ''} Made of ${w.own?.like.of ?? 'wood'}, ${w.own?.like.size ?? 'medium'}.`.trim(), ...(w.own?.flat ? { flat: true } : {}), ...((w.own?.wide ?? 1) > 1 ? { wide: w.own!.wide } : {}) } satisfies Wanted);
+    this.want(list); this.said = this.report(list);
     return null;
   }
   private trying = false;

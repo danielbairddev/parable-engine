@@ -17,7 +17,7 @@ export type Player =
   | { op:'lead'; index:number }
   | { op:'use'|'talk'|'attack'; id:string }
   /** A prepared line, by its id. `who` is whom they say it to. The leader walks over first, if they aren't talking yet. */
-  | { op:'option'; id:string; who?:string }
+  | { op:'option'; id:string; who?:string; force?:boolean }
   /** Looks at any object, or hits it until it breaks. In a fight a smash is one attack. */
   | { op:'look'|'smash'; id:string }
   /** Holds a flame to an object, or beats out the fire on one. */
@@ -78,7 +78,7 @@ export type Instruction = Player | Source
   | { op:'join'; id:string; team:string }
   | { op:'order'; id:string; orders:Order[] }
   | { op:'react'; reactions:Reaction[] }
-  | { op:'deed'; action:Partial<Deed> & {do:string} }
+  | { op:'deed'; action:Partial<Deed> & {do:string; force?:boolean}; force?:boolean }
   | { op:'routine'; id:string; source:string }
   | { op:'law'; law:Behavior }
   | { op:'drop'; id:string }

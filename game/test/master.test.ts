@@ -138,3 +138,16 @@ test('the DM never puts words in a hero\'s mouth, and a line for a resident is j
   expect(say('host').ok).toBe(true);expect(asked()).toBe(0);expect(t.game.log.some(l=>l.who==='Fighter')).toBe(false)
   void t.dispose()
 })
+
+test('the DM does not walk or speak for the heroes until somebody at the table says something',()=>{
+  const t=new Table(taproom),g=t.game,send=(...commands:object[])=>t.dispatch({v:1,commands} as never),code=(r:unknown)=>(r as {error?:{code:string}}).error?.code
+  while(g.scene)g.scene.choices[0].run()
+  const own=[{op:'deed',action:{do:'go',who:'party',to:'bar'}},{op:'deed',action:{do:'command',text:'go taproom'}},{op:'option',id:'accept',who:'host'}]
+  for(const c of own)expect(code(send(c)[0]),JSON.stringify(c)).toBe('UNASKED')
+  expect(send({op:'deed',action:{do:'say',who:g.leader.id,text:'Onwards!'}})[0]).toMatchObject({ok:false,error:{message:expect.stringContaining('speak for themselves')}})
+  // What the story does to them is still possible, and residents move as ever.
+  expect(code(send({...own[1],force:true})[0])).not.toBe('UNASKED')
+  expect(code(send({op:'deed',action:{do:'go',who:'host',to:'bar'}})[0])).not.toBe('UNASKED')
+  expect(t.send({op:'say',text:'Off to the bar with us'},'player').ok).toBe(true)
+  for(const c of own)expect(code(send(c)[0]),JSON.stringify(c)).not.toBe('UNASKED')
+})

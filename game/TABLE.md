@@ -52,7 +52,7 @@ Types are in `host/protocol.ts`. The ones a DM needs most:
 | `{"op":"lift","id":"…"}`, `{"op":"down","to":{"x":10,"y":7}}` | The leader picks up something too big for the bag, in both hands, and sets it down. It is set down by itself when a fight needs the hands |
 | `{"op":"lay","item":"…","to":{"x":10,"y":7}}`, `{"op":"hurl","item":"…","to":{"x":12,"y":7}}` | Puts something from the bag on the floor, or throws it. A flask of oil breaks where it lands |
 | `{"op":"hide","id":"…","inside":true}` | The party gets out of sight behind an object, or the leader climbs into an empty barrel or crate. Not while somebody is looking. Everybody rolls Stealth |
-| `{"op":"option","id":"accept","who":"…"}` | Say a prepared line, when the player's own words come down to it. `who` is the person they say it to. The leader walks over first, and that person answers by themselves, so don't add a `say`. Only these lines take a job, settle a price and pay a reward: nothing you say does. `deals` in the state lists them, with what is agreed so far |
+| `{"op":"option","id":"accept","who":"…"}` | Say a prepared line, when the player's own words come down to it. Like `go`, `act` and the command `go` for the heroes, it is turned down (`UNASKED`) while nobody at the table has said anything lately; `"force":true` is for what the story itself does to them. `who` is the person they say it to. The leader walks over first, and that person answers by themselves, so don't add a `say`. Only these lines take a job, settle a price and pay a reward: nothing you say does. `deals` in the state lists them, with what is agreed so far |
 | `{"op":"read"}`, `write`, `commit`, `revert`, `reload` | Work on the source |
 
 To answer somebody in a conversation, use the `say` deed with the person the `intent` is `to`.
@@ -111,9 +111,9 @@ A `build` deed takes one of these as `form`. x and y are 5 foot squares. With `r
 
 With `room` empty, x and y are the same squares as in the state. If a square is taken, the nearest free one is used.
 
-- `{"make":"room","id","name","about","from","side","way","w","h","floor","light","lock","furniture","enter"}`: a new place. `from` is the thing, place or `"x,y"` it opens from. `side` is n, e, s, w or `""`. `way` is `door`, `gap` or `passage`. `furniture` is `[{"item","x","y"}]`. `enter` is a list of deeds for the first visit.
+- `{"make":"room","id","name","about","from","side","way","w","h","floor","light","lock","furniture","enter"}`: a new place. `from` is the thing, place or `"x,y"` it opens from. `side` is n, e, s, w or `""`. `way` is `door`, `gap` or `passage`. `furniture` is `[{"item","x","y"}]`, and each piece takes everything a prop takes, such as `label`, `of`, `size` and `about`. It is all there when the room is, so don't build it again as props. `enter` is a list of deeds for the first visit.
 - `{"make":"thing","id","label","room","x","y","item","text","about","options"}`: something to use. `options` is `[{"label","stat","dc","need","win","lose","then","or"}]`.
-- `{"make":"prop","item","room","x","y"}`, `{"make":"clear","room","x","y"}`, `{"make":"edge","room","x","y","side","as"}` with as `wall`, `gap` or `door`, and `{"make":"remove","id"}`. A prop can have `inside`, a list of what is in it.
+- `{"make":"prop","item","room","x","y"}`, `{"make":"clear","room","x","y"}`, `{"make":"edge","room","x","y","side","as"}` with as `wall`, `gap` or `door`, and `{"make":"remove","id"}`, with the id of a thing or an object as the state lists it. A prop can have `inside`, a list of what is in it, and `"lit":true` if a fire burns in it. Furniture lands on the nearest square where people can still get past. To block the way on purpose, add `"exact":true`.
 - `{"make":"person","id","name","look","role","hello","room","x","y"}`: somebody who was already there.
 
 Items with a picture: barrel, crate, crates, sacks, kegs, shelf, bookcase, table, bench, counter, desk, chest, open_chest, well, weapon_rack, rubble_heap, wood_pile, brazier, stool, chair, pot, bucket, sack, straw, rubble, scrap, rug, blood, ash, scorch, cobweb, bottle, broken_glass, hammer, pick, dust, torch, banner, window, chains, slate, bottles, door.

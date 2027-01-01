@@ -135,3 +135,23 @@ test('plain words for what a short command does work without a DM',()=>{
   expect(g.fighting).toBe(true)
   void t.dispose()
 })
+
+test('with a DM, what the adventure has written answers at once, and the rest is for the DM',()=>{
+  const t=start(),g=t.game,heard=()=>last(t,'intent'),scene=()=>g.scene as typeof g.scene
+  for(const [id,label,x] of [['runes','Silver runes',4],['altar','Mossy altar',8]] as const)expect(g.built.make({make:'thing',id,label,room:'',x,y:4,item:'desk',text:'Old words about '+id+'.',options:[{label:'Study it',stat:'int',dc:10}]})).toBeNull()
+  dm(t,{op:'report',activity:{phase:'watching'}})
+  const open=(text:string)=>{while(scene())scene()!.choices.at(-1)!.run();player(t,{op:'say',text});for(let i=0;i<120&&!scene();i++)t.step(.05);return scene()?.text}
+  expect(open('I look closely at the silver runes and read them out loud.')).toContain('about runes')
+  expect(heard()).toMatchObject({handled:'runes',near:['runes (Silver runes)']})
+  const wizard=g.party.find(b=>b.id!==g.leader.id)!
+  expect(open(wizard.name+' examines the altar')).toContain('about altar')
+  expect(g.leader.id).toBe(wizard.id)
+  // These ask for more than a look, so the DM decides. It hears what has been written about them.
+  for(const text of ['I read the silver runes and set fire to them','I hit the altar with my axe','We drag the altar over to the silver runes']){
+    expect(open(text),text).toBeUndefined()
+    expect(heard().handled,text).toBeUndefined()
+    expect(heard().near.length,text).toBeGreaterThan(0)
+  }
+  expect(open('I look at the ceiling')).toBeUndefined()
+  expect(heard().near).toBeUndefined()
+})

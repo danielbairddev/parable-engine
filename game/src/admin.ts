@@ -73,7 +73,7 @@ export class Admin {
       case 'mend': { const all = a[0] === 'all' || !a.length, hurt = Object.keys((g.flags.objects ?? {}) as object), o = all ? undefined : g.objects.list(g.room).filter(o => hurt.includes(o.id) && a.some(w => o.kind.name.toLowerCase().includes(w)))[0] ?? g.objects.get(text); if (!all && !o) return `!Nothing broken here is called "${text}".`; if (!hurt.length) return 'Nothing is broken.'; const why = g.built.mend(all ? hurt : [o!.id]); return why ? `!${why[0].toUpperCase()}${why.slice(1)}.` : `Mended: ${all ? 'everything' : o!.kind.name.toLowerCase()}.`; }
       case 'reveal': g.flags.everything = !g.flags.everything; return g.flags.everything ? 'The whole map is visible.' : 'The map is dark again.';
       case 'door': { const open = a[0] !== 'close'; for (const [k, e] of Object.entries(g.state.board.edges!)) if (e.kind === 'door') g.door(k, open); return `Every door is ${open ? 'open' : 'closed'}.`; }
-      case 'go': { if (g.fighting) return '!Not during a fight.'; const m = g.story.map, want = a.join(' '), room = Object.keys(m.names).find(r => want && (r.includes(want) || want.includes(r) || m.names[r].toLowerCase().includes(want))); if (!room) return `!Places: ${Object.keys(m.names).join(', ')}`;
+      case 'go': { const m = g.story.map, want = a.join(' '), room = Object.keys(m.names).find(r => want && (r.includes(want) || want.includes(r) || m.names[r].toLowerCase().includes(want))); if (!room) return `!Places: ${Object.keys(m.names).join(', ')}`; if (g.fighting) this.act('endfight', [], '');
         const free = m.rooms.flatMap((r, i) => { const p = { x: i % m.w, y: Math.floor(i / m.w) }; return r === room && g.world.open(p.x, p.y) ? [p] : []; }), mid = free[Math.floor(free.length / 2)]; free.sort((p, q) => Math.hypot(p.x - mid.x, p.y - mid.y) - Math.hypot(q.x - mid.x, q.y - mid.y)); g.flags.below = !m.bright.includes(room); g.move(free.slice(0, 4), 'down'); return `The party is in ${m.names[room].replace(/\.$/, '')}.`; }
       case 'turns': { const id = g.mine; if (!id) return '!It is not a hero\'s turn.'; g.edit(id, x => { x.action = x.bonus = x.reaction = x.interaction = 1; x.moved = 0; x.dash = 0; }); return `${g.name(id)} can act again.`; }
       case 'say': if (!text) return '!Say what?'; g.tell(text); return 'Said.';
@@ -104,5 +104,5 @@ export class Admin {
     return '!That command is not finished yet.';
   }
   /** Ends a fight nobody is left to fight. */
-  private over() { const g = this.game; if (g.fighting && !Object.values(g.state.creatures).some(c => c.type !== 'hero' && c.type !== 'object' && !c.dead)) { const r = applyAdmin(g.state, { field: 'encounter', value: { outcome: 'party' } }); if (r.ok) { g.state = r.state; delete g.state.pending; } } }
+  private over() { const g = this.game; if (g.fighting && !Object.values(g.state.creatures).some(c => c.type !== 'hero' && c.type !== 'object' && !c.dead)) { const r = applyAdmin(g.state, { field: 'encounter', value: { outcome: 'party' } }); if (r.ok) { if (g.state.pending) g.scene = null; g.state = r.state; delete g.state.pending; } } }
 }

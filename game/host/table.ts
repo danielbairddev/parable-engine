@@ -4,7 +4,7 @@ import type { Wanted } from '../src/pictures'
 import { applyAdmin, skills, type Check, type Creature } from '../../rules-engine/src/index'
 import { NodeScriptRunner } from '../../npc-scripts/src/node'
 import { Admin, helpText, short } from '../src/admin'
-import { Game, type Save } from '../src/game'
+import { Game, type Save, type Thing } from '../src/game'
 import { Life } from '../src/life'
 import { named } from '../src/goods'
 import { readDeeds } from '../src/powers'
@@ -229,7 +229,7 @@ export class Table {
       title:s.title,tagline:s.tagline,words:s.words,map:s.map,version:g.built.version,
       faces:Object.fromEntries(g.bodies.map(b=>[b.id,g.town.look(b.id)])),props:s.props(),marks:s.marks(),
       glows:s.glows(),people:Object.fromEntries(Object.entries(s.people).map(([id,p])=>[id,{face:p.face,murmur:p.murmur}])),
-      things:s.things.filter(t=>t.show?.()??true),goals:s.goals(),danger:s.danger(),
+      things:s.things.filter(t=>(t.show?.()??true)||t.told?.()),goals:s.goals(),danger:s.danger(),
       desk:this.desk.view(),zones:g.hazards.zones,art:this.pictures?.ready??{},fx:g.fx,shake:g.shake,auto:[...g.options.auto],log:g.log}
   }
 
@@ -288,13 +288,25 @@ export class Table {
     return input.commands.map(cmd=>{
       const words=cmd?.op==='done'||cmd?.op==='deed'&&cmd.action?.do==='tell'
       if(!player&&failed&&words)return error('Not told, because something before it failed: '+failed+'. Do that in another way first, or tell what is really so','HELD')
-      const r=this.send(cmd,player?'player':'dm')
+      const r=!player&&this.unasked(cmd)?error('Not done: nobody at the table asked for that, and the heroes belong to the player. Wait until they say what they do. If the story itself carries them off, or this is an effect of your own, send it again with "force":true','UNASKED'):this.send(cmd,player?'player':'dm')
       if(!r.ok)failed||=r.error.message
       return r
     })
   }
 
+  /** When a player last said or chose something that the dungeon master has to carry out. */
+  private asked=-Infinity
+  /** The dungeon master is about to walk, speak or fight for the heroes, and no player or owner said a word. */
+  private unasked(c:Instruction){
+    if(this.desk.wishes.length||Date.now()-this.asked<180000)return false
+    if(c?.op==='option')return !c.force
+    if(c?.op!=='deed'||!c.action||c.force||c.action.force)return false
+    const {do:what,who='',text=''}=c.action,name=String(who).toLowerCase(),hero=name==='party'||this.game.party.some(b=>b.id===name||b.name.toLowerCase()===name)
+    return what==='go'||what==='move'||what==='act'?hero||what==='go'&&!name:what==='command'&&/^\/?go\b/i.test(String(text).trim())
+  }
+
   send(cmd:Instruction,author='dm'):Result {
+    if(author==='player'&&(cmd?.op==='choice'||cmd?.op==='option'||cmd?.op==='answer'))this.asked=Date.now()
     if(cmd?.op==='report' && author!=='player'){
       if(!cmd.activity||typeof cmd.activity.phase!=='string')return error('Expected agent activity')
       this.desk.hear(cmd.activity.phase)
@@ -397,7 +409,10 @@ export class Table {
         if(d.do==='say' && this.talk?.npc.id===d.who){
           this.talk.reply(d.text)
           g.say('say',d.text,this.talk.npc.name)
-        }else requireSuccess(g.powers.run(d))
+        }else{
+          requireSuccess(g.powers.run(d))
+          if(d.do==='build'&&g.built.said)return {ok:true,value:g.built.said}
+        }
         break
       }
       case 'scene':
@@ -613,8 +628,37 @@ export class Table {
     if(!about)this.plan=text
     g.say('say',text,hero.name)
     if(this.talk){this.talk.ask(text,g.leader.id,!off);this.talkSince=Date.now()}
-    this.emit('intent',{actor:hero.id,to:this.talk?.npc.id,text,...(about&&{about:{...about,answer}})})
+    // What the adventure has written for this answers by itself, at once and in its own words.
+    const near=about||this.talk||g.fighting||g.scene?[]:this.written(text),thing=off?undefined:this.plain(text,near)
+    if(!thing)this.asked=Date.now()
+    this.emit('intent',{actor:hero.id,to:this.talk?.npc.id,text,...(about&&{about:{...about,answer}}),...(near.length&&{near:near.map(t=>t.id+' ('+t.label+')')}),...(thing&&{handled:thing})})
     if(off&&!this.talk&&!g.fighting&&!g.scene)this.alone(text)
+  }
+  /** The things of the adventure in this room that the words are about, the best match first. */
+  private written(text:string){
+    const g=this.game,words=(s:string)=>s.toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>2&&!/^(the|and|for|old|new|you|his|her|its|our|who|how|all|out|off|with|from|they|their|what|this|that|into|onto|over|heap|table|floor|wall|empty|broken)$/.test(w)).map(w=>w.replace(/e?s$/,'')),said=new Set(words(text))
+    const found=g.told().map(t=>({t,n:words(t.label+' '+(t.also??'')).filter(w=>said.has(w)).length})).filter(f=>f.n).sort((a,b)=>b.n-a.n)
+    return found.filter(f=>f.n===found[0].n).map(f=>f.t)
+  }
+  /** Uses it, if looking at it, reading it or going there is all the player asked for. Anything more is for the dungeon master. */
+  private plain(text:string,near:Thing[]){
+    const g=this.game,verb='(?:look(?:s|ing)? (?:closely |carefully |down |up |back )?(?:at|over|into|in|inside|down|through)|(?:takes? a (?:closer |good |careful )?look at)|examines?|stud(?:y|ies)|reads?|inspects?|search(?:es)?|investigates?|checks?(?: out)?|goe?s? (?:over )?to|walks? (?:over |up )?to|heads? (?:over )?to|climbs?(?: up| down)?|uses?|steps? (?:on|onto|up to)|approach(?:es)?|opens?|enters?|(?:goe?s?|walks?|heads?|returns?|steps?) (?:back )?(?:up |down |over )?(?:in|into|through|inside|to)|leaves? (?:through|by))'
+    const m=new RegExp('^(?:(i|we|let\'?s|the party|everyone|everybody|(?:the )?(?:'+g.party.map(b=>b.name.toLowerCase()).join('|')+')) )?(?:(?:carefully|closely|all|both|want to|try to|will|would like to|\'ll) )*'+verb+' (.+)$').exec(text.trim().toLowerCase().replace(/[.!]+$/,''))
+    if(!m||near.length>1||g.acting||g.over||g.leader.down)return
+    const names=g.story.map.names,said=m[2].replace(/^the /,''),into=' (?:back )?(?:on |up |down )?(?:in|inside|through|on)(?: it)?$'
+    // A room by its name is as plain as it gets.
+    const room=near[0]?.leads??(!near.length&&/^(?:goe?s?|walk|head|return|enter|step)/.test(text.trim().toLowerCase().slice(m[1]?m[1].length+1:0))?Object.keys(names).find(r=>r!==g.room&&names[r].toLowerCase().replace(/^the /,'')===said||r===said&&r!==g.room):undefined)
+    if(!near.length&&!room)return
+    // "and read it out loud" is still the same thing. "and set fire to it" is not.
+    if(m[2].split(/,|;|\b(?:and|then|while|but|with|using|until|so)\b/).slice(1).some(s=>s.trim()&&!new RegExp('^(?:(?:i|we) )?(?:'+verb+' (?:it|them|what)\\b|(?:go|goes|walk|walks|step|steps|head|heads)'+into+')').test(s.trim())))return
+    // Somebody or something else was meant.
+    if(g.world.npcs.some(n=>!n.down&&g.roomAt(n)===g.room&&m[2].includes(n.name.toLowerCase())))return
+    const hero=g.party.findIndex(b=>!b.down&&m[1]?.endsWith(b.name.toLowerCase()))
+    if(hero>=0&&g.party[hero]!==g.leader)g.world.setLeader(hero)
+    // Through a door means into the room behind it. Only opening it leaves them in front of it.
+    const inside=room&&(!near.length||new RegExp('(?:enter|through|inside|into|\\b(?:go|walk|step|head)s?'+into+')').test(text.trim().toLowerCase().replace(/[.!]+$/,'')))
+    if(inside)return g.powers.run({do:'go',who:'party',to:room,text:'',n:0})===null?near[0]?.id??room:undefined
+    return near[0]&&g.use(near[0])?near[0].id:undefined
   }
   /** Without a dungeon master, look for something nearby that was mentioned by name. */
   private alone(text:string){

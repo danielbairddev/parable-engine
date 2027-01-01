@@ -66,6 +66,38 @@ export function glance({map,state,log,laws,places,npcs,party,things,objects,peop
     log:log.slice(-15).map(l=>(l.who?l.who+': ':'')+l.text),more:'table.mjs state objects npcs prints those parts in full, and state all everything'}
 }
 
+/** A whole new room, ready to send. An order for one brings it along, so that nobody looks it up in the code first. */
+export const recipe=[
+  {op:'deed',action:{do:'build',form:{make:'room',id:'smithy',name:'The smithy',about:'Hot, low and black with soot.',from:'bar',side:'',way:'door',w:6,h:5,floor:'stone',light:'bright',furniture:[{item:'fireplace',label:'Forge',x:2,y:0,lit:true},{item:'table',label:'Work bench',x:4,y:2}]}}},
+  {op:'deed',action:{do:'build',form:{make:'person',id:'mara',name:'Mara',look:'worker_b',role:'a broad smith with burnt sleeves',hello:'Mind the sparks.',room:'smithy',x:3,y:3}}},
+  {op:'deed',action:{do:'go',who:'party',to:'smithy'}},
+]
+/** Words that ask for a new place. */
+export const wantsRoom=text=>/\b(build|make|add|create|dig|open|put|give|want|need|new|another|extra)\b.*\b(room|kitchen|cellar|chamber|hall|shop|smithy|stable|attic|yard|garden|cave|tunnel|library|house|hut|shed|closet|pantry|lounge|dungeon|crypt|temple|chapel|tower|floor|corridor|passage|place|bath|bathroom|bedroom|office|workshop|storeroom|vault)s?\b/i.test(text)
+/** Reads JSON, and puts right a miscounted bracket. In a long message a model drops or adds one now and then, and writing it all again takes half a minute. */
+export function read(text){
+  try{return JSON.parse(text)}catch(e){
+    const open=[]
+    let out='',quoted=false
+    for(let i=0;i<text.length;i++){
+      const c=text[i]
+      if(quoted){out+=c;if(c==='\\')out+=text[++i]??'';else if(c==='"')quoted=false;continue}
+      if(c==='"')quoted=true
+      else if(c==='{'||c==='[')open.push(c)
+      else if(c==='}'){if(open.at(-1)!=='{')continue;open.pop()}
+      else if(c===']'){
+        if(!open.includes('['))continue
+        while(open.at(-1)==='{'){out+='}';open.pop()}
+        open.pop()
+      // Inside an object a comma leads to a key. Another object there means this one should have ended.
+      }else if(c===','&&open.at(-1)==='{'&&open.includes('[')&&/^\s*\{/.test(text.slice(i+1)))while(open.at(-1)==='{'){out+='}';open.pop()}
+      out+=c
+    }
+    while(open.length)out+=open.pop()==='{'?'}':']'
+    try{return JSON.parse(out)}catch{throw e}
+  }
+}
+
 if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const [, ,op,...args]=process.argv
   if(op==='state'){
@@ -85,7 +117,7 @@ if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url))
     for await(const e of stream(cursor))console.log(JSON.stringify(e))
   }else{
     const raw=op==='send'?args.join(' '):[op,...args].join(' ')
-    const input=JSON.parse(raw||readFileSync(0,'utf8'))
+    const input=read(raw||readFileSync(0,'utf8'))
     const result=await request('commands',Array.isArray(input)?input:input.commands??[input])
     console.log(JSON.stringify(result))
     if(result.results.some(r=>!r.ok))process.exitCode=1

@@ -32,12 +32,15 @@ export class Powers {
   /** Walks the heroes somewhere. What they are sent to is used as if the player had clicked on it, so the adventure answers by itself. */
   private lead(to: string, hero?: string): string | null {
     const g = this.game, W = g.world, m = g.story.map, want = to.trim().toLowerCase().replace(/^the /, ''), at = /@(\d+),(\d+)$/.exec(want); if (!want) return 'go needs a place in "to"';
-    if (g.fighting) return 'the heroes move by their turns in a fight'; if (g.scene || g.over || g.acting) return 'not now: the player has a choice to make first';
-    const room = Object.keys(m.names).find(r => r === want || m.names[r].toLowerCase().replace(/^the /, '') === want), things = g.story.things.filter(t => (t.show?.() ?? true) && t.at.some(p => g.roomAt(centre(p.x, p.y)) === g.room || g.world.beside(p.x, p.y).some(q => g.roomAt(centre(q.x, q.y)) === g.room)));
-    if (room && room === g.room) return `they are in ${m.names[room]} already`; const thing = things.find(t => t.id.toLowerCase() === want || t.label.toLowerCase() === want || !!at && t.at.some(p => p.x === Number(at[1]) && p.y === Number(at[2]))) ?? things.find(t => !!room && t.leads === room);
+    if (g.fighting) return 'the heroes move by their turns in a fight. For an order of the owner, { "do": "command", "text": "go <room>" } ends the fight and puts them there'; if (g.scene || g.over || g.acting) return 'not now: the player has a choice to make first';
+    const room = Object.keys(m.names).find(r => r === want || m.names[r].toLowerCase().replace(/^the /, '') === want), things = g.told();
+    const thing = things.find(t => t.id.toLowerCase() === want && room !== want || t.label.toLowerCase().replace(/^the /, '') === want || room === want && room === g.room && t.id.toLowerCase() === want || !!at && t.at.some(p => p.x === Number(at[1]) && p.y === Number(at[2]))) ?? things.find(t => !!room && room !== g.room && t.leads === room); if (room && room === g.room && !thing) return `they are in ${m.names[room]} already`;
     if (hero) { const i = g.party.findIndex(b => b.id === hero); if (g.party[i].down) return `${g.party[i].name} is down`; if (g.party[i] !== g.leader) W.setLeader(i); }
-    if (thing) return g.use(thing) ? null : `there is no way to get to ${thing.label}`;
-    if (room) { const free = m.rooms.flatMap((r, i) => { const p = { x: i % m.w, y: Math.floor(i / m.w) }; return r === room && W.open(p.x, p.y) ? [p] : []; }).sort((p, q) => dist(centre(p.x, p.y), g.leader) - dist(centre(q.x, q.y), g.leader)); return free.slice(0, 6).some(p => W.go(p.x, p.y)) ? null : `there is no way to walk to ${m.names[room]} from here. { "do": "command", "text": "go ${room}" } puts them there at once`; }
+    const free = () => m.rooms.flatMap((r, i) => { const p = { x: i % m.w, y: Math.floor(i / m.w) }; return r === room && W.open(p.x, p.y) ? [p] : []; }).sort((p, q) => dist(centre(p.x, p.y), g.leader) - dist(centre(q.x, q.y), g.leader));
+    // Sent into a room, they don't stop on the doorstep once the door is open.
+    const enter = () => { if (!g.scene && !g.fighting && !g.over && g.roomAt(g.leader) !== room) free().slice(0, 6).some(p => W.go(p.x, p.y)); };
+    if (thing) return g.use(room ? { ...thing, use: () => { thing.use(); enter(); } } : thing) ? null : `there is no way to get to ${thing.label}`;
+    if (room) return free().slice(0, 6).some(p => W.go(p.x, p.y)) ? null : `there is no way to walk to ${m.names[room]} from here. { "do": "command", "text": "go ${room}" } puts them there at once`;
     const o = g.objects.find(to), p = o ? undefined : this.spot(to); if (o) return g.goTo(o, () => {}); if (!p) return `"${to}" is not a place, a room or a thing here`; const s = square(p); return W.go(s.x, s.y) || W.approach(W.beside(s.x, s.y), p, () => {}) ? null : 'there is no way to walk there';
   }
   /** What the player wants a hero to do by the rules: an attack, a spell, a potion, a few steps, the end of the turn. It works as a click does, and walks into reach first. */
@@ -63,7 +66,7 @@ export class Powers {
     const g = this.game, T = g.town, n = d.who ? this.person(d.who) : undefined;
     switch (d.do) {
       case 'tell': if (!d.text) return 'tell needs text'; g.tell(d.text); return null;
-      case 'say': if (!n || !d.text) return `nobody called "${d.who}" is here to speak`; if (n.down) return `${n.name} is out cold`; g.bubble(n.id, d.text, true); return null;
+      case 'say': if (!n && g.party.some(b => [b.id, b.name.toLowerCase()].includes(d.who.toLowerCase()))) return 'the heroes speak for themselves, and what the player typed is already in the log. Use tell for what comes of it'; if (!n || !d.text) return `nobody called "${d.who}" is here to speak`; if (n.down) return `${n.name} is out cold`; g.bubble(n.id, d.text, true); return null;
       case 'go': { const hero = g.party.find(b => b.id === d.who.toLowerCase() || b.name.toLowerCase() === d.who.toLowerCase()); if (hero || !d.who && d.to || /^(the )?(party|heroes|hero|leader|everyone)$/i.test(d.who)) return this.lead(d.to, hero?.id); if (!n) return `nobody called "${d.who}" is here`; const p = this.spot(d.to); if (!p) return `"${d.to}" is not a place`; T.order(n.id, { do: 'go', to: p, near: this.person(d.to) || /^(party|heroes|hero|leader)$/i.test(d.to) ? 1.8 : 0.9, run: d.n > 0 }, { do: 'wait', time: 4 }); return null; }
       case 'act': return this.act(d);
       case 'leave': if (!n) return `nobody called "${d.who}" is here`; T.flee(n.id); return null;
