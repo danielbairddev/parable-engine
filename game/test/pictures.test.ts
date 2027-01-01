@@ -34,7 +34,7 @@ it('builds a thing nobody has drawn as a real object of the right stuff',()=>{
   expect(it.squares).toHaveLength(2)
   expect(it.max).toBeGreaterThan(20)
   expect(t.game.world.open(it.squares[0].x,it.squares[0].y)).toBe(false)
-  expect(t.pictures!.list).toMatchObject([{name:'grand_piano',kind:'object',wide:2},{name:'gong',about:expect.stringContaining('metal')}])
+  expect(t.pictures!.list).toMatchObject([{name:'grand_piano',kind:'object',wide:2},{name:'gong',about:expect.stringMatching(/count it as metal, but paint what the words describe/)}])
   t.game.wreck(it.id)
   expect(t.snapshot().objects.find(o=>o.id===it.id)!.broken).toBe(true)
 })

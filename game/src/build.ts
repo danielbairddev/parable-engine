@@ -7,7 +7,7 @@ import { abilities, skills, type Board, type Edge, type Tile } from '../../rules
 import type { Game, Thing } from './game';
 import type { GameMap, LandMark, Light, Prop } from './place';
 import { good, lying } from './goods';
-import { pack, pick, unpack, type Form, type Layout } from './library';
+import { pack, pick, stuff, unpack, type Form, type Layout } from './library';
 import { amid, across, floorOf, furnish, horizon, kindFor, KINDS_OF_LAND, plan, SIDES_OF, SIZES, type Hall, type Home, type House, type Land, type Bit, type Plan, type Road, type Side } from './land';
 import { CARGO, carry, footing, kindOf, stamp, wreck, type Item, type Loose } from './objects';
 import { drawn, slug, type Wanted } from './pictures';
@@ -372,7 +372,7 @@ export class Builder {
     if (r) return `${r.name} (${r.id}) is ${r.w} by ${r.h} squares. Its ${r.way === 'passage' ? 'way in' : r.way} is at ${r.gate.x},${r.gate.y} in ${m.names[g.roomAt(centre(r.gate.x, r.gate.y)) ?? ''] ?? 'the open'}. In it: ${g.objects.list(r.id).filter(o => !o.id.startsWith('door:')).map(o => o.id).join(', ') || 'nothing'}.`;
     const p = list.at(-1); return p?.make === 'prop' ? `It stands at ${p.x},${p.y}.` : '';
   }
-  private want(list: Work[]) { if (!this.trying) for (const w of list) if (w.make === 'prop' && !ITEMS[w.item] && !drawn(w.item)) this.game.observe('wanted', { name: w.item, kind: 'object', title: w.own?.like.name ?? kindOf(w.item).name, about: `${w.own?.like.about ?? ''} Made of ${w.own?.like.of ?? 'wood'}, ${w.own?.like.size ?? 'medium'}.`.trim(), ...(w.own?.flat ? { flat: true } : {}), ...((w.own?.wide ?? 1) > 1 ? { wide: w.own!.wide } : {}) } satisfies Wanted); }
+  private want(list: Work[]) { if (!this.trying) for (const w of list) if (w.make === 'prop' && !ITEMS[w.item] && !drawn(w.item)) this.game.observe('wanted', { name: w.item, kind: 'object', title: w.own?.like.name ?? kindOf(w.item).name, about: `${w.own?.like.about ?? ''} ${stuff(w.own?.like.of, w.own?.like.size)}`.trim(), ...(w.own?.flat ? { flat: true } : {}), ...((w.own?.wide ?? 1) > 1 ? { wide: w.own!.wide } : {}) } satisfies Wanted); }
   /** Makes one change, or says why it can't be. Nothing is left half done. */
   make(d: Record<string, unknown>): string | null {
     const g = this.game; if (g.fighting && !this.force) return 'nothing can be built during a fight'; this.said = ''; if (d.make === 'place') return this.place_in(d); if (d.make === 'prop' && this.again(d)) { this.said = 'It was there already, and is described like this now.'; return null; } const list = this.read(d); if (typeof list === 'string') return list;

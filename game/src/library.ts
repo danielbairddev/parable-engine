@@ -7,6 +7,9 @@ import { ITEMS } from './build';
 import { KINDS_OF_LAND, type LandKind } from './land';
 import { drawn, slug, standing, type Wanted } from './pictures';
 
+/** What the rules take a thing for, in words that do not mislead whoever paints it: a goat is not made of cloth. */
+export const stuff = (of = '', size = ''): string => `Size: ${size || 'medium'}. The rules count it as ${of || 'wood'}, but paint what the words describe.`;
+
 export type Form = Record<string, unknown>;
 export interface Layout { id: string; name: string; kind: LandKind; /** One line to choose it by. */ about: string; /** The first form makes the place. The others go into it. */ forms: Form[] }
 
@@ -35,7 +38,7 @@ export const pick = (l: Layout[], what: string) => { const w = what.toLowerCase(
 export function wants(list: Layout[]): Wanted[] {
   const all = new Map<string, Wanted>(), text = (v: unknown) => typeof v === 'string' ? v : '', add = (w: Wanted) => { if (w.name && !all.has(w.name)) all.set(w.name, w); };
   for (const l of list) for (const f of l.forms) for (const p of [f, ...(Array.isArray(f.furniture) ? f.furniture as Form[] : [])]) {
-    const item = slug(p.item); if (item && !(item in ITEMS) && !drawn(item)) add({ name: item, kind: 'object', title: text(p.label) || item.replace(/_/g, ' '), about: `${text(p.about) || `Found in ${l.name}.`} Made of ${text(p.of) || 'wood'}, ${text(p.size) || 'medium'}.`, ...(p.flat === true ? { flat: true } : {}), ...(Number(p.wide) > 1 ? { wide: Number(p.wide) } : {}) });
+    const item = slug(p.item); if (item && !(item in ITEMS) && !drawn(item)) add({ name: item, kind: 'object', title: text(p.label) || item.replace(/_/g, ' '), about: `${text(p.about) || `Found in ${l.name}.`} ${stuff(text(p.of), text(p.size))}`, ...(p.flat === true ? { flat: true } : {}), ...(Number(p.wide) > 1 ? { wide: Number(p.wide) } : {}) });
     const look = slug(p.look); if (p.make === 'person' && look && !standing(look)) add({ name: look, kind: 'person', title: text(p.name), about: text(p.role) });
   }
   return [...all.values()];
