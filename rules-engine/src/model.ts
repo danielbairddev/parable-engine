@@ -71,6 +71,8 @@ export type Command =
   | {type:'wait',actor:string,seconds:number}
   /** Anything the rules have no name for. It takes an action, and a check if it could fail. */
   | {type:'improvise',actor:string,what:string,stat?:Check,dc?:number}
+  /** Opening, taking or putting down one thing. The first each turn is free, any more take an action. */
+  | {type:'handle',actor:string,what:string}
 export type Choice = {actor:string,kind:'decline'|'shield'|'opportunity'|'ready',command?:Command,at?:Point}
 export type Job = {kind:string,command:Command,index?:number,critical?:boolean,total?:number,natural?:number,responded?:string[],hit?:{dice:Dice,mods:Modifier[],sneak:boolean,w:Weapon}}
 export type State = {

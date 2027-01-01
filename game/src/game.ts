@@ -13,7 +13,9 @@ import type { Npc as Voice } from './talk';
 import { Builder } from './build';
 import { isObject, Objects, target as targetOf, type Item, type Material } from './objects';
 import { Powers } from './powers';
+import { Bags } from './bags';
 import { armed, Hands } from './hands';
+import { Hiding } from './hiding';
 import { Hazards } from './hazards';
 import { Town, type Guest, type Nerve } from './town';
 import { centre, dist, square, unit, World, type Npc, type Pt, type Unit } from './world';
@@ -68,7 +70,7 @@ export class Game {
   turn: string | null = null;
   known: number[] = [];
   /** What the residents do all day. Missing in tests, where they just wander. */
-  life: Life | null = null; readonly town: Town; readonly powers = new Powers(this); readonly objects = new Objects(this); readonly hazards = new Hazards(this); readonly hands = new Hands(this); readonly built: Builder;
+  life: Life | null = null; readonly town: Town; readonly powers = new Powers(this); readonly objects = new Objects(this); readonly hazards = new Hazards(this); readonly hands = new Hands(this); readonly bags = new Bags(this); readonly hiding = new Hiding(this); readonly built: Builder;
   /** Set by the page: something people nearby would notice, from 1 (a small thing) to 5 (blood on the floor). */
   observe: (kind: string, data: unknown) => void = () => {};
   witness: (weight: number, what: string) => void = () => {};
@@ -120,7 +122,7 @@ export class Game {
   }
   private show(b: Body, c: Creature) {
     if (c.type === 'hero') b.name = (this.flags?.names as Record<string, string> | undefined)?.[c.id] ?? pretty(c.id);
-    b.team = c.team; b.hp = c.hp; b.maxHp = c.maxHp; b.dead = c.dead; b.down = !c.hp || c.effects.some(e => e.condition === 'unconscious'); b.hidden = c.hidden > 0;
+    b.team = c.team; b.hp = c.hp; b.maxHp = c.maxHp; b.dead = c.dead; b.down = !c.hp || c.effects.some(e => e.condition === 'unconscious'); b.hidden = c.hidden > 0 || (c.type === 'hero' && !!this.flags?.hidden && !b.down);
     b.conds = [...new Set([...c.effects.flatMap(e => e.condition && !(e.condition === 'prone' && b.down) ? [e.name === 'sleep' ? 'Asleep' : CONDS[e.condition]] : []), ...c.effects.flatMap(e => BUFFS[e.name] ? [BUFFS[e.name]] : []),
       ...(c.surprised && this.fighting ? ['Surprised'] : []), ...(dying(c) && c.type === 'hero' ? [c.stable ? 'Stable' : `Dying (${c.successes}✓ ${c.failures}✗)`] : [])].filter(Boolean))];
   }
@@ -203,7 +205,8 @@ export class Game {
   /** A command from the player. Returns why it can't be done, or null when it worked. */
   command(cmd: Command, then: Command[] = []): string | null {
     if (this.fighting && this.mine !== cmd.actor) return 'Wait for your turn';
-    if (!this.fighting) this.gather(cmd);
+    if (this.bags.carried[cmd.actor] && (cmd.type === 'cast' || (cmd.type === 'attack' && cmd.attack !== 'thrown'))) this.bags.release(cmd.actor);
+    if (!this.fighting) { this.gather(cmd); if (cmd.type === 'attack' || cmd.type === 'cast') this.hiding.leave(); }
     const why = this.run(cmd); if (!why) this.queue = then; return why;
   }
   /** Outside a fight nobody needs to count squares to hand over a potion. */
@@ -218,7 +221,7 @@ export class Game {
 
   resolve(cmd: Command) {
     // Objects are only part of the rules while somebody is hitting them.
-    const hit = ('targets' in cmd ? cmd.targets : 'target' in cmd && cmd.target ? [cmd.target] : []).filter(isObject), held = cmd.type === 'attack' && cmd.attack === 'thrown' ? this.hands.held : null, item = held && this.objects.get(held.id), ready = item ? armed(this.state, cmd.actor, item) : this.state, staged = hit.length ? this.objects.stage(ready, hit, cmd.actor) : ready;
+    const hit = ('targets' in cmd ? cmd.targets : 'target' in cmd && cmd.target ? [cmd.target] : []).filter(isObject), held = cmd.type === 'attack' && cmd.attack === 'thrown' ? this.hands.held : null, item = held && (this.objects.get(held.id) ?? this.bags.held(held.actor)), ready = item ? armed(this.state, cmd.actor, item) : this.state, staged = hit.length ? this.objects.stage(ready, hit, cmd.actor) : ready;
     if (typeof staged === 'string') return { ok: false as const, reason: { code: 'OBJECT', message: staged } };
     const before = staged, r = apply(before, cmd); this.observe('rules', { cmd, ...(r.ok ? { events: r.events } : { error: r.reason }) });
     if (!r.ok) return r;
@@ -226,7 +229,7 @@ export class Game {
     if (held) { const { thrown: _, ...inventory } = this.state.creatures[cmd.actor].inventory, { thrown: __, ...attacks } = this.state.creatures[cmd.actor].attacks; this.state = { ...this.state, creatures: { ...this.state.creatures, [cmd.actor]: { ...this.state.creatures[cmd.actor], inventory, attacks } } }; }
     const at = held && { ...before.creatures[held.target].pos }; this.act(cmd, r.events, before);
     if (held) { this.hands.held = null; this.hands.fly(held.id, this.find(held.actor)!, at!, true); }
-    if (cmd.type === 'improvise') { const t = this.hands.trick, roll = r.events.filter(e => e.type === 'roll').at(-1), ok = !cmd.stat || (roll?.type === 'roll' && roll.outcome === 'success'); this.hands.trick = null; if (t?.actor === cmd.actor && t.what === cmd.what) this.beat({ time: 0.25, end: () => t.run(ok) }); }
+    if (cmd.type === 'improvise' || cmd.type === 'handle') { const t = this.hands.trick, roll = r.events.filter(e => e.type === 'roll').at(-1), ok = cmd.type === 'handle' || !cmd.stat || (roll?.type === 'roll' && roll.outcome === 'success'); this.hands.trick = null; if (t?.actor === cmd.actor && t.what === cmd.what) this.beat({ time: 0.25, end: () => t.run(ok) }); }
     if (this.options.instant) this.drain();
     return r;
   }
@@ -241,7 +244,7 @@ export class Game {
   private breaking = new Set<string>(); private smashing: { id: string; wait: number; blows: number } | null = null;
   /** The moment it goes to pieces. */
   crumble(key: string) {
-    if (!this.breaking.delete(key)) return; const o = this.objects.get(key); if (!o) return; const lit = this.objects.marked(key).fire || o.kind.light, pool = this.objects.pool(o); this.objects.mark(key, { fire: undefined }); this.built.shatter(key);
+    if (!this.breaking.delete(key)) return; const o = this.objects.get(key); if (!o) return; const lit = this.objects.marked(key).fire || o.kind.light, pool = this.objects.pool(o), inside = this.objects.inside({ ...o, broken: false }); this.objects.mark(key, { fire: undefined }); this.built.shatter(key); if (inside.length) this.bags.scatter(o, inside, !!this.objects.marked(key).burnt);
     if (pool) this.hazards.spill(o.squares, pool.of, pool.n); if (lit) for (const s of o.squares) this.hazards.kindle(s); this.hazards.paint();
     if (this.smashing?.id === key) this.smashing = null; this.observe('object', { id: key, name: o.kind.name, broken: true }); this.story.smashed?.(key);
   }
@@ -262,10 +265,10 @@ export class Game {
   /** The squares an object can be reached from. */
   sides(o: Item): Pt[] {
     // A door is hit from the square in front of it. Everything else from beside it, or from on top if there is no other way.
-    const own = o.squares.filter(p => this.world.open(p.x, p.y)), next = o.edge ? [] : o.squares.flatMap(p => this.world.beside(p.x, p.y)).filter(p => !o.squares.some(q => q.x === p.x && q.y === p.y)); return next.length && !o.prop?.wall ? next : [...own, ...next];
+    const own = o.squares.filter(p => this.world.open(p.x, p.y)), next = o.edge ? [] : o.squares.flatMap(p => this.world.beside(p.x, p.y)).filter(p => !o.squares.some(q => q.x === p.x && q.y === p.y)); return next.length && !o.prop?.wall && !o.prop?.flat ? next : [...own, ...next];
   }
   /** The leader walks up to an object and does something. Returns why not, or null. */
-  goTo(o: Item, go: () => void, spots = this.sides(o)): string | null {
+  goTo(o: { at: Pt } | Item, go: () => void, spots = 'squares' in o ? this.sides(o) : []): string | null {
     if (this.acting || this.scene || this.over) return 'Not now'; if (this.leader.down) return 'Nobody is up to it'; this.smashing = null; const here = square(this.leader); if (!spots.length) return 'There is no way to get at it';
     if (spots.some(p => p.x === here.x && p.y === here.y)) { this.world.halt(); this.world.face(this.leader, o.at.x - this.leader.x, o.at.y - this.leader.y); go(); return null; }
     return this.world.approach(spots, o.at, go) ? null : 'There is no way to get at it';
@@ -302,6 +305,7 @@ export class Game {
     this.life?.fight();
     if (this.fighting) return;
     this.smashing = null; this.world.reset();
+    const ambush = this.hiding.ambush(); if (ambush?.surprised.length) battle = { ...battle, surprised: [...new Set([...battle.surprised, ...ambush.surprised])] };
     this.settle(); this.battle = battle; this.queue = []; this.fx = [];
     const starter = this.party.find(b => !b.down); if (!starter) return;
     this.state = { ...this.state, ...(battle.flee ? { flee: battle.flee } : {}) }; if (!battle.flee) delete this.state.flee;
@@ -311,6 +315,7 @@ export class Game {
     this.heard('fight');
     const why = this.run({ type: 'start', actor: starter.id, surprised: battle.surprised.filter(id => this.state.creatures[id] && !this.state.creatures[id].dead) });
     if (why) { this.battle = null; throw new Error(`fight did not start: ${why}`); }
+    if (ambush) for (const [id, n] of Object.entries(ambush.scores)) if (Object.values(this.state.creatures).every(f => f.type === 'hero' || f.type === 'object' || f.dead || passive(f, 'perception') < n)) this.edit(id, c => { c.hidden = Math.max(1, n); });
   }
   private slide(b: Body, to: Pt) { b.path = []; if (this.options.instant) { b.x = to.x; b.y = to.y; return; } this.sliding.set(b, to); }
   private sliding = new Map<Body, Pt>();
@@ -338,7 +343,7 @@ export class Game {
         if (['hit', 'miss', 'critical', 'pending Shield'].includes(e.outcome)) {
           const to = swing?.to ?? ('targets' in cmd ? cmd.targets[0] : 'target' in cmd ? cmd.target! : id), spell = l in SPELL_NAMES, w = swing ? before.creatures[id]?.attacks[swing.key] : undefined;
           far = spell || (!!w?.range && (!w.thrown || distance(before.creatures[id], before.creatures[to] ?? s.creatures[to]) > 5));
-          strike(id, to, spell ? l : w?.web ? 'web' : swing?.key === 'thrown' && this.hands.held ? `prop:${this.objects.get(this.hands.held.id)?.prop?.sprite}` : w?.thrown ? 'axe' : 'arrow', far); shown = true;
+          strike(id, to, spell ? l : w?.web ? 'web' : swing?.key === 'thrown' && this.hands.held ? `prop:${(this.objects.get(this.hands.held.id) ?? this.bags.held(this.hands.held.actor))?.prop?.sprite}` : w?.thrown ? 'axe' : 'arrow', far); shown = true;
           const what = spell ? SPELL_NAMES[l] : l, hit = e.outcome !== 'miss';
           line(hit === hero ? 'good' : 'roll', `${who}: ${what} against ${this.name(to)}, ${this.sum(e)} against AC ${e.target}. ${e.outcome === 'critical' ? 'Critical hit!' : e.outcome === 'miss' ? 'Miss.' : 'Hit.'}`);
           if (!hit) this.beat({ time: 0.3, start: () => { this.float(at(to), 'Miss', '#c9ccda'); this.heard('miss'); } });
@@ -389,7 +394,7 @@ export class Game {
       else if (l === 'escaped web' || l === 'web destroyed') { line('good', 'The web is torn apart.'); this.beat({ time: 0.3, start: () => { this.float(at(before.creatures[id]?.webTarget ?? id), 'Free!', '#9be68f'); this.syncConds(); } }); }
       else if (l === 'asleep') { line('info', `${who} falls asleep.`); this.beat({ time: 0.3, start: () => { this.float(at(id), 'Zzz', '#c9a8ff'); const b = this.find(id); if (b) b.down = true; } }); }
       else if (l === 'concentration ended') { if (v !== 'ready') line('info', `${who} loses concentration on ${SPELL_NAMES[String(v)] ?? v}.`); }
-      else if (l === 'improvise') line('info', `${who} ${v}.`);
+      else if (l === 'improvise' || l === 'handle') line('info', `${who} ${v}.`);
       else if (l === 'xp') this.gained = Number(v);
       else if (l === 'Shield blocked hit' || l === 'Shield blocked spell') { line('good', `The Shield spell turns the blow aside.`); this.beat({ time: 0.4, start: () => { this.float(at(id), 'Blocked!', '#9cc4ff'); this.heard('shield'); } }); }
       else if (l === 'response' && v === 'opportunity') { line('info', `${who} strikes as the enemy moves away.`); }
@@ -546,9 +551,9 @@ export class Game {
     }
     if (this.smashing && (keys.x || keys.y || this.leader.path.length || this.scene || this.talking)) this.smashing = null;
     if ((this.acting && !this.smashing) || this.scene || this.over) return;
-    if (this.fighting || this.state.outcome) { this.town.fightTick(dt); this.hazards.tick(); if (this.acting) return; if (this.fighting || this.state.outcome) this.fightTick(dt); return; }
-    if (this.talking) { this.world.step(dt); return; }
-    this.focus = null; this.town.tick(dt); this.hazards.tick(); this.built.tick(); this.life?.tick(dt); this.world.step(dt, keys); this.smashTick(dt); this.story.tick(dt);
+    if (this.fighting || this.state.outcome) { this.town.fightTick(dt); this.hazards.tick(); this.bags.tick(); if (this.acting) return; if (this.fighting || this.state.outcome) this.fightTick(dt); return; }
+    if (this.talking) { if (this.hiding.now) this.hiding.leave('You step out of hiding.'); this.world.step(dt); return; }
+    this.focus = null; this.town.tick(dt); this.hazards.tick(); this.bags.tick(); this.hiding.tick(dt); this.built.tick(); this.life?.tick(dt); this.world.step(dt, keys); this.smashTick(dt); this.story.tick(dt);
     for (const f of this.fx) if (f.kind === 'bubble' && !f.got) { const n = this.world.npcs.find(n => n.id === f.look); if (n && this.hears(n) >= 1) { f.got = true; this.say('say', f.text!, n.name); } }
     if ((this.clock += dt) >= 6) { this.clock -= 6; const a = this.party.find(b => !b.down); if (a && !this.fighting) { const r = apply(this.state, { type: 'wait', actor: a.id, seconds: 6 }); if (r.ok) { this.state = r.state; for (const b of this.party) this.show(b, this.state.creatures[b.id]); } } }
   }

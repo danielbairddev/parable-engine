@@ -1,6 +1,8 @@
 import type { Table } from '../host/table'
 import type { Player } from '../host/protocol'
 import { gather } from './art'
+import { Bags } from './bags'
+import { Hiding } from './hiding'
 import { Game } from './game'
 import { Objects } from './objects'
 import { World } from './world'
@@ -82,6 +84,14 @@ export function mirror(f:Frame){
     look:(id:string)=>{send({op:'look',id});return null},smash:(id:string)=>{send({op:'smash',id});return null},
     hands:{burn:(id:string)=>send({op:'burn',id}),douse:(id:string)=>send({op:'douse',id}),
       push:(id:string,to?:{x:number;y:number})=>send({op:'push',id,to}),toss:(id:string,to:{x:number;y:number})=>send({op:'throw',id,to})},
+    // Questions are answered here by the same code as on the host. Only the orders travel.
+    bags:Object.assign(Object.create(Bags.prototype),{game:g,
+      held:(who=g.mine??g.leader.id)=>current.held[who],
+      open:(id:string)=>send({op:'open',id}),close:(id:string)=>send({op:'close',id}),
+      take:(id:string,item?:string)=>send({op:'take',id,item}),put:(id:string,item:string)=>send({op:'put',id,item}),
+      pour:(id:string)=>send({op:'pour',id}),lift:(id:string)=>send({op:'lift',id}),down:(to?:Spot)=>send({op:'down',to}),
+      drop:(item:string,to?:Spot)=>send({op:'lay',item,to}),hurl:(item:string,to:Spot)=>send({op:'hurl',item,to})}),
+    hiding:Object.assign(Object.create(Hiding.prototype),{game:g,hide:(id:string,inside=false)=>send({op:'hide',id,inside})}),
     command:(command:GameCommand,then?:GameCommand[])=>{
       send({op:'play',command,then})
       return null
@@ -105,6 +115,7 @@ export function mirror(f:Frame){
   project(g,f,performance.now())
   return g
 }
+type Spot={x:number;y:number}
 type GameCommand=Parameters<Game['command']>[0]
 
 function project(g:Game,f:Frame,now:number){

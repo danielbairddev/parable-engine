@@ -15,7 +15,7 @@ export interface Reaction { who: string; do: 'flee' | 'fight' | 'cower'; say?: s
 export interface Guest { name: string; sprite: string; face: Face; role: string; nerve: Nerve; voice: Voice; /** What they say as they come in. */ hello: string; stats?: MonsterData; /** The law. They only come when they are needed. */ law?: boolean }
 /** Somebody the dungeon master made up. */
 export interface Made { name: string; role: string; hello: string; look: string; stats?: MonsterData; sheet?: import('../../rules-engine/src/index').Sheet; team?: string; face?: Face; /** Where they live, if they don't come in by the door. */ at?: Pt; deal?: Voice['story'] }
-interface Harm { hurt: string[]; killed: string[]; wait: number; here?: boolean }
+interface Harm { hurt: string[]; killed: string[]; wait: number; here?: boolean; /** They looked, and found nobody. */ gone?: boolean }
 interface Memo {
   /** Who is fighting now, and whether the party means to spare them. */ brawl?: { ids: string[]; mercy: boolean; law?: boolean; /** They started it. */ foe?: boolean };
   /** Seconds until somebody wakes up, or comes back. Below zero means never. */ downed: Record<string, number>; away: Record<string, number>;
@@ -200,8 +200,15 @@ export class Town {
   // ---- The wardens ----
   private wardens() { return Object.keys(this.game.story.guests ?? {}).filter(k => this.game.story.guests![k].law && !this.memo.dead.includes(k)); }
   private law(h: Harm, dt: number) {
-    const g = this.game, L = g.leader, two = this.wardens(); if (!two.length || !this.door) { delete this.memo.harm; return; }
-    if (!h.here) { if ((h.wait -= dt) > 0) return; h.here = true; this.meeting = 0; two.forEach((id, i) => this.enter(id, { do: 'wait', time: i * 0.7 }, { do: 'go', to: L.id, near: 1.7 + i * 0.5, run: true }, { do: 'face', who: L.id }, { do: 'wait', time: 60 })); g.say('dm', 'The front door flies open, and two wardens in green come through it.'); return; }
+    const g = this.game, L = g.leader, two = this.wardens(); if (!two.length || !this.door) { delete this.memo.harm; return; } const close = () => { h.here = true; this.meeting = 0; for (const id of two) this.order(id, { do: 'go', to: L.id, near: 1.7, run: true }, { do: 'face', who: L.id }, { do: 'wait', time: 60 }); };
+    // They come in, and there is nobody to talk to. One good look around each, and then they try again later.
+    if (h.here && g.hiding.now) {
+      if ((this.meeting += dt) < 7) return; if (two.some(id => this.person(id) && g.hiding.search(g.story.guests![id].name, 2))) return close();
+      delete h.here; h.gone = true; h.wait = 70; g.say('dm', `${g.story.guests![two[0]].name} turns a slow circle and finds nobody. "They can't have got far. We will be back."`); for (const id of two) this.order(id, { do: 'exit' }); return;
+    }
+    // Stepping out while they are still at the door is as good as calling them.
+    if (h.gone && !h.here && !g.hiding.now && two.some(id => { const n = this.person(id); return n && g.roomAt(n) === g.room; })) { delete h.gone; return close(); }
+    if (!h.here) { if ((h.wait -= dt) > 0) return; h.here = true; delete h.gone; this.meeting = 0; const out = g.hiding.now ? g.story.hall ?? this.door.at : null; two.forEach((id, i) => this.enter(id, { do: 'wait', time: i * 0.7 }, { do: 'go', to: out ?? L.id, near: 1.7 + i * 0.5, run: true }, ...(out ? [] : [{ do: 'face' as const, who: L.id }]), { do: 'wait', time: 60 })); g.say('dm', 'The front door flies open, and two wardens in green come through it.'); return; }
     if ((this.meeting += dt) > 9 || two.some(id => { const n = this.person(id); return n && dist(n, L) < 2.3; })) this.hearing(h);
   }
   private hearing(h: Harm) {

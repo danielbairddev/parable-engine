@@ -4,6 +4,7 @@
  * objects in the SRD. Only objects that changed are remembered, in flags.objects, so nothing else costs anything to save or send.
  */
 import { cover, distance, thing, type Board, type Creature, type Edge, type State, type Tile } from '../../rules-engine/src/index';
+import { stock } from './goods';
 import type { GameMap, Prop } from './place';
 import { centre, dist, type Pt } from './world';
 
@@ -26,24 +27,25 @@ export interface Kind {
   /** Made of several parts of its size. */ parts?: number; /** Gives light until it breaks. */ light?: boolean;
   /** Part of the wall: it stays where it is when broken. */ stays?: boolean;
   /** Bolted or built in. It breaks, but it doesn't move. */ rooted?: boolean;
-  /** What runs out when it breaks. */ holds?: Liquid;
+  /** What runs out when it breaks. */ holds?: Liquid; /** What to say of it once that is gone. */ dry?: string;
+  /** Things can be in it: under a lid, or there for anybody to go through. */ opens?: 'lid' | 'shelf'; /** Somebody could climb in. */ roomy?: boolean;
 }
 const kind = (name: string, of: Material, size: Size, about: string, more: Partial<Kind> = {}): Kind => ({ name, of, size, about, ...more });
-const weak = { weak: true }, grime = (name: string, about: string): Kind => kind(name, 'stone', 'tiny', about, { grime: true, fixed: 'There is nothing there to break.' });
+const weak = { weak: true }, lid = { opens: 'lid' as const }, shelf = { opens: 'shelf' as const }, grime = (name: string, about: string): Kind => kind(name, 'stone', 'tiny', about, { grime: true, fixed: 'There is nothing there to break.' });
 const rocks = (about: string) => kind('Rubble', 'stone', 'large', about, { fixed: 'It is rubble already. Hitting it only makes more.' });
 const KINDS: Record<string, Kind> = {
-  barrel: kind('Barrel', 'wood', 'medium', 'A stout oak barrel with iron hoops. It sloshes.', { holds: 'ale' }), barrel_side: kind('Barrel', 'wood', 'medium', 'A barrel lying on its side.', { holds: 'ale' }), barrel_end: kind('Cask', 'wood', 'medium', 'A cask on its side, bung facing out.', { holds: 'ale' }),
-  barrel_small: kind('Small barrel', 'wood', 'small', 'A small barrel, light enough to roll with one hand.', { holds: 'ale' }), kegs: kind('Stacked kegs', 'wood', 'medium', 'Two kegs, one on top of the other.', { holds: 'ale' }), keg_copper: kind('Copper keg', 'metal', 'medium', 'A keg of beaten copper, green at the seams.', { weak: true, holds: 'ale' }),
-  crates: kind('Stacked crates', 'wood', 'medium', 'Crates, stacked and nailed shut.'), crate: kind('Crate', 'wood', 'small', 'A nailed crate of rough boards.'), pot: kind('Clay pot', 'clay', 'small', 'A round clay pot, stoppered with wax. It smells of lamp oil.', { weak: true, holds: 'oil' }), bucket: kind('Bucket', 'wood', 'small', 'An old bucket, half full of water.', { weak: true, holds: 'water' }),
-  chest_closed: kind('Chest', 'wood', 'small', 'A chest with iron bands.'), chest_open: kind('Open chest', 'wood', 'small', 'A chest with its lid thrown back.'), brazier: kind('Brazier', 'metal', 'medium', 'An iron basket full of glowing coals.', { weak: true, light: true }), torch: kind('Torch', 'wood', 'small', 'A torch in an iron ring on the wall.', { weak: true, light: true }),
+  barrel: kind('Barrel', 'wood', 'medium', 'A stout oak barrel with iron hoops. It sloshes.', { holds: 'ale', dry: 'A stout oak barrel with iron hoops. It is empty.', roomy: true, ...lid }), barrel_side: kind('Barrel', 'wood', 'medium', 'A barrel lying on its side.', { holds: 'ale' }), barrel_end: kind('Cask', 'wood', 'medium', 'A cask on its side, bung facing out.', { holds: 'ale' }),
+  barrel_small: kind('Small barrel', 'wood', 'small', 'A small barrel, light enough to roll with one hand.', { holds: 'ale', ...lid }), kegs: kind('Stacked kegs', 'wood', 'medium', 'Two kegs, one on top of the other.', { holds: 'ale' }), keg_copper: kind('Copper keg', 'metal', 'medium', 'A keg of beaten copper, green at the seams.', { weak: true, holds: 'ale' }),
+  crates: kind('Stacked crates', 'wood', 'medium', 'Crates, stacked and nailed shut.', lid), crate: kind('Crate', 'wood', 'small', 'A nailed crate of rough boards.', { roomy: true, ...lid }), pot: kind('Clay pot', 'clay', 'small', 'A round clay pot, stoppered with wax. It smells of lamp oil.', { weak: true, holds: 'oil', dry: 'A round clay pot. It still smells of lamp oil.', ...lid }), bucket: kind('Bucket', 'wood', 'small', 'An old bucket, half full of water.', { weak: true, holds: 'water', dry: 'An old bucket.' }),
+  chest_closed: kind('Chest', 'wood', 'small', 'A chest with iron bands.', lid), chest_open: kind('Open chest', 'wood', 'small', 'A chest with its lid thrown back.', shelf), brazier: kind('Brazier', 'metal', 'medium', 'An iron basket full of glowing coals.', { weak: true, light: true }), torch: kind('Torch', 'wood', 'small', 'A torch in an iron ring on the wall.', { weak: true, light: true }),
   table: kind('Table', 'wood', 'large', 'A heavy table, scarred by mugs and elbows.'), table_plates: kind('Old table', 'wood', 'large', 'A solid old table.'), table_bare: kind('Old table', 'wood', 'large', 'A solid old table.'), table_lab: kind('Workbench', 'wood', 'large', 'A long workbench, black with old burns.'),
-  table_store: kind('Storeroom shelves', 'wood', 'large', 'Sturdy shelves that run along the whole wall.', { rooted: true }), shelf_side: kind('Narrow shelf', 'wood', 'medium', 'A narrow shelf along the wall.'), shelf_junk: kind('Cluttered shelf', 'wood', 'medium', 'A shelf full of things nobody has needed for a long time.'),
+  table_store: kind('Storeroom shelves', 'wood', 'large', 'Sturdy shelves that run along the whole wall.', { rooted: true, ...shelf }), shelf_side: kind('Narrow shelf', 'wood', 'medium', 'A narrow shelf along the wall.', shelf), shelf_junk: kind('Cluttered shelf', 'wood', 'medium', 'A shelf full of things nobody has needed for a long time.', shelf),
   stool: kind('Stool', 'wood', 'small', 'A three-legged stool.', weak), bench: kind('Bench', 'wood', 'medium', 'A plain bench.'), chair: kind('Chair', 'wood', 'small', 'A wooden chair.', weak), chair_burnt: kind('Burnt chair', 'wood', 'small', 'A chair burnt to charcoal. It stands up out of habit.', weak),
-  desk_papers: kind('Desk', 'wood', 'medium', 'A scorched writing desk.'), desk_book: kind('Desk', 'wood', 'medium', 'A scorched writing desk.'), bookcase: kind('Bookcase', 'wood', 'large', 'A bookcase full of scorched spines.'), bookcase_tall: kind('Tall bookcase', 'wood', 'large', 'A bookcase that reaches the ceiling.'),
-  counter: kind('Bar counter', 'wood', 'medium', 'Solid oak, polished by a thousand sleeves.', { rooted: true }), vat: kind('Brewing vat', 'metal', 'large', 'A huge copper vat, warm to the touch.', { parts: 2, holds: 'ale', rooted: true }), weapon_rack: kind('Weapon rack', 'wood', 'medium', 'A rack for swords.'),
-  sacks: kind('Sacks', 'cloth', 'medium', 'A pile of bulging sacks.', weak), sack: kind('Sack', 'cloth', 'small', 'A tied sack.', weak), straw: kind('Straw', 'straw', 'medium', 'A heap of straw.', weak), wood_pile: kind('Broken timbers', 'wood', 'medium', 'Splintered beams and boards.', weak),
+  desk_papers: kind('Desk', 'wood', 'medium', 'A scorched writing desk.', shelf), desk_book: kind('Desk', 'wood', 'medium', 'A scorched writing desk.', shelf), bookcase: kind('Bookcase', 'wood', 'large', 'A bookcase full of scorched spines.', shelf), bookcase_tall: kind('Tall bookcase', 'wood', 'large', 'A bookcase that reaches the ceiling.', shelf),
+  counter: kind('Bar counter', 'wood', 'medium', 'Solid oak, polished by a thousand sleeves.', { rooted: true }), vat: kind('Brewing vat', 'metal', 'large', 'A huge copper vat, warm to the touch.', { parts: 2, holds: 'ale', rooted: true }), weapon_rack: kind('Weapon rack', 'wood', 'medium', 'A rack for swords.', shelf),
+  sacks: kind('Sacks', 'cloth', 'medium', 'A pile of bulging sacks.', { ...weak, ...lid }), sack: kind('Sack', 'cloth', 'small', 'A tied sack.', { ...weak, ...lid }), straw: kind('Straw', 'straw', 'medium', 'A heap of straw.', weak), wood_pile: kind('Broken timbers', 'wood', 'medium', 'Splintered beams and boards.', weak),
   hammer: kind('Hammer', 'metal', 'tiny', 'A mason\'s hammer.'), pick: kind('Pick', 'metal', 'tiny', 'A pickaxe with a worn handle.'), bottle_blue: kind('Broken blue bottle', 'glass', 'tiny', 'The bottom half of a blue bottle.', weak), bottle_fire: kind('Cracked bottle', 'glass', 'tiny', 'A bottle with a scorched label.', weak),
-  bottles: kind('Shelf of bottles', 'glass', 'medium', 'Bottles in every colour, lined up with care.', weak), banner: kind('Banner', 'cloth', 'medium', 'A banner with a tower on it.', weak), window: kind('Window', 'glass', 'small', 'A window of real glass.', { weak: true, stays: true, rooted: true }), slate: kind('Slate', 'stone', 'small', 'A chalked slate on a nail.', weak), rug: kind('Rug', 'cloth', 'large', 'A round red rug.', weak),
+  bottles: kind('Shelf of bottles', 'glass', 'medium', 'Bottles in every colour, lined up with care.', { ...weak, ...shelf }), banner: kind('Banner', 'cloth', 'medium', 'A banner with a tower on it.', weak), window: kind('Window', 'glass', 'small', 'A window of real glass.', { weak: true, stays: true, rooted: true }), slate: kind('Slate', 'stone', 'small', 'A chalked slate on a nail.', weak), rug: kind('Rug', 'cloth', 'large', 'A round red rug.', weak),
   chains: kind('Chains', 'metal', 'small', 'Rusty chains, bolted to the wall.', { rooted: true }), cell_bars: kind('Iron bars', 'metal', 'large', 'Bars as thick as a thumb.', { rooted: true }), cell_door_open: kind('Cell door', 'metal', 'large', 'A barred door.', { rooted: true }), door_front_closed: kind('Door', 'wood', 'medium', 'A sturdy wooden door.'),
   well: kind('Well', 'stone', 'large', 'A wide stone well.', { fixed: 'It is a hole lined with stone. You could hit it all day.' }), stairs_collapsed: kind('Buried staircase', 'stone', 'large', 'Stairs under several tons of rock.', { fixed: 'Several tons of rock are not impressed.' }),
   rubble: rocks('Loose stones and mortar.'), rubble_big: rocks('A heap of fallen stone and earth.'), scrap: kind('Scrap wood', 'wood', 'small', 'Splinters and bent nails.', { fixed: 'It is in pieces already.' }),
@@ -53,7 +55,7 @@ const KINDS: Record<string, Kind> = {
   rat_front: grime('Half a giant rat', 'The front half. The cut is perfectly straight.'), rat_back: grime('Half a giant rat', 'The back half. The cut is perfectly straight.'), rat_charred: grime('Charred rat', 'The back half of a giant rat, roasted black.'), rat_left: grime('Rat', 'An ordinary black rat.'),
 };
 const DOOR = kind('Door', 'wood', 'medium', 'A sturdy wooden door.');
-const family = (sprite: string) => sprite in KINDS ? sprite : sprite.replace(/_\d+$/, '');
+export const family = (sprite: string) => sprite in KINDS ? sprite : sprite.replace(/_\d+$/, '');
 /** What a picture shows. New art works at once, as something plain and wooden, until it gets a line of its own above. */
 export const kindOf = (sprite: string): Kind => KINDS[family(sprite)] ?? kind(sprite.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()), 'wood', 'small', 'Nothing special about it.');
 export const known = (sprite: string) => family(sprite) in KINDS;
@@ -72,9 +74,16 @@ export interface Item {
   id: string; name: string; kind: Kind; ac: number; hp: number; max: number; broken: boolean; about: string;
   /** The squares it fills, or the one it lies on. */ squares: Pt[]; at: Pt; prop?: Prop; /** The line between squares a door stands on. */ edge?: string; /** Why it can't be broken, if it can't. */ fixed?: string;
   /** In flames. */ burning?: boolean; /** Burning now, or burnt before. */ scorched?: boolean; /** In pounds. */ weight: number;
+  /** Its lid is off, or somebody went through it. */ open?: boolean; /** What is in it, once somebody looked. */ inside?: string[]; /** One small thing on its own, and its name. */ loose?: string;
 }
 /** What is remembered of one object: its hit points, whether it burns or burnt, and how many squares it was moved. `away` is while it flies. */
-export interface Mark { hp?: number; /** Nothing is left in it. */ spent?: true; fire?: true; burnt?: true; by?: Pt; away?: true }
+export interface Mark { hp?: number; /** Nothing is left in it. */ spent?: true; fire?: true; burnt?: true; by?: Pt; away?: true; /** Opened, or searched. */ open?: true; /** What is in it now, if that changed. */ in?: string[] }
+/** Something small that lies about, and which square it is on. */
+export interface Loose { id: number; name: string; x: number; y: number }
+/** What a hero has in both hands, and the squares it was taken from. */
+export interface Load { id: string; sprite: string; name: string; from: Pt[] }
+export const CARGO = 'loose:';
+/** How many things fit. */ export const ROOM: Record<Size, number> = { tiny: 1, small: 6, medium: 10, large: 20 };
 type Hurt = Record<string, Mark>;
 /** What this needs of the game. The page has the same, without the rules running. */
 export interface Scene { built?: { version: number }; story: { props(): Prop[]; things: { at: Pt[]; plain?: boolean }[]; spare?(key: string): string | null }; flags: Record<string, unknown>; state: State; roomAt(p: Pt): string | null; leader: Pt }
@@ -89,9 +98,17 @@ export class Objects {
   private get hurt() { return (this.game.flags.objects ?? {}) as Hurt; }
   private item(key: string, k: Kind, rest: Pick<Item, 'squares' | 'at' | 'prop' | 'edge'>): Item {
     const max = HP[k.size][k.weak ? 0 : 1] * (k.parts ?? 1), hp = this.hurt[key]?.hp ?? max, broken = hp <= 0;
-    return { id: key, name: broken ? `Broken ${k.name.toLowerCase().replace(/^broken /, '')}` : k.name, kind: k, ac: AC[k.of], hp, max, broken, weight: Math.round(POUNDS[k.size] * DENSE[k.of] * (k.parts ?? 1)) + (k.holds && !broken ? LOAD[k.size] : 0), ...(this.hurt[key]?.fire && !broken ? { burning: true } : {}), ...(this.hurt[key]?.fire || this.hurt[key]?.burnt ? { scorched: true } : {}),
-      about: broken ? this.hurt[key]?.burnt ? 'There is little left of it but charcoal.' : 'It is in pieces.' : this.hurt[key]?.fire ? `${k.about} It is on fire.` : this.hurt[key]?.burnt ? `${k.about} It is scorched black.` : hp < max ? `${k.about} ${hp < max / 2 ? 'It won\'t take much more.' : 'It has taken a few blows.'}` : k.about, ...rest, ...(k.fixed ? { fixed: k.fixed } : {}) };
+    const was = this.hurt[key] ?? {}, full = !!k.holds && !was.spent && !rest.prop?.dry, calm = k.holds && !full && k.dry ? k.dry : k.about, open = !broken && !!k.opens && !!was.open;
+    return { id: key, name: broken ? `Broken ${k.name.toLowerCase().replace(/^broken /, '')}` : k.name, kind: k, ac: AC[k.of], hp, max, broken, weight: Math.round(POUNDS[k.size] * DENSE[k.of] * (k.parts ?? 1)) + (full && !broken ? LOAD[k.size] : 0), ...(this.hurt[key]?.fire && !broken ? { burning: true } : {}), ...(this.hurt[key]?.fire || this.hurt[key]?.burnt ? { scorched: true } : {}),
+      about: broken ? this.hurt[key]?.burnt ? 'There is little left of it but charcoal.' : 'It is in pieces.' : this.hurt[key]?.fire ? `${calm} It is on fire.` : this.hurt[key]?.burnt ? `${calm} It is scorched black.` : hp < max ? `${calm} ${hp < max / 2 ? 'It won\'t take much more.' : 'It has taken a few blows.'}` : calm, ...rest, ...(k.fixed ? { fixed: k.fixed } : {}), ...(open ? { open, inside: this.contents(key, k, rest.prop) } : {}), ...(key.startsWith(CARGO) ? { loose: k.name } : {}) };
   }
+  /** What is in an object, whether or not anybody looked. */
+  private contents(key: string, k: Kind, p?: Prop): string[] { const m = this.hurt[key]; return m?.in ?? p?.in ?? (k.opens && p && !p.dry && !k.holds ? stock(family(p.sprite), key) : []); }
+  inside(o: Item): string[] { return o.broken ? [] : this.contents(o.id, o.kind, o.prop); }
+  /** An object that is off the floor, as it would be if it were put down. */
+  lifted(p: Prop): Item { return this.item(keyOf(p), p.like ? { ...kindOf(p.sprite), ...p.like } : kindOf(p.sprite), { prop: p, squares: p.on?.length ? p.on : [footing(p)], at: { x: p.x, y: p.y } }); }
+  /** Whether the story has its own plans for this. */
+  claimed(o: Item) { return this.game.story.things.some(t => !t.plain && t.at.some(p => o.squares.some(s => s.x === p.x && s.y === p.y))); }
   private door(edge: string): Item {
     const { side, x, y } = lines(edge), h = side === 'h';
     return this.item(`door:${edge}`, DOOR, { edge, squares: h ? [{ x, y }, { x, y: y - 1 }] : [{ x, y }, { x: x - 1, y }], at: h ? { x: x + 0.5, y: y + 0.1 } : { x, y: y + 0.6 } });
@@ -120,16 +137,18 @@ export class Objects {
   spared(o: Item): string | null { return o.broken ? `${o.name.replace(/^Broken/, 'The')} is in pieces already.` : o.fixed ?? this.game.story.spare?.(o.id) ?? null; }
   /** Changes what is remembered of one object. */
   mark(key: string, m: Partial<Mark>) { const next = { ...this.hurt[key], ...m }; for (const k of Object.keys(next) as (keyof Mark)[]) if (next[k] === undefined) delete next[k]; const all = { ...this.hurt, [key]: next }; if (!Object.keys(next).length) delete all[key]; this.game.flags.objects = all; }
+  /** Nothing is remembered of it any more. */
+  forget(key: string) { const { [key]: was, ...rest } = this.hurt; if (was) this.game.flags.objects = rest; }
   marked(key: string): Mark { return this.hurt[key] ?? {}; }
   get burning() { return Object.entries(this.hurt).filter(([, h]) => h.fire && (h.hp ?? 1) > 0).map(([k]) => k); }
   get moved() { return Object.entries(this.hurt).filter(([, h]) => h.by || h.away).map(([k]) => k); }
   /** What runs out of it, and over how many squares. */
-  pool(o: Item): { of: Liquid; n: number } | null { return o.kind.holds && !this.marked(o.id).spent ? { of: o.kind.holds, n: POOL[o.kind.size] * (o.kind.parts ?? 1) } : null; }
+  pool(o: Item): { of: Liquid; n: number } | null { return o.kind.holds && !o.prop?.dry && !this.marked(o.id).spent ? { of: o.kind.holds, n: POOL[o.kind.size] * (o.kind.parts ?? 1) } : null; }
   /** Why this can't be moved, or null if it can. What hangs on a wall can only be taken down. */
   moored(o: Item, lift = false): string | null {
     const k = o.kind, says = (one: string, many: string) => this.says(o.id, one, many); if (o.broken) return 'Only pieces are left of it.'; if (k.grime || o.fixed) return o.fixed ?? 'There is nothing there to move.'; if (o.edge) return 'It hangs firmly on its hinges.'; if (k.rooted || k.stays) return says("is built in. It doesn't move.", "are built in. They don't move."); if (o.prop?.wall && !(lift && (k.size === 'tiny' || k.size === 'small'))) return says('hangs firmly on the wall.', 'hang firmly on the wall.');
     const no = this.game.story.spare?.(o.id); if (no) return no;
-    return this.game.story.things.some(t => !t.plain && t.at.some(p => o.squares.some(s => s.x === p.x && s.y === p.y))) ? says('has its place here. Nobody wants to drag it around.', 'have their place here. Nobody wants to drag them around.') : null;
+    return this.claimed(o) && !o.loose ? says('has its place here. Nobody wants to drag it around.', 'have their place here. Nobody wants to drag them around.') : null;
   }
   /** Why it won't burn, or null if it will. */
   damp(o: Item): string | null { return o.broken ? 'There is nothing left to burn.' : o.burning ? 'It is burning already.' : o.kind.grime || o.fixed || !['wood', 'cloth', 'straw'].includes(o.kind.of) ? this.says(o.id, "won't burn.", "won't burn.") : this.game.story.spare?.(o.id) ?? null; }
@@ -139,7 +158,7 @@ export class Objects {
     // Asked many times a second, and the answer only changes when something breaks or is built.
     if (this.seen.hurt !== hurt || this.seen.v !== v) this.seen = { hurt, v, at: new Map() }; const was = this.seen.at.get(key); if (was !== undefined) return was;
     const home = (o: Item) => { const by = hurt[o.id]?.by; return by ? o.squares.map(s => ({ x: s.x - by.x, y: s.y - by.y })) : o.squares; };
-    const l = this.list().filter(o => !o.fixed && !o.edge && home(o).some(s => squares.some(p => p.x === s.x && p.y === s.y))), now = l.length > 0 && l.every(o => o.broken || hurt[o.id]?.by); this.seen.at.set(key, now); return now;
+    const l = this.list().filter(o => !o.fixed && !o.edge && !o.loose && home(o).some(s => squares.some(p => p.x === s.x && p.y === s.y))), taken = Object.values((this.game.flags.carry ?? {}) as Record<string, Load>).some(c => c.from.some(s => squares.some(p => p.x === s.x && p.y === s.y))), now = (l.length > 0 || taken) && l.every(o => o.broken || hurt[o.id]?.by); this.seen.at.set(key, now); return now;
   }
   private seen: { hurt: Hurt | null; v: number; at: Map<string, boolean> } = { hurt: null, v: 0, at: new Map() };
 

@@ -53,12 +53,12 @@ const spot=p=>'@'+p.x.toFixed(1)+','+p.y.toFixed(1)
 /** What matters at a glance. The map, the rules' own numbers and the whole log are large, and seldom needed. `brisk` leaves out what the reader saw before. */
 export function glance({map,state,log,laws,places,npcs,party,things,objects,people,flags,v,keys,...rest},brisk=false){
   const body=({id,name,hp,maxHp,down,dead,conds,...b})=>[id,name===id?'':name,spot(b),maxHp?hp+'/'+maxHp:'',dead?'dead':down?'down':'',...(conds??[])].filter(Boolean).join(' ')
-  const thing=o=>[o.id,o.name,spot(o.squares[0]),o.hp+'/'+o.max,o.holds?'holds '+o.holds:'',o.burning?'BURNING':'',o.broken?'broken':''].filter(Boolean).join(' ')
+  const thing=o=>[o.id,o.name,spot(o.squares[0]),o.hp+'/'+o.max,o.holds?'holds '+o.holds:'',o.burning?'BURNING':'',o.broken?'broken':'',o.open?'open':'',o.open&&o.inside?.length?'inside: '+o.inside.join(', '):''].filter(Boolean).join(' ')
   const foes=Object.values(state.creatures).filter(c=>c.type!=='hero').map(c=>[c.id,c.name,spot(c.pos),c.hp+'/'+c.maxHp,c.dead?'dead':''].filter(Boolean).join(' '))
   const floor=Object.entries((flags.zones??[]).reduce((all,z)=>({...all,[z.kind]:[...(all[z.kind]??[]),z.x+','+z.y]}),{})).map(([kind,at])=>kind+' at '+at.join(' '))
-  const now={seq:rest.seq,room:rest.room,party:party.map(body),people:npcs.filter(n=>!n.room||n.room===rest.room).map(body),fighting:state.order.length>0,...(foes.length&&{foes}),...(floor.length&&{floor}),
+  const now={seq:rest.seq,room:rest.room,party:party.map(body),people:npcs.filter(n=>!n.room||n.room===rest.room).map(body),fighting:state.order.length>0,...(foes.length&&{foes}),...(floor.length&&{floor}),...(rest.hidden&&{hidden:(rest.hidden.inside?'inside ':'behind ')+rest.hidden.at}),...(rest.carrying&&{carrying:Object.entries(rest.carrying).map(([who,l])=>who+': '+l.name)}),
     goals:rest.goals,dialogue:rest.dialogue,scene:rest.scene,...(rest.owner?.length&&{owner:rest.owner}),...(rest.dispute&&{dispute:rest.dispute}),...(rest.held&&{held:rest.held})}
-  if(brisk)return {...now,objects:objects.filter(o=>o.burning||o.broken||o.hp<o.max).map(thing)}
+  if(brisk)return {...now,objects:objects.filter(o=>o.burning||o.broken||o.open||o.hp<o.max).map(thing)}
   return {...now,objects:objects.map(thing),things:things.map(o=>o.id+' '+o.label+' '+spot(o.at[0])),places:places?.map(p=>p.id),rooms:rest.rooms,facts:rest.facts,notes:rest.notes,laws:laws.map(l=>l.id),
     log:log.slice(-15).map(l=>(l.who?l.who+': ':'')+l.text),more:'table.mjs state objects npcs prints those parts in full, and state all everything'}
 }

@@ -77,7 +77,11 @@ export class View {
   private look(p: Prop): string {
     const s = p.sprite; if (p.cracked) return `${s}_broken` in sprites ? `${s}_broken` : s; const o = this.things.get(keyOf(p)); return o ? this.worn(s, o) : s;
   }
-  private worn(s: string, o: Thingy) { const end = o.hp > 0 && o.hp < o.max ? o.scorched && o.hp <= o.max * 0.75 && ['wood', 'cloth', 'straw'].includes(o.kind.of) ? 'burnt' : o.hp <= o.max / 2 ? 'damaged' : '' : ''; return end && `${s}_${end}` in sprites ? `${s}_${end}` : s; }
+  private worn(s: string, o: Thingy) {
+    if (o.kind.opens && o.open) { const g = this.game, it = s === 'chest_closed' ? 'chest' : s.replace(/_open$/, ''), h = g.hiding.now, bare = !g.objects.pool(o) && !g.objects.inside(o).length, pic = [h?.inside && h.at === o.id ? `${it}_hiding` : '', bare ? `${it}_empty` : '', o.kind.opens === 'lid' ? `${it}_open` : ''].find(n => n in sprites); if (pic) return pic; }
+    return this.battered(s, o);
+  }
+  private battered(s: string, o: Thingy) { const end = o.hp > 0 && o.hp < o.max ? o.scorched && o.hp <= o.max * 0.75 && ['wood', 'cloth', 'straw'].includes(o.kind.of) ? 'burnt' : o.hp <= o.max / 2 ? 'damaged' : '' : ''; return end && `${s}_${end}` in sprites ? `${s}_${end}` : s; }
   private note(id: string, sprite: string, x: number, y: number) { const s = sprites[sprite]; if (s) this.drawn.push({ id, x: Math.round(x - (s.ax ?? AX)), y: Math.round(y - (s.ay ?? AY)), w: s.w ?? CELL, h: s.h ?? CELL, pic: sprite }); }
   /** A picture as pixels, and as a bright line around its edge. */
   private shape(pic: string | HTMLCanvasElement) {
@@ -220,12 +224,12 @@ export class View {
     figure(u.sprite, (u as { name?: string }).name);
     const b = u as Partial<Body> & Unit, x = u.x * T, y = u.y * T + (b.big ? 14 : 5), step = Math.floor(u.walked * 2.4), frame = `${u.sprite}_${u.dir}_${step % 4}`, stand = `${u.sprite}_${u.dir}`, walks = frame in sprites;
     const up = !u.moving && !b.down && this.seats.some(p => Math.floor(p.x) === Math.floor(u.x) && Math.floor(p.y - 0.05) === Math.floor(u.y)) ? 5 : 0;
-    if (b.gone) return; const size = sprites[stand]?.size[0] ?? 20, w = Math.min(b.big ? 22 : 11, size * 0.4), fallen = b.dead || b.down;
+    if (b.gone || this.game.hiding.now?.inside && u === this.game.leader) return; const size = sprites[stand]?.size[0] ?? 20, w = Math.min(b.big ? 22 : 11, size * 0.4), fallen = b.dead || b.down;
     items.push({ y: fallen ? u.y - 0.35 : u.y, draw: () => {
-      this.shadow(x, y, fallen ? 11 : w); const invisible = b.conds?.includes('Invisible');
+      this.shadow(x, y, fallen ? 11 : w); const own = this.game.party.includes(u as Body), invisible = b.conds?.includes('Invisible') || own && b.hidden, load = own && !fallen ? this.game.bags.carried[u.id!] : undefined;
       if (this.game.fighting ? this.game.turn === u.id && !fallen : u === this.game.leader && !fallen) this.ring(x, y, w + 2, b.team && b.team !== 'party' ? '#ff7a66' : '#ffd678');
       if (fallen) { if (b.team === 'party' || (u as { down?: boolean }).down && !b.team || (b.id && this.game.town.look(b.id))) this.sprite(`${u.sprite}_down`, x, y - 5, { turn: Math.PI / 2, alpha: b.dead ? 0.55 : 1 }); else this.sprite(stand, x, y - 6, { turn: Math.PI, alpha: 0.85 }); }
-      else { const hop = !walks && u.moving && step % 2 ? 1 : 0; this.sprite(walks && u.moving ? frame : stand, x, y - hop - up, { alpha: invisible ? 0.4 : undefined }); }
+      else { const hop = !walks && u.moving && step % 2 ? 1 : 0; this.sprite(walks && u.moving ? frame : stand, x, y - hop - up, { alpha: invisible ? 0.5 : undefined }); if (load) this.sprite(load.sprite, x, y - hop - up - Math.round((sprites[stand]?.size[1] ?? 30) * 0.72)); }
       if (b.conds?.includes('Webbed')) this.sprite('web', x, y);
     } });
   }

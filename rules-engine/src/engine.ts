@@ -9,7 +9,7 @@ import {ready,respond,resume,trigger,walk} from './reactions'
 import {attack} from './attack'
 import {rest,advance} from './health'
 import {start,end,cleanup,maneuvers} from './turns'
-import {move,door,point} from './grid'
+import {move,door,handle,point} from './grid'
 import {get,copy,requireRule,change,active,all,current} from './model'
 import type {Command,State,Context,Result,Creature,Board} from './model'
 import {check,contest,isCheck,isAbility} from './dice'
@@ -88,6 +88,7 @@ function validate(input:unknown):asserts input is Command {
       requireRule(typeof cmd.what==='string'&&cmd.what.trim(),'WHAT','Say what is being done')
       requireRule('stat' in cmd?isCheck(cmd.stat)&&integer(cmd.dc):!('dc' in cmd),'CHECK','Invalid DC or statistic')
       break
+    case 'handle':fields(['what']);requireRule(typeof cmd.what==='string'&&cmd.what.trim(),'WHAT','Say what is being done');break
     case 'attack': fields(['target','attack','offhand','twoHands','throw','sneak']); break
     case 'shove':case 'grapple':case 'stabilize':case 'help':case 'wake': fields(cmd.type==='shove'?['target','push']:['target']); break
     case 'rest':
@@ -115,7 +116,7 @@ function execute(ctx:Context,cmd:Command) {
   } else {
     // Breaking furniture needs no encounter. Breaking people does.
     const idle=cmd.type==='attack'&&Object.hasOwn(s.creatures,cmd.target)&&s.creatures[cmd.target]!.type==='object'
-    requireRule(idle||!['ready','attack','end','dash','disengage','dodge','grapple','shove','help','improvise'].includes(cmd.type),'ENCOUNTER','Start an encounter first')
+    requireRule(idle||!['ready','attack','end','dash','disengage','dodge','grapple','shove','help','improvise','handle'].includes(cmd.type),'ENCOUNTER','Start an encounter first')
     requireRule(c.type!=='object','OBJECT','Objects cannot act')
     for(const name of ['dual','thrownFirst','bonusSpell','leveled']) remove(c,name)
     c.action=c.bonus=c.interaction=1
@@ -151,6 +152,7 @@ function execute(ctx:Context,cmd:Command) {
       change(ctx,c,'improvise',cmd.what)
       if(cmd.stat) check(ctx,c,cmd.stat,cmd.dc!)
       break
+    case 'handle':handle(c);change(ctx,c,'handle',cmd.what);break
     case 'rest':rest(ctx,c,cmd.long,cmd.dice,cmd.recover);break
     case 'wait':advance(ctx,cmd.seconds);change(ctx,c,'wait',cmd.seconds);break
     case 'move': walk(ctx,c,cmd); break

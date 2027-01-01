@@ -5,6 +5,7 @@ import { NodeScriptRunner } from '../../npc-scripts/src/node'
 import { Admin, helpText } from '../src/admin'
 import { Game, type Save } from '../src/game'
 import { Life } from '../src/life'
+import { named } from '../src/goods'
 import { readDeeds } from '../src/powers'
 import { ruleSkill, Talk } from '../src/talk'
 import { centre, dist, square } from '../src/world'
@@ -178,6 +179,7 @@ export class Table {
     return copy({v:VERSION,seq:this.seq,time:g.time,room:g.room,rooms:g.story.map.names,
       state:g.state,party:g.party,npcs:g.world.npcs,orders:g.town.saveOrders(),
       goals:g.goals(),things:g.story.things.filter(t=>t.show?.()??true),objects:this.objects(),scene:g.scene,
+      ...(g.hiding.now&&{hidden:g.hiding.now}),...(Object.keys(g.bags.carried).length&&{carrying:g.bags.carried}),
       owner:this.desk.wishes,dispute:this.desk.dispute,held:this.desk.held?.text,
       keys:this.keys,flags:g.flags,laws:[...this.laws.values()],map:g.story.map,places:g.story.places,
       facts:g.story.facts(),gold:g.gold,notes:g.notes,stash:g.stash,log:g.log,battle:g.battle,
@@ -191,6 +193,7 @@ export class Table {
       const why=o.broken?null:g.objects.spared(o),stuck=o.broken||why?null:g.objects.moored(o,true)
       return {id:o.id,name:o.name,material:o.kind.of,ac:o.ac,hp:o.hp,max:o.max,squares:o.squares,weight:o.weight,
         ...(o.burning&&{burning:true as const}),...(!o.broken&&g.objects.pool(o)&&{holds:o.kind.holds}),...(stuck&&{stuck}),
+        ...(o.open&&{open:true as const}),...(!o.broken&&o.kind.opens&&{inside:g.objects.inside(o)}),
         ...(o.broken&&{broken:true as const}),...(why&&{fixed:why})}
     })
   }
@@ -207,7 +210,7 @@ export class Table {
     const g=this.game, s=g.story
     return {canRetry:g.canRetry,v:VERSION,seq:this.seq,save:g.serialize(g.room??s.title),party:g.party,foes:g.foes,
       npcs:g.world.npcs,marker:g.world.marker,together:g.world.together,over:g.over,focus:g.focus,
-      turn:g.turn,mine:g.mine,acting:g.acting,time:g.time,scene:g.scene,dialogue:this.dialogue(),
+      turn:g.turn,mine:g.mine,acting:g.acting,held:Object.fromEntries(Object.keys(g.bags.carried).map(id=>[id,g.bags.held(id)])),time:g.time,scene:g.scene,dialogue:this.dialogue(),
       title:s.title,tagline:s.tagline,words:s.words,map:s.map,version:g.built.version,
       faces:Object.fromEntries(g.bodies.map(b=>[b.id,g.town.look(b.id)])),props:s.props(),marks:s.marks(),
       glows:s.glows(),people:Object.fromEntries(Object.entries(s.people).map(([id,p])=>[id,{face:p.face,murmur:p.murmur}])),
@@ -448,6 +451,15 @@ export class Table {
         if(why)throw new Error(why)
         break
       }
+      case 'open':case 'close':case 'take':case 'put':case 'pour':case 'lift':case 'down':case 'lay':case 'hurl':case 'hide':{
+        const to='to' in c&&c.to, b=g.bags
+        if((to||c.op==='hurl')&&!(to&&Number.isFinite(to.x)&&Number.isFinite(to.y)))throw new Error('Give a square as x and y')
+        const at=to?{x:Math.floor(to.x),y:Math.floor(to.y)}:undefined
+        requireSuccess(c.op==='open'?b.open(c.id):c.op==='close'?b.close(c.id):c.op==='take'?b.take(c.id,c.item):c.op==='put'?b.put(c.id,c.item)
+          :c.op==='pour'?b.pour(c.id):c.op==='lift'?b.lift(c.id):c.op==='down'?b.down(at):c.op==='lay'?b.drop(c.item,at)
+          :c.op==='hurl'?b.hurl(c.item,at!):g.hiding.hide(c.id,'inside' in c&&!!c.inside))
+        break
+      }
       case 'talk':{
         if(g.scene||g.fighting)throw new Error('Finish the current encounter first')
         const n=w.npcs.find(n=>n.id===c.id)
@@ -542,9 +554,9 @@ export class Table {
   }
   /** Without a dungeon master, look for something nearby that was mentioned by name. */
   private alone(text:string){
-    const g=this.game,L=g.leader,low=text.toLowerCase(),named=(s:string)=>s.toLowerCase().split(/\W+/).some(w=>w.length>3&&low.includes(w))
+    const g=this.game,L=g.leader,low=text.toLowerCase(),called=(s:string)=>s.toLowerCase().split(/\W+/).some(w=>w.length>3&&low.includes(w))
     const near=(p:{x:number;y:number})=>g.roomAt(p)===g.room&&dist(p,L)<9
-    const who=g.world.npcs.find(n=>!n.down&&near(n)&&named(n.name))
+    const who=g.world.npcs.find(n=>!n.down&&near(n)&&called(n.name))
     if(who&&/\b(attack|hit|punch|stab|kill|slap|shoot|strike|slash)\b/.test(low))return void g.town.assault(who.id)
     const tell=(why:string|null)=>{if(why)g.say('info',why.replace(/\.?$/,'.'))}
     const thrown=/\b(?:throw|toss|hurl|fling|chuck)\b(.*?)(?:\b(?:at|to|towards?|into|onto|on)\b(.*))?$/.exec(low)
@@ -552,7 +564,12 @@ export class Table {
       const goal=thrown[2]??'',mark=goal?g.objects.find(goal):undefined,ahead={up:[0,-3],down:[0,3],left:[-3,0],right:[3,0]}[L.dir]
       return tell(g.hands.toss(g.objects.find(thrown[1])!.id,who?square(who):mark?mark.squares[0]:square({x:L.x+ahead[0],y:L.y+ahead[1]})))
     }
+    if(thrown&&named(g.stash,thrown[1])){
+      const mark=thrown[2]?g.objects.find(thrown[2]):undefined,ahead={up:[0,-3],down:[0,3],left:[-3,0],right:[3,0]}[L.dir]
+      return tell(g.bags.hurl(named(g.stash,thrown[1])!,who?square(who):mark?mark.squares[0]:square({x:L.x+ahead[0],y:L.y+ahead[1]})))
+    }
     const object=who?undefined:g.objects.find(text)
+    if(!who&&this.handle(low))return
     if(object&&/\b(push|shove|move|slide|roll|drag|pull)\b/.test(low))return tell(g.hands.push(object.id))
     if(object&&/\b(douse|extinguish|put out|stamp out|quench)\b/.test(low))return tell(g.hands.douse(object.id))
     if(object&&/\b(burn|light|ignite|torch|kindle|set (?:\w+ )*(?:on )?fire)\b/.test(low)&&!object.kind.light)return tell(g.hands.burn(object.id))
@@ -561,10 +578,44 @@ export class Table {
       if(why)g.say('info',why.replace(/\.?$/,'.'))
       return
     }
-    const thing=who?undefined:g.story.things.find(t=>(t.show?.()??true)&&t.at.some(p=>near(centre(p.x,p.y)))&&named(t.label))
+    const thing=who?undefined:g.story.things.find(t=>(t.show?.()??true)&&t.at.some(p=>near(centre(p.x,p.y)))&&called(t.label))
     if(thing?g.use(thing):who&&g.world.talkTo(who,()=>this.open(who.id)))return
     if(object&&/\b(look|examine|inspect|study|search|check|read)\b/.test(low))return void g.look(object.id)
     g.say('info','The Dungeon Master isn\'t here. Click on things to use them.')
+  }
+
+  /** Opening, taking, putting away, carrying and hiding, in the player's own words. Returns whether that is what they meant. */
+  private handle(low:string):boolean{
+    const g=this.game,b=g.bags,does=(why:string|null)=>{if(why)g.say('info',why.replace(/\.?$/,'.'));return true}
+    const stow=/\b(?:put|place|stow|stash|drop|store)\b(.*?)\b(?:in|into|inside)\b(.*)/.exec(low),into=stow&&g.objects.find(stow[2]),what=stow&&named(g.stash,stow[1])
+    if(what&&into?.kind.opens)return does(b.put(into.id,what))
+    if(/\b(hide|duck|crouch|take cover)\b/.test(low)){
+      const inside=/\b(in|into|inside)\b/.test(low),o=g.objects.find(low)
+      if(o)return does(g.hiding.hide(o.id,inside))
+      // Any place will do, so the nearest one that works is taken.
+      const near=g.objects.list(g.room).filter(o=>dist(o.at,g.leader)<8&&!g.hiding.poor(o,inside)).sort((a,b)=>dist(a.at,g.leader)-dist(b.at,g.leader))
+      let why:string|null='There is nothing here to hide '+(inside?'in':'behind')
+      for(const o of near)if(!(why=g.hiding.hide(o.id,inside)))break
+      return does(why)
+    }
+    if(/\b(put down|set down|drop|lay down|let go)\b/.test(low)){const n=named(g.stash,low);return n?does(b.drop(n)):b.held()?does(b.down()):false}
+    const take=/\b(?:take|grab|get|pick up|collect|loot|lift|carry)\b(.*?)(?:\b(?:from|out of|off)\b(.*))?$/.exec(low)
+    if(take){
+      const from=take[2]?g.objects.find(take[2]):undefined,o=g.objects.find(take[1])
+      if(from?.kind.opens&&!b.shut(from)){
+        const inside=from.open?g.objects.inside(from):[],n=named(inside,take[1])
+        return does(n||!from.open||/\b(all|everything)\b/.test(take[1])?b.take(from.id,n):'That isn\'t in there')
+      }
+      if(o&&!g.objects.claimed(o))return does(o.loose?b.take(o.id):/\b(loot|take everything)\b/.test(low)&&o.kind.opens?b.take(o.id):b.lift(o.id))
+      const open=g.objects.list(g.room).find(o=>o.open&&dist(o.at,g.leader)<9&&named(g.objects.inside(o),take[1]))
+      if(open)return does(b.take(open.id,named(g.objects.inside(open),take[1])))
+    }
+    const o=g.objects.find(low)
+    if(!o||g.objects.claimed(o))return false
+    if(/\b(pour|empty|drain|tip out)\b/.test(low)&&g.objects.pool(o))return does(b.pour(o.id))
+    if(!o.kind.opens)return false
+    if(/\b(close|shut)\b/.test(low))return does(b.close(o.id))
+    return /\b(open|search|rummage|loot|look (?:in|into|inside|through)|go through)\b/.test(low)&&does(b.open(o.id))
   }
 
   step(dt:number){

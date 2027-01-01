@@ -148,6 +148,14 @@ export function move(ctx:Context,c:Creature,path:Point[],stop=true) {
     if(falls()) return
   }
 }
+/** One object a turn can be handled for free. After that it takes an action. */
+export function handle(c:Creature) {
+  if(c.interaction) c.interaction--
+  else {
+    requireRule(c.action,'ACTION','Object interaction already spent')
+    c.action--
+  }
+}
 export function door(ctx:Context,c:Creature,at:Point,side?:'top'|'left') {
   const t=tile(ctx.s.board,at),id=(side==='top'?'h:':'v:')+key(at),edge=side?ctx.s.board.edges?.[id]:undefined
   if(side) {
@@ -157,11 +165,7 @@ export function door(ctx:Context,c:Creature,at:Point,side?:'top'|'left') {
     requireRule(t.door && cells(c).some(p=>feet(p,at)===5),'DOOR','Door must be adjacent')
     requireRule(!all(ctx.s).some(t=>!t.dead&&cells(t).some(p=>feet(p,at)===0)),'OCCUPIED','Occupied doorway')
   }
-  if(c.interaction) c.interaction--
-  else {
-    requireRule(c.action,'ACTION','Object interaction already spent')
-    c.action--
-  }
+  handle(c)
   if(edge?.kind==='door') {
     edge.open=!edge.open
     change(ctx,c,'door '+id,edge.open?'open':'closed')
@@ -204,6 +208,14 @@ export function cover(s:State,c:Creature,t:Creature) {
 }
 /** Close enough to touch, with no wall in between. */
 export const touches=(s:State,c:Creature,t:Creature)=>c===t||distance(c,t)<=5&&isFinite(cover(s,c,t))
+/** Whether furniture right next to this creature stands between it and whoever is looking. */
+export function screened(s:State,from:Creature,c:Creature) {
+  if(cover(s,from,c)<2) return false
+  const at=c.pos,dx=from.pos.x-at.x,dy=from.pos.y-at.y
+  for(let y=-1;y<=1;y++) for(let x=-1;x<=1;x++)
+    if((x||y)&&x*dx+y*dy>0&&(tile(s.board,{x:at.x+x,y:at.y+y}).cover??0)>=2) return true
+  return false
+}
 export function light(s:State,p:Point) {
   const base=tile(s.board,p).light??s.board.light
   if(base==='bright') return base

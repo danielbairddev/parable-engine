@@ -6,6 +6,8 @@ import type { Pt } from '../src/world'
 import type { Desk, Wish } from './desk'
 import { VERSION } from './version'
 
+import type { Hidden } from '../src/hiding'
+import type { Load } from '../src/objects'
 export type Player =
   | {op:'gentle'}
   | {op:'give'; from:string; to:string; item:string}
@@ -21,6 +23,22 @@ export type Player =
   | { op:'push'; id:string; to?:Pt }
   /** Throws something small at a square, or at whoever stands on it. In a fight all four take an action. */
   | { op:'throw'; id:string; to:Pt }
+  /** Opens a lid or goes through a shelf, and closes a lid. In a fight the first thing handled in a turn is free, the next takes an action. */
+  | { op:'open'|'close'; id:string }
+  /** Takes one thing, or everything, out of something open. Also picks a small thing up off the floor. */
+  | { op:'take'; id:string; item?:string }
+  /** Puts something from the bag into something open. */
+  | { op:'put'; id:string; item:string }
+  /** Tips out what sloshes in it. Takes an action. */
+  | { op:'pour'; id:string }
+  /** Picks up something too big for the bag, in both hands. */
+  | { op:'lift'; id:string }
+  /** Sets down what is in both hands. */
+  | { op:'down'; to?:Pt }
+  /** Puts something from the bag on the floor, or throws it. */
+  | { op:'lay'; item:string; to?:Pt } | { op:'hurl'; item:string; to:Pt }
+  /** Gets out of sight behind an object, or inside an empty barrel or crate. */
+  | { op:'hide'; id:string; inside?:boolean }
   | { op:'leave'|'retry'|'halt' }
   | { op:'choice'; index:number; title:string }
   | { op:'say'; text:string }
@@ -81,10 +99,11 @@ export type Maker = (g:Game)=>Story
 export type Extension = (game:Game,data:unknown,send:(cmd:Instruction)=>Result)=>unknown
 /** One object in the room the party is in. Its id works in look, smash, burn, douse, push and throw, and in the deeds for objects. */
 export interface Seen { id:string; name:string; material:string; ac:number; hp:number; max:number; squares:Pt[]; /** Pounds. */ weight:number;
-  /** On fire. */ burning?:true; /** What runs out when it breaks. */ holds?:string; /** Why the heroes can't move it. */ stuck?:string; broken?:true; /** Why it can't be broken. */ fixed?:string }
+  /** On fire. */ burning?:true; /** What runs out when it breaks. */ holds?:string; /** What is in it. The heroes only know once it is open. */ inside?:string[]; open?:true; /** Why the heroes can't move it. */ stuck?:string; broken?:true; /** Why it can't be broken. */ fixed?:string }
 export interface Snapshot {
   v:typeof VERSION; seq:number; room:string|null; rooms:Story['map']['names']; state:State
   party:Game['party']; npcs:Story['npcs']; orders:ReturnType<Game['town']['saveOrders']>
+  /** Where the party hides outside a fight, and how well. */ hidden?:Hidden; /** What heroes carry in both hands. */ carrying?:Record<string,Load>
   goals:string[]; objects:Seen[]; things:Omit<Story['things'][number],'use'|'show'>[]
   scene:Omit<NonNullable<Game['scene']>,'choices'> & {choices:{label:string;hint?:string}[]} | null
   owner:Wish[]; dispute?:Desk['dispute']; held?:string

@@ -2,6 +2,7 @@ import { abilities } from '../../rules-engine/src/index';
 import type { Admin } from './admin';
 import { itemName } from './combat';
 import type { Game } from './game';
+import { named } from './goods';
 import { ZONES } from './hazards';
 import { LIQUIDS } from './objects';
 import { centre, dist, square, type Pt } from './world';
@@ -48,6 +49,11 @@ export class Powers {
       case 'door': if (!g.story.door?.key) return 'there is no such door'; g.door(g.story.door.key, d.to === 'open'); return null;
       case 'show': { const who = n ?? g.party.find(b => b.id === d.who); if (!who || !d.text) return `nobody called "${d.who}" is here`; g.float(who, d.text, '#d9c9a3', 1.8); return null; }
       case 'break': { const o = g.objects.find(d.to || d.text || d.who); if (!o) return `there is no object "${d.to || d.text || d.who}" here`; if (o.broken) return `${o.id} is broken already`; if (o.fixed) return `${o.id} can't be broken: ${o.fixed}`; g.wreck(o.id); return null; }
+      case 'open': case 'close': { const o = g.objects.find(d.to || d.text || d.who); if (!o) return `there is no object "${d.to || d.text || d.who}" here`; if (o.broken || !o.kind.opens) return `${o.id} can't be opened`; if (d.do === 'open') g.bags.unlid(o.id, d.who || undefined); else { g.objects.mark(o.id, { open: undefined }); g.heard('lid'); } return null; }
+      case 'put': { const l = d.text.split(/\s*[,;\n]\s*/).filter(Boolean), o = g.objects.find(d.to), p = o?.kind.opens && !o.broken ? null : this.spot(d.to) ?? (o && centre(o.squares[0].x, o.squares[0].y)); if (!l.length) return 'put needs text: what it is'; if (!o && !p) return `there is no object or place "${d.to}" here`; for (const n of l) if (p) g.bags.lay(n, square(p)); else g.bags.stow(o!.id, n); g.observe('object', { id: o?.id ?? '', put: l, to: d.to }); return null; }
+      case 'take': { const o = g.objects.find(d.to || d.who); if (!o) return `there is no object "${d.to || d.who}" here`; if (o.loose) { g.bags.sweep(o.id); return null; } const have = g.objects.inside(o), n = d.text ? named(have, d.text) : undefined; if (!have.length || d.text && !n) return `${d.text ? `"${d.text}"` : 'nothing'} is in ${o.id}`.replace(/^("[^]*") is/, '$1 is not'); const left = [...have]; if (n) left.splice(left.indexOf(n), 1); g.objects.mark(o.id, { in: n ? left : [] }); return null; }
+      case 'drop': { const who = g.party.find(b => b.id === d.who || b.name.toLowerCase() === d.who.toLowerCase())?.id ?? Object.keys(g.bags.carried)[0]; if (!who || !g.bags.carried[who]) return 'nobody carries anything in their hands'; g.bags.release(who); return null; }
+      case 'reveal': if (!g.hiding.now) return 'nobody is hiding'; g.hiding.found(n?.name ?? (d.who || 'Somebody')); return null;
       case 'mend': { const w = d.to || d.text || d.who, all = /^all$/i.test(w), o = all ? undefined : g.objects.find(w); if (!all && !o) return `there is no object "${w}" here`; return g.built.mend(all ? Object.keys((g.flags.objects ?? {}) as object) : [o!.id]); }
       case 'burn': { const w = d.to || d.text || d.who, o = g.objects.find(w); if (o) { const why = g.hazards.ignite(o.id); return why && o.kind.light ? `${o.id} is a flame already. Use tip to knock it over, or burn the "x,y" it should reach` : why; } const p = this.spot(w); if (!p) return `there is no object or place "${w}" here`; g.hazards.put(square(p), 'fire', d.n || undefined); return null; }
       case 'douse': { const w = d.to || d.text || d.who; if (!w || /^all$/i.test(w)) { g.hazards.calm(); return null; } const o = g.objects.find(w), p = this.spot(w); if (p) g.hazards.calm(p); else if (o) g.hazards.douse(o.id); else return `there is no object or place "${w}" here`; return null; }

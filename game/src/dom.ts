@@ -1,5 +1,6 @@
 /** Small helpers for building the page. */
-import { portrait } from './art';
+import { canvasOf, portrait, sheets, sprites } from './art';
+import { good } from './goods';
 import type { Face } from './pictures';
 import iconsUrl from '../../art/game/icons.png?url';
 import facesUrl from '../../art/game/portraits.png?url';
@@ -15,6 +16,11 @@ export const face = (who: Face, cls = '') => {
   const url = portrait(who); return url ? make('span', { className: `face ${cls}`, style: `background:url("${url}") center/cover` }) : make('span', { className: `face unknown ${cls}` }, (who[0] ?? '?').toUpperCase());
 };
 export const icon = (i: number, cls = '') => i < 0 ? make('span', { className: `icon glyph ${cls}` }, i === -1 ? '?' : '☰') : make('span', { className: `icon ${cls}`, style: cell(iconsUrl, i, 4, 10) });
+/** A small thing as it looks in the bag. What nobody has drawn yet gets its first letter. */
+export const thumb = (name: string) => {
+  const art = good(name).art, s = sprites[`icon_${art}`] ?? sprites[`item_${art}`]; if (!s || !sheets[s.sheet]) return make('span', { className: 'thumb none' }, name.replace(/^(a|an|the)\s+/i, '')[0]?.toUpperCase() ?? '?');
+  const w = s.w ?? 32, h = s.h ?? 32, [c, g] = canvasOf(32, 32), k = Math.min(1, 32 / w, 32 / h); g.drawImage(sheets[s.sheet], s.x, s.y, w, h, Math.round(16 - w * k / 2), Math.round(16 - h * k / 2), w * k, h * k); c.className = 'thumb'; return c;
+};
 /** Words between stars are stressed. Line breaks are kept. */
 export const rich = (text: string) => text.split(/(\*[^*]+\*|\n)/).filter(Boolean).map(t => t === '\n' ? make('br') : /^\*.+\*$/.test(t) ? make('em', { textContent: t.slice(1, -1) }) : t);
 export const button = (label: string, run: () => void, o: { cls?: string; title?: string; disabled?: boolean; hint?: string; icon?: number } = {}) =>

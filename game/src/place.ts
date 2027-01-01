@@ -1,10 +1,11 @@
 /** What a place is made of. Campaign maps are written with these types. */
 import type { Board } from '../../rules-engine/src/index';
-import type { Material, Size } from './objects';
+import type { Liquid, Material, Size } from './objects';
 
 export interface Prop {
   id?: string; sprite: string;
-  /** What it is, for a thing that was thought up while playing. */ like?: { name?: string; of?: Material; size?: Size; about?: string };
+  /** What it is, for a thing that was thought up while playing. */ like?: { name?: string; of?: Material; size?: Size; about?: string; opens?: 'lid' | 'shelf'; holds?: Liquid; weak?: boolean; light?: boolean };
+  /** What is in it. Without this it holds whatever such a thing usually does. */ in?: string[]; /** Nothing runs out of it. */ dry?: boolean;
   /** Where its feet are, in squares. */
   x: number; y: number;
   /** Something to sit on: whoever is in its square is drawn on top of it. */ seat?: boolean;

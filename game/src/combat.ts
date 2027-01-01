@@ -76,7 +76,7 @@ export function actionsFor(s: State, id: string): Action[] {
     if (condition(c, 'prone')) add({ key: 'stand', label: 'Stand up', icon: 38, cost: 'free', aim: 'now', group: 'move', range: 0, tip: 'Costs half your movement.', bad: c.moved > speed(c) / 2 && 'Not enough movement left', make: () => ({ type: 'stand', actor }) });
     plain('dash', 'Dash', 16, `Move another ${speed(c)} ft this turn.`, cunning); plain('disengage', 'Disengage', 17, 'Your movement provokes no attacks this turn.', cunning);
     plain('dodge', 'Dodge', 18, 'Attacks against you have disadvantage until your next turn.');
-    plain('hide', 'Hide', 19, 'Slip out of sight. Only works where no enemy can see you.', cunning);
+    plain('hide', 'Hide', 19, 'Slip out of sight. Only works where no enemy can see you, such as behind something big. Right click a barrel or a table and choose Hide behind to walk there first.', cunning);
     if (foes.some(t => t.hidden)) plain('search', 'Search', 39, 'Look for hidden enemies.');
     add({ key: 'help', label: 'Help', icon: 20, cost: 'action', aim: 'foe', group: 'move', range: 5, tip: 'Distract an enemy next to you. A friend\'s next attack against it has advantage.', make: ([t]) => ({ type: 'help', actor, target: t }) });
     add({ key: 'shove', label: 'Shove', icon: 21, cost: 'action', aim: 'foe', group: 'move', range: 5, tip: 'Knock an enemy next to you to the floor. Athletics against its Athletics or Acrobatics.', make: ([t]) => ({ type: 'shove', actor, target: t }) });

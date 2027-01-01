@@ -1,7 +1,7 @@
 import {all,active,add,get,mod,current,remove,change,condition,requireRule,effect} from './model'
 import type {Context,Creature,Command} from './model'
 import {roll,d20,check,contest,passive,sources} from './dice'
-import {speed,distance,sear,sees,sizeRank,stepCost,thrust,touches} from './grid'
+import {speed,distance,screened,sear,sees,sizeRank,stepCost,thrust,touches} from './grid'
 import {advance,deathSave,stabilize,stopConcentration} from './health'
 export function cleanup(ctx:Context) {
   const s=ctx.s
@@ -133,7 +133,7 @@ export function maneuvers(ctx:Context,c:Creature,cmd:Command) {
       break
     case 'hide': {
       const foes=all(s).filter(t=>active(t)&&t.team!==c.team)
-      requireRule(!foes.some(t=>sees(s,t,c) && !(c.features.includes('Naturally Stealthy')&&all(s).some(a=>
+      requireRule(!foes.some(t=>sees(s,t,c) && !screened(s,t,c) && !(c.features.includes('Naturally Stealthy')&&all(s).some(a=>
         a!==c&&a.team===c.team&&sizeRank(a)>sizeRank(c)&&distance(a,c)<=5&&distance(t,a)<distance(t,c)))),'SEEN','In plain sight')
       spend(c,c.bonus&&c.features.includes('Cunning Action')?'bonus':'action')
       const value=check(ctx,c,'stealth',null,false,{adv:c.features.includes('Lair Stealth')&&tile(s.board,c.pos).lair?['Lair']:[],dis:[]}).total

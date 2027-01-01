@@ -38,14 +38,14 @@ export const portrait = (look: string) => { const name = [look, ...tails(look)].
 
 // ---- Stand-ins ----
 /** A paper figure on a little wooden foot, or a paper tile for a thing, with the first letter of its name. */
-function card(name: string, person: boolean, flat = false, wide = 1) {
-  const w = person ? 20 : wide * 24, h = person ? 32 : flat ? 18 : 25, [c, g] = canvasOf(w, h), box = (x: number, y: number, bw: number, bh: number, color: string) => { g.fillStyle = color; g.fillRect(x, y, bw, bh); }, INK = 'rgb(30,18,32)', bottom = person ? h - 4 : h;
+function card(name: string, person: boolean, flat = false, wide = 1, small = false) {
+  const w = small ? 13 : person ? 20 : wide * 24, h = small ? 13 : person ? 32 : flat ? 18 : 25, [c, g] = canvasOf(w, h), box = (x: number, y: number, bw: number, bh: number, color: string) => { g.fillStyle = color; g.fillRect(x, y, bw, bh); }, INK = 'rgb(30,18,32)', bottom = person ? h - 4 : h;
   box(1, 0, w - 2, bottom, INK); box(0, 1, w, bottom - 2, INK); box(1, 1, w - 2, bottom - 2, '#b89a6a'); box(2, 2, w - 4, bottom - 4, '#e4cf9c'); box(2, 2, w - 4, 1, '#f3e4bc'); box(2, bottom - 4, w - 4, 2, '#cdb27c');
   if (person) { box(1, h - 5, w - 2, 5, INK); box(2, h - 4, w - 4, 2, '#8a5a34'); box(2, h - 2, w - 4, 1, '#5f3b24'); }
-  const [l, t] = canvasOf(16, 16); t.font = '700 15px Georgia, serif'; t.textAlign = 'center'; t.textBaseline = 'middle'; t.fillText((name.match(/[a-z]/i)?.[0] ?? '?').toUpperCase(), 8, 9); const a = t.getImageData(0, 0, 16, 16), [r, gr, b] = [74, 44, 40];
+  const [l, t] = canvasOf(16, 16); t.font = `700 ${small ? 10 : 15}px Georgia, serif`; t.textAlign = 'center'; t.textBaseline = 'middle'; t.fillText((name.match(/[a-z]/i)?.[0] ?? '?').toUpperCase(), 8, 9); const a = t.getImageData(0, 0, 16, 16), [r, gr, b] = [74, 44, 40];
   for (let i = 0; i < a.data.length; i += 4) { const on = a.data[i + 3] > 110; a.data.set([r, gr, b, on ? 255 : 0], i); } t.putImageData(a, 0, 0); g.drawImage(l, Math.round(w / 2 - 8), Math.round(bottom / 2 - 8)); return c;
 }
-const put = (key: string, name: string, person: boolean, flat?: boolean, wide?: number) => { hang(key, card(name, person, flat, wide)); cards.add(key); };
+const put = (key: string, name: string, person: boolean, flat?: boolean, wide?: number) => { hang(key, card(name.replace(/^item_/, ''), person, flat, wide, name.startsWith('item_'))); cards.add(key); };
 /** Something close, such as the plain dog for a shaggy one, is better than paper. Its own picture still replaces it when it comes. */
 const lent = new Map<string, string>(), lend = (key: string, from: string) => { sprites[key] = sprites[from]; cards.delete(key); lent.set(key, from); };
 const waiting = (key: string) => !(key in sprites) || cards.has(key);

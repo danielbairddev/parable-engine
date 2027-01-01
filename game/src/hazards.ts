@@ -50,9 +50,11 @@ export class Hazards {
   /** Something runs out over the nearest open squares. */
   spill(from: Pt[], of: Liquid, n: number) {
     const W = this.game.world, seen = new Set<string>(), todo = from.filter(p => W.open(p.x, p.y)), key = (p: Pt) => `${p.x},${p.y}`; if (!todo.length) todo.push(...from.flatMap(p => W.beside(p.x, p.y)).slice(0, 1)); todo.forEach(p => seen.add(key(p)));
-    this.game.heard('splash'); for (let i = 0; i < todo.length && i < n; i++) { const p = todo[i]; this.pour(p, of); if (i < 3 && !this.game.options.instant) this.game.fx.push({ kind: 'splash', x: p.x + 0.5, y: p.y + 0.5, look: of, color: '', age: 0, life: 0.45 }); for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) { const q = { x: p.x + dx, y: p.y + dy }; if (!seen.has(key(q)) && W.steps(p.x, p.y, dx, dy)) { seen.add(key(q)); todo.push(q); } } }
+    this.game.heard('splash'); for (let i = 0; i < todo.length && i < n; i++) { const p = todo[i]; this.pour(p, of); if (wet(of)) this.soak(p); if (i < 3 && !this.game.options.instant) this.game.fx.push({ kind: 'splash', x: p.x + 0.5, y: p.y + 0.5, look: of, color: '', age: 0, life: 0.45 }); for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) { const q = { x: p.x + dx, y: p.y + dy }; if (!seen.has(key(q)) && W.steps(p.x, p.y, dx, dy)) { seen.add(key(q)); todo.push(q); } } }
     if (of === 'oil') this.settle(todo.slice(0, n));
   }
+  /** A puddle can't run under a table, but it laps at its feet: that is enough to put it out. */
+  private soak(p: Pt) { const g = this.game, hot = g.objects.burning.filter(k => { const o = g.objects.get(k); return !!o && this.touching([p], o.squares); }); if (!hot.length) return; for (const k of hot) this.douse(k); this.set(p, 'smoke', 12); }
   /** Oil goes up all at once, as far as the puddle reaches. */
   private flare(s: Pt) {
     const todo = [s], lit = new Set<Zone>(); while (todo.length) { const p = todo.pop()!; for (const z of this.zones) if (z.kind === 'oil' && !lit.has(z) && Math.abs(z.x - p.x) + Math.abs(z.y - p.y) <= 1) { lit.add(z); todo.push(z); } }

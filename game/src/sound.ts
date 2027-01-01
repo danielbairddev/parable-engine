@@ -73,6 +73,8 @@ export class Sound {
       case 'flare': N(300, 1400, 0.5, 0.5, 'lowpass'); N(2200, 700, 0.5, 0.16, 'bandpass', 1, 0.1); for (let i = 0; i < 5; i++) N(2600 + Math.random() * 1500, 900, 0.03, 0.3, 'bandpass', 3, 0.25 + i * 0.11 + Math.random() * 0.05); break;
       case 'hiss': N(7000, 2600, 0.7, 0.28, 'highpass'); N(1800, 500, 0.5, 0.12, 'bandpass', 1, 0.05); break;
       case 'splash': N(1500, 300, 0.3, 0.4, 'lowpass'); for (let i = 0; i < 6; i++) T(500 + Math.random() * 500, 900 + Math.random() * 500, 0.06, 0.06, 'sine', 0.1 + i * 0.06 + Math.random() * 0.03); break;
+      case 'lid': N(420, 190, 0.16, 0.32, 'lowpass'); T(150, 105, 0.14, 0.12, 'sawtooth', 0.04); break;
+      case 'bag': N(1700, 700, 0.14, 0.18, 'bandpass', 1); N(900, 400, 0.08, 0.14, 'lowpass', 1, 0.08); break;
       case 'drag': N(350, 220, 0.55, 0.3, 'lowpass'); break;
       case 'fight': T(98, 96, 0.9, 0.3, 'sawtooth'); T(147, 145, 0.9, 0.2, 'sawtooth'); N(140, 50, 0.4, 0.9, 'lowpass'); break;
       case 'win': [392, 523, 659, 784].forEach((f, i) => T(f, f, 0.45, 0.12, 'triangle', i * 0.12)); break;

@@ -4,7 +4,7 @@ The game runs in a Node host. Browsers show it and send what the players do. The
 
 ## Start it
 
-In `game/`:
+`./setup.sh` in the folder above does everything below. By hand, in `game/`:
 
 - `npm run dev` starts the host (port 5200) and the page (http://127.0.0.1:5199). `watch.html` shows what the DM sees and does.
 - `npm run dm` starts the DM in a second terminal. `npm run dm:login` connects a provider once. Settings and sessions stay in `local/`, which Git ignores. `PARABLE_MODEL=provider/model` picks a model.
@@ -47,6 +47,10 @@ Types are in `host/protocol.ts`. The ones a DM needs most:
 | `{"op":"law","law":{"id":"frogs","every":2,"source":"function tick(world){…}"}}`, `{"op":"drop","id":"frogs"}` | A rule that runs by itself. It gets the state, its `memory` and the events since last time, and returns `{commands, memory}` or a list of commands |
 | `{"op":"smash","id":"barrel@27,9"}`, `{"op":"look","id":"…"}` | The leader walks up to an object and hits it until it breaks, or takes a look. In a fight a smash is one attack by the hero whose turn it is |
 | `{"op":"burn","id":"…"}`, `{"op":"douse","id":"…"}`, `{"op":"push","id":"…","to":{"x":10,"y":7}}`, `{"op":"throw","id":"…","to":{"x":12,"y":7}}` | The leader walks up and does it, if it can be done. A push is one square. In a fight each takes the action of the hero whose turn it is, and throwing at somebody is an attack |
+| `{"op":"open","id":"…"}`, `close`, `{"op":"take","id":"…","item":"…"}`, `{"op":"put","id":"…","item":"…"}`, `{"op":"pour","id":"…"}` | The leader walks up, opens or closes it, and takes things out or puts something from the bag in. `take` without an item takes everything, and picks up a small thing from the floor. `pour` tips out what sloshes in it |
+| `{"op":"lift","id":"…"}`, `{"op":"down","to":{"x":10,"y":7}}` | The leader picks up something too big for the bag, in both hands, and sets it down. It is set down by itself when a fight needs the hands |
+| `{"op":"lay","item":"…","to":{"x":10,"y":7}}`, `{"op":"hurl","item":"…","to":{"x":12,"y":7}}` | Puts something from the bag on the floor, or throws it. A flask of oil breaks where it lands |
+| `{"op":"hide","id":"…","inside":true}` | The party gets out of sight behind an object, or the leader climbs into an empty barrel or crate. Not while somebody is looking. Everybody rolls Stealth |
 | `{"op":"option","id":"…"}` | Pick a prepared line in the open conversation, when the player's own words come down to it. Prepared lines take the job and pay the reward |
 | `{"op":"read"}`, `write`, `commit`, `revert`, `reload` | Work on the source |
 
@@ -66,6 +70,8 @@ To answer somebody in a conversation, use the `say` deed with the person the `in
 - `burn`: to an object or a place, and it is on fire. `douse`: to an object, a place or `all`. `spill`: to an object or a place, text `water`, `ale`, `wine`, `oil`, `acid` or `blood`, n squares. Without text it is what the object holds.
 - `tip`: knocks something over, and is the one to use when a brazier is kicked or a barrel is pushed over: `{"do":"tip","to":"<brazier id>","text":"36,12"}`. To an object, text a place or `"x,y"` it falls toward. A brazier throws its coals up to three squares that way and goes out, and they find oil close to that spot. A barrel empties itself.
 - `move`: who an object, to a place or `"x,y"`. Only missing floor and people stop it. `throw`: who a person or hero, text an object, to a place or somebody. Whoever stands there makes a Dexterity save against n, 12 if left out, or takes a hit.
+- `open`, `close`: to an object. `put`: text one or more things with commas, to an object that opens, or to a place to lay them on the floor. Anything can be put somewhere, also things the game has never heard of. `take`: to an object, text the thing. Without text it is everything.
+- `drop`: who a hero, whose hands are empty from then on. `reveal`: who finds the party where it hides.
 - `find`: text, something the heroes now carry. `lose`: who, text, n.
 - `command`: text, one of the short admin commands.
 - `build`: see below.
@@ -77,6 +83,12 @@ Everything that stands, lies or hangs in a room is an object: barrels, tables, w
 Nothing is written for one barrel in particular. Armour class comes from the material and hit points from the size, by the rules for objects. Poison and psychic damage do nothing to them. What breaks leaves pieces on its squares, which are difficult ground from then on, and opens the way. A broken torch or brazier goes dark. Attacks and damage in a fight can target an object as `obj:` and its id.
 
 `weight` is in pounds. `holds` is what runs out when it breaks: ale from barrels, water from buckets, lamp oil from pots. `stuck` says why the heroes can't move it. `burning` means it is on fire.
+
+Barrels, crates, chests, sacks, shelves and the like open. `inside` lists what is in them: you see it always, the heroes once it is `open`. What breaks or is thrown scatters what was in it. Small things on the floor are objects too. `carrying` in the state says which hero has what in both hands. Anything with `opens` can be searched, so decide what is in it before they look, or add it with `put` when they do. In the adventure's own rooms a container is empty unless the adventure says otherwise.
+
+`hidden` in the state means the party is out of sight: `at` which object, `inside` or behind it, and `scores` with everybody's Stealth. Somebody who searches must beat the middle one: half the group carries the other half, as in any group check. People who walk round to where they can see find them without a roll. Wardens look around, leave when they find nobody, and come back.
+
+In a fight, opening, taking and putting away share one free interaction a turn. The next one takes the action.
 
 Fire and spills move in rounds of six seconds and follow the same rules for everybody. Wood, cloth and straw burn, lose 1d6 hit points a round and end as charcoal. Fire may spread to what stands right next to it, up to eight things at a time, and runs through spilled oil at once. An open flame standing in oil lights it. Water, ale and wine put it out. Flames and acid hurt whoever steps in, people walk around them, and oil and frost are slow going. Fire gives light. What lies on the floor is in `flags.zones`, each with a square, a kind and the time by the rules' clock when it is gone. A thrown or knocked over brazier or torch lights what it lands on.
 
@@ -95,20 +107,20 @@ With `room` empty, x and y are the same squares as in the state. If a square is 
 
 - `{"make":"room","id","name","about","from","side","way","w","h","floor","light","lock","furniture","enter"}`: a new place. `from` is the thing, place or `"x,y"` it opens from. `side` is n, e, s, w or `""`. `way` is `door`, `gap` or `passage`. `furniture` is `[{"item","x","y"}]`. `enter` is a list of deeds for the first visit.
 - `{"make":"thing","id","label","room","x","y","item","text","about","options"}`: something to use. `options` is `[{"label","stat","dc","need","win","lose","then","or"}]`.
-- `{"make":"prop","item","room","x","y"}`, `{"make":"clear","room","x","y"}`, `{"make":"edge","room","x","y","side","as"}` with as `wall`, `gap` or `door`, and `{"make":"remove","id"}`.
+- `{"make":"prop","item","room","x","y"}`, `{"make":"clear","room","x","y"}`, `{"make":"edge","room","x","y","side","as"}` with as `wall`, `gap` or `door`, and `{"make":"remove","id"}`. A prop can have `inside`, a list of what is in it.
 - `{"make":"person","id","name","look","role","hello","room","x","y"}`: somebody who was already there.
 
 Items with a picture: barrel, crate, crates, sacks, kegs, shelf, bookcase, table, bench, counter, desk, chest, open_chest, well, weapon_rack, rubble_heap, wood_pile, brazier, stool, chair, pot, bucket, sack, straw, rubble, scrap, rug, blood, ash, scorch, cobweb, bottle, broken_glass, hammer, pick, dust, torch, banner, window, chains, slate, bottles, door.
 
 ## New pictures
 
-**Nothing has to wait for a picture.** Any other item or look can be named, such as `grand_piano` or `dog`. It is real at once: people walk round it, and it can be hit, pushed and burnt. On the screen it is a paper stand-in with its name, and its picture is requested in `../art/wanted/list.local.json`. So describe it well: that is all the artist gets. A made-up item can also have `label`, `of` (wood, metal, stone, glass, clay, cloth or straw), `size` (tiny, small, medium or large), `wide` (1 to 3 squares), `flat` (true if people walk over it) and `about`. For a person or animal, `role` says what it looks like: `"a shaggy brown dog with one white ear"`.
+**Nothing has to wait for a picture.** Any other item or look can be named, such as `grand_piano` or `dog`. It is real at once: people walk round it, and it can be hit, pushed and burnt. On the screen it is a paper stand-in with its name, and its picture is requested in `../art/wanted/list.local.json`. So describe it well: that is all the artist gets. A made-up item can also have `label`, `of` (wood, metal, stone, glass, clay, cloth or straw), `size` (tiny, small, medium or large), `wide` (1 to 3 squares), `flat` (true if people walk over it), `opens` (`lid` or `shelf`) and `about`. For a person or animal, `role` says what it looks like: `"a shaggy brown dog with one white ear"`.
 
 A PNG saved as `../art/wanted/<name>.png` appears in the running game within seconds, without a restart or a refresh. `../art/wanted/README.md` has the rules for drawing one.
 
 ## Events
 
-Every event is `{v, seq, at, kind, data}`. Nothing is left out, and a reader that falls behind continues from its last `seq`. Common kinds: `intent` (typed by a player, with `to` in a conversation and `about` when it answers an objection), `owner`, `released` (a pause ended), `assault`, `fight`, `rules`, `room`, `move`, `speech`, `log`, `scene`, `dialogue`, `notice`, `object` (looked at, hit, broken, moved, thrown, mended, set on fire or put out), `state`, `input` and `result` (every command and how it went), `agent` (the DM's own reports). Countdowns alone never cause a `state` event.
+Every event is `{v, seq, at, kind, data}`. Nothing is left out, and a reader that falls behind continues from its last `seq`. Common kinds: `intent` (typed by a player, with `to` in a conversation and `about` when it answers an objection), `owner`, `released` (a pause ended), `assault`, `fight`, `rules`, `room`, `move`, `speech`, `log`, `scene`, `dialogue`, `notice`, `object` (looked at, hit, broken, moved, thrown, mended, set on fire, put out, opened, filled, emptied or carried), `hidden` (the party hides, or `over`), `state`, `input` and `result` (every command and how it went), `agent` (the DM's own reports). Countdowns alone never cause a `state` event.
 
 ## Changing the code
 
