@@ -7,9 +7,15 @@ import { setTimeout as delay } from 'node:timers/promises'
 export const local=process.env.PARABLE_LOCAL?pathToFileURL(process.env.PARABLE_LOCAL+'/'):new URL('../local/',import.meta.url)
 export async function request(route,commands,signal){
   const {port,token}=JSON.parse(readFileSync(new URL('table.json',local),'utf8'))
-  const response=await fetch('http://127.0.0.1:'+port+'/dm/'+route,{
+  const ask=()=>fetch('http://127.0.0.1:'+port+'/dm/'+route,{
     headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
     ...(commands?{method:'POST',body:JSON.stringify({v:1,commands})}:{}),signal})
+  // A kept connection can close just as it is used again. Reading twice is harmless, but commands might count twice.
+  const response=await ask().catch(async e=>{
+    if(signal?.aborted||commands&&e.cause?.code!=='ECONNREFUSED')throw e
+    await delay(300)
+    return ask()
+  })
   if(!response.ok)throw Error(await response.text())
   return route.startsWith('events')?response.body:response.json()
 }
