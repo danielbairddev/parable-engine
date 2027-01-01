@@ -63,7 +63,7 @@ test('seed 98317: 12000 mixed values through the worker boundary and 1200 guest 
   function inspect(result:Result) {
     if(!result.ok) {refused++;return}
     accepted++
-    if(!result.actions||result.actions.length>8||!result.actions.every(verify)) throw Error(JSON.stringify(result))
+    if(!result.actions||!result.actions.every(verify)) throw Error(JSON.stringify(result))
     if(JSON.stringify(JSON.parse(JSON.stringify(result)))!==JSON.stringify(result)) throw Error('Not JSON')
   }
   try {

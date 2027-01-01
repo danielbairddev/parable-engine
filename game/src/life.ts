@@ -1,11 +1,5 @@
-/**
- * Idle life. Every resident follows a small script, run in a sandbox (see ../../npc-scripts). A script only ever asks for simple
- * actions, such as "walk to the bar" or "wait". This file carries them out, one at a time, by the same rules as everyone else.
- * The dungeon master can write new scripts. Nobody follows one before it has been rehearsed.
- */
-import { extractCode, repairRequest, Routines, tryScript, writingGuide, type Action, type Entity, type Landmark, type Notice, type Runner, type SavedRoutines, type View } from '../../npc-scripts/src/index';
+import { Routines, type Action, type Entity, type Landmark, type Notice, type Runner, type SavedRoutines, type View } from '../../npc-scripts/src/index';
 import { Chatter } from './chatter';
-import type { Message } from './dm';
 import type { Game } from './game';
 import { centre, dist, square, type Npc, type Pt } from './world';
 
@@ -13,8 +7,6 @@ import { centre, dist, square, type Npc, type Pt } from './world';
 export interface Place { id: string; name: string; kind: string; x: number; y: number; look: Pt; about?: string }
 export interface Routine { id: string; source: string }
 export interface SavedLife { routines: SavedRoutines; base: Record<string, string>; clock: number; wishes?: Record<string, string> }
-/** Asks the model for code. */
-export type Write = (messages: Message[], signal: AbortSignal) => Promise<string>;
 
 /** How many of a script's seconds pass in one real second. Waiting two minutes at a vat takes 12 seconds. */
 const SCALE = 10, PACE = { stroll: 1.2, walk: 1.8, run: 3.2 }, DIRS = { north: 'up', south: 'down', east: 'right', west: 'left' } as const, WAYS = { up: 'north', down: 'south', right: 'east', left: 'west' } as const;
@@ -23,14 +15,14 @@ interface Doing { action: Action; left: number; started: boolean; sought: number
 
 export class Life {
   readonly chatter: Chatter; readonly routines: Routines; private doing = new Map<string, Doing>(); private base: Record<string, string>; private clock: number; private now = 0;
-  private met = new Map<string, number>(); private spoke = new Map<string, number>(); private lastWord = -99; private near = new Set<string>(); private fought = false;
+  private met = new Map<string, number>(); private spoke = new Map<string, number>(); private lastWord = -99; private near = new Set<string>(); private fought = false; private nextBark = 18;
   /** What the dungeon master was last asked to change about somebody. */
   wishes: Record<string, string>;
   /** Off: nobody mutters or waves. */
   chatty = true;
 
   constructor(private game: Game, readonly runner: Runner, save?: SavedLife) {
-    this.chatty = game.life?.chatty ?? true; this.chatter = new Chatter(game); this.chatter.write = game.life?.chatter.write ?? null;
+    this.chatty = game.life?.chatty ?? true; this.chatter = new Chatter(game);
     this.routines = new Routines(runner, save?.routines, 7); this.base = { ...save?.base }; this.clock = save?.clock ?? 0; this.wishes = { ...save?.wishes };
     for (const n of game.world.npcs) this.refresh(n);
     game.world.driver = (c, dt) => this.drive(c, dt); game.life = this;
@@ -72,7 +64,13 @@ export class Life {
       if (this.fought && g.roomAt(n) === g.room) this.notice(n, { kind: 'fight', ...square(L) });
       if (this.routines.pending(n.id)) this.routines.tick(this.now, this.view(n));
     }
-    this.fought = false; this.chatter.tick(dt);
+    this.fought = false; this.chatter.tick(dt); this.bark(dt);
+  }
+  /** Now and then somebody nearby says something to nobody in particular. */
+  private bark(dt: number) {
+    const g = this.game; if (!this.chatty || g.fighting || g.scene || g.talking || (this.nextBark -= dt) >= 0) return; this.nextBark = 35 + Math.random() * 35;
+    const near = g.world.npcs.filter(n => !n.down && !g.town.busy(n.id) && !this.chatter.talking.includes(n.id) && this.watched(n) && dist(n, g.leader) < 7), n = near[Math.floor(Math.random() * near.length)], lines = (n && g.story.barks?.(n.id)) ?? [];
+    if (lines.length) this.say(n, lines[Math.floor(Math.random() * lines.length)]);
   }
   /** Called when a fight breaks out. Whoever is in the room reacts to it afterwards. */
   fight() { this.fought = true; }
@@ -126,32 +124,12 @@ export class Life {
     this.lastWord = this.now; this.spoke.set(n.id, this.now); this.game.bubble(n.id, text);
   }
 
-  // ---- New scripts from the dungeon master ----
-  /** Writes, rehearses and installs a new routine. Returns what happened, in words. */
-  async rewrite(id: string, wish: string, write: Write, signal: AbortSignal): Promise<{ ok: boolean; said: string }> {
-    const n = this.game.world.npcs.find(n => n.id === id); if (!n || !this.base[id]) return { ok: false, said: `Nobody called "${id}" has a routine.` };
-    const v = this.view(n), base = this.base[id], room = this.game.roomAt(n.home), m = this.game.story.map, blocked: Pt[] = [];
-    // Everything outside this person's own room counts as a wall during the rehearsal, and so does whatever must stay clear.
-    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (m.rooms[y * m.w + x] !== room || !this.game.world.open(x, y) || this.game.world.keepClear(x, y)) blocked.push({ x, y });
-    const about = new Map((this.game.story.places ?? []).map(p => [p.id, p.about])), places: Landmark[] = v.places.map(({ distance: _, ...p }) => ({ ...p, description: about.get(p.id) }));
-    const people = v.people.map(({ distance: _, ...p }) => p), home = places[0], npc = { id: v.id, name: v.name, facing: v.facing, home: v.home, work: v.work, x: home.x, y: home.y };
-    const scene = { npc, places, people, blocked, width: m.w, height: m.h, day: 1, hour: 8, seed: 11, notices: people.filter(p => p.kind === 'party').slice(0, 1).map(p => ({ at: 900, notice: { kind: 'party' as const, who: p.id, x: p.x, y: p.y } })) };
-    const role = this.game.story.people[id]?.role ?? 'a resident', ask: Message[] = [{ role: 'system', content: 'You are the dungeon master of a fantasy game and write short, safe behaviour scripts for its residents.' },
-      { role: 'user', content: `${writingGuide(npc, scene)}\n\nWHO ${n.name} is ${role}.\nWHAT THE DUNGEON MASTER WANTS ${JSON.stringify(wish.slice(0, 400))}\nIt is always daytime. Keep the script under 40 lines, visit at least three places, and speak rarely.` }];
-    let why = 'the model gave no script';
-    for (let round = 0; round < 3; round++) {
-      const source = extractCode(await write(ask, signal)); signal.throwIfAborted();
-      if (!source) continue;
-      const seen = await tryScript(this.runner, source, scene, 6); signal.throwIfAborted();
-      const wrong = [...seen.errors, ...seen.warnings, ...(seen.visited.length < 2 ? ['The character never goes anywhere.'] : [])];
-      if (!wrong.length) {
-        if (this.base[id] !== base || this.game.life !== this) return { ok: false, said: `The story moved on, so ${n.name} keeps the new routine.` };
-        this.routines.install(id, `dm:${id}:${Date.now().toString(36)}`, source); this.routines.start(id); this.doing.delete(id); this.wishes[id] = wish;
-        return { ok: true, said: `${n.name} has a new routine. It passed a six-hour rehearsal and visits ${seen.visited.length} places.` };
-      }
-      why = wrong.map(e => typeof e === 'string' ? e : e.message).join(' ').slice(0, 300);
-      ask.splice(2, ask.length, { role: 'assistant', content: source }, { role: 'user', content: repairRequest(source, wrong) });
-    }
-    return { ok: false, said: `${n.name} keeps the old routine. The new script failed its rehearsal: ${why}` };
+  install(id: string, source: string) {
+    if (!this.game.world.npcs.some(n => n.id === id)) throw new Error('Unknown resident ' + id);
+    const key = 'dm:' + id + ':' + Date.now().toString(36);
+    this.base[id] ??= key;
+    this.routines.install(id, key, source);
+    this.routines.start(id);
+    this.doing.delete(id);
   }
 }

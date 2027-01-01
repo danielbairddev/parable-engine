@@ -25,6 +25,16 @@ export const monsters:Record<string,MonsterData>={
     scores:[2,11,9,2,10,4],features:['Keen Smell'],
     attacks:{bite:{name:'Bite',hit:0,dice:{n:0,sides:1,bonus:1},damage:'piercing'}}}
 }
+export type Sheet = Partial<Omit<Creature,'id'|'pos'|'team'>>
+
+/** A stat block supplies the defaults. The sheet may customize any combat field.
+ * Copy both layers so later changes to gear, spells and effects cannot leak to the caller. */
+export function resident(data:MonsterData,id:string,pos:Point,team:string,sheet:Sheet={}):Creature {
+  const base=monster(data,id,copy(pos),team)
+  const additions=copy(sheet)
+  return {...base,...additions,id,team,pos:copy(pos),maxHp:additions.maxHp??additions.hp??base.maxHp}
+}
+
 export function monster(kind:string|MonsterData,id:string,pos:Point,team='monsters') {
   const data=typeof kind==='string'?monsters[kind]!:kind
   const {scores, ...stats}=copy(data)

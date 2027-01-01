@@ -1,5 +1,5 @@
 export {visibleTo,distance,speed,cover,sight,sees,budget,light,between,touches,cells} from './grid'
-export {monster,monsters,items,type MonsterData} from './monsters'
+export {resident,type Sheet,monster,monsters,items,type MonsterData} from './monsters'
 export {hero,weapons,spells,armors,type Role} from './content'
 export {castingMod,spellAttack,spellDC} from './magic'
 export {ac} from './attack'

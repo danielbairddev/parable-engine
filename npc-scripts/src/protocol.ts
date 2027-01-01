@@ -1,5 +1,5 @@
 import type {Input, Result} from './types'
-export type Request = { source: string, input: Input, memoryBytes: number, interruptLimit: number }
+export type Request = { source: string, input?: Input, world?: string, memoryBytes: number, interruptLimit: number }
 export type Reply = {type:'ready'} | {type:'result', result:Result, retire:boolean,wasmBytes?:number}
 export interface Port {
   send(request:Request):void

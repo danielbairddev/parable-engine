@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Behind the Screen · Parable</title>
+<link rel="stylesheet" href="/src/watch.css">
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="34" height="38" viewBox="0 0 36 40" aria-hidden="true"><path d="M18 2 34 11V29L18 38 2 29V11Z M18 2 6 27 30 27Z M6 27 2 11 18 14 34 11 30 27 18 38 M18 14V2"/></svg>Parable</div>
+  <i></i>
+  <span class="mode">Dungeon Master</span>
+  <a href="./">Return to game <span>↗</span></a>
+</header>
+<main>
+ <section class="heading">
+   <div><h1>Behind the Screen</h1><p id="campaign">Joining the table…</p></div>
+   <div class="status"><span id="link">Connecting</span><span id="agent">Waiting for OpenCode</span></div>
+ </section>
+ <section class="spread">
+  <div class="world">
+   <section class="panel">
+    <div class="head"><h2 id="room">Table view</h2><span id="turn"></span></div>
+    <div class="vista"><iframe src="./?spectator" tabindex="-1" title="Live view of the party"></iframe></div>
+    <div id="party"></div>
+    <p id="goal" hidden></p>
+   </section>
+   <section class="panel senses">
+    <div class="head"><h2>World events</h2><label><input type="checkbox" id="moves"> Include movement</label></div>
+    <div id="events" class="entries"></div>
+   </section>
+  </div>
+  <section class="panel work">
+    <div class="head"><h2>DM activity</h2><span class="provider">OpenCode</span></div>
+    <section id="offline" hidden>
+     <h3>The table is running on its own.</h3>
+     <p>Start the DM in a second terminal inside <code>game/</code>.</p>
+     <code class="cmd">npm run dm</code>
+    </section>
+    <div id="activity" class="entries" aria-live="polite"></div>
+  </section>
+ </section>
+</main>
+<script type="module" src="/src/watch-view.ts"></script>
+</body>
+</html>

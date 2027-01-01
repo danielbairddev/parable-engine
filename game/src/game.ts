@@ -62,9 +62,8 @@ export class Game {
   known: number[] = [];
   /** What the residents do all day. Missing in tests, where they just wander. */
   life: Life | null = null; readonly town: Town; readonly powers = new Powers(this); readonly built: Builder;
-  /** The dungeon master has stopped the world to think. Nothing moves until it is done. */
-  held: { why: string; step: string; since: number } | null = null;
   /** Set by the page: something people nearby would notice, from 1 (a small thing) to 5 (blood on the floor). */
+  observe: (kind: string, data: unknown) => void = () => {};
   witness: (weight: number, what: string) => void = () => {};
   options = { instant: false, pace: 1, autoReact: true, auto: new Set<string>() };
   /** Set by the page. */
@@ -104,7 +103,7 @@ export class Game {
   /** The hero whose orders the player gives now, or null while others act. */
   get mine(): string | null {
     if (!this.fighting || this.acting || this.scene || this.state.pending || this.queue.length) return null;
-    const id = current(this.state)!, c = this.state.creatures[id]; return c?.type === 'hero' && c.hp > 0 && !c.surprised && !this.options.auto.has(id) && !this.helpless(c) ? id : null;
+    const id = current(this.state)!, c = this.state.creatures[id]; return c?.type === 'hero' && c.team === 'party' && c.hp > 0 && !c.surprised && !this.options.auto.has(id) && !this.helpless(c) ? id : null;
   }
   private helpless(c: Creature) { return c.effects.some(e => ['unconscious', 'paralyzed', 'stunned', 'incapacitated'].includes(e.condition ?? '')); }
 
@@ -114,7 +113,7 @@ export class Game {
   }
   private show(b: Body, c: Creature) {
     if (c.type === 'hero') b.name = (this.flags?.names as Record<string, string> | undefined)?.[c.id] ?? pretty(c.id);
-    b.hp = c.hp; b.maxHp = c.maxHp; b.dead = c.dead; b.down = !c.hp || c.effects.some(e => e.condition === 'unconscious'); b.hidden = c.hidden > 0;
+    b.team = c.team; b.hp = c.hp; b.maxHp = c.maxHp; b.dead = c.dead; b.down = !c.hp || c.effects.some(e => e.condition === 'unconscious'); b.hidden = c.hidden > 0;
     b.conds = [...new Set([...c.effects.flatMap(e => e.condition && !(e.condition === 'prone' && b.down) ? [e.name === 'sleep' ? 'Asleep' : CONDS[e.condition]] : []), ...c.effects.flatMap(e => BUFFS[e.name] ? [BUFFS[e.name]] : []),
       ...(c.surprised && this.fighting ? ['Surprised'] : []), ...(dying(c) && c.type === 'hero' ? [c.stable ? 'Stable' : `Dying (${c.successes}✓ ${c.failures}✗)`] : [])].filter(Boolean))];
   }
@@ -134,7 +133,7 @@ export class Game {
   private spot(c: Creature, p: Point = c.pos): Pt { const n = c.size === 'large' ? 1 : 0.5; return { x: p.x + n, y: p.y + n }; }
 
   // ---- Words ----
-  say(kind: LogKind, text: string, who?: string) { this.log.push({ kind, text, who, at: Date.now() }); if (this.log.length > 300) this.log.shift(); }
+  say(kind: LogKind, text: string, who?: string) { this.observe('log', { kind, text, who }); this.log.push({ kind, text, who, at: Date.now() }); if (this.log.length > 300) this.log.shift(); }
   /** The dungeon master describes something. */
   tell(text: string) { this.say('dm', text); this.spoke(text); }
   note(text: string) { if (!this.notes.includes(text)) { this.notes.push(text); this.heard('note'); } }
@@ -147,6 +146,7 @@ export class Game {
   /** Words above someone's head. They only count as heard once the party is close enough, unless they are meant for the party. */
   bubble(id: string, text: string, loud = false) {
     const n = this.world.npcs.find(n => n.id === id); if (!n) return; this.fx = this.fx.filter(f => f.kind !== 'bubble' || f.look !== id); loud &&= this.roomAt(n) === this.room; const clear = loud ? 1 : this.hears(n), got = clear >= 1;
+    this.observe('speech', { id, text, loud });
     this.fx.push({ kind: 'bubble', x: 0, y: 0, look: id, text, color: '#fff', age: 0, life: 2.6 + text.length * 0.062, loud, got }); if (got) this.say('say', text, n.name); this.heard(`voice:${id}:${clear.toFixed(2)}`);
   }
   ask(scene: Scene) {
@@ -162,7 +162,7 @@ export class Game {
     const r = applyAdmin(this.state, { field: 'creature', id, value: c }); if (r.ok) { this.state = r.state; if (!this.acting) this.sync(); }
   }
   remove(id: string) { const r = applyAdmin(this.state, { field: 'creature', id, value: null }); if (r.ok) this.state = r.state; this.foes = this.foes.filter(f => f.id !== id); }
-  door(key: string, open: boolean) { const e = this.state.board.edges![key]; if (e?.kind === 'door' && e.open !== open) { this.state = { ...this.state, board: { ...this.state.board, edges: { ...this.state.board.edges, [key]: { kind: 'door', open } } } }; this.heard('door'); } }
+  door(key: string, open: boolean) { this.observe('door',{key,open}); const e = this.state.board.edges![key]; if (e?.kind === 'door' && e.open !== open) { this.state = { ...this.state, board: { ...this.state.board, edges: { ...this.state.board.edges, [key]: { kind: 'door', open } } } }; this.heard('door'); } }
   /** One ability check by one hero, shown in the log. */
   check(id: string, stat: Check, dc: number, o: { advantage?: boolean; save?: boolean; quiet?: boolean } = {}): { ok: boolean; total: number; die: number } {
     if (this.fighting) return { ok: false, total: 0, die: 0 };
@@ -204,11 +204,17 @@ export class Game {
     const at = square(this.leader), ids = new Set([cmd.actor, ...('targets' in cmd ? cmd.targets : []), ...('target' in cmd && cmd.target ? [cmd.target] : [])]);
     for (const id of ids) if (this.state.creatures[id]?.type === 'hero') this.state = { ...this.state, creatures: { ...this.state.creatures, [id]: { ...this.state.creatures[id], pos: at } } };
   }
-  private run(cmd: Command): string | null {
-    const before = this.state, r = apply(before, cmd); if (!r.ok) return r.reason.message;
+  run(cmd: Command): string | null {
+    const result=this.resolve(cmd)
+    return result.ok ? null : result.reason.message
+  }
+
+  resolve(cmd: Command) {
+    const before = this.state, r = apply(before, cmd); this.observe('rules', { cmd, ...(r.ok ? { events: r.events } : { error: r.reason }) });
+    if (!r.ok) return r;
     this.state = r.state; this.act(cmd, r.events, before);
     if (this.options.instant) this.drain();
-    return null;
+    return r;
   }
   private drain() { while (this.beats.length) { const b = this.beats.shift()!; b.start?.(); b.tick?.(1); b.end?.(); } this.beatAge = -1; this.fx = []; this.shake = 0; }
 
@@ -229,6 +235,7 @@ export class Game {
   }
   private gated(b: Body, p: Pt) { const at = square(b); return (p.x !== at.x || p.y !== at.y) && !this.story.gate(b, p.x, p.y); }
   fight(battle: Battle) {
+    this.observe('fight', battle);
     this.life?.fight();
     if (this.fighting) return;
     this.world.reset();
@@ -347,7 +354,7 @@ export class Game {
     if (this.state.outcome) return this.finish();
     const s = this.state, choice = s.pending?.choices[0], id = choice?.actor ?? current(s)!, c = s.creatures[id];
     if (s.pending) {
-      if (c.type === 'hero' && !this.options.auto.has(id)) {
+      if (c.type === 'hero' && c.team === 'party' && !this.options.auto.has(id)) {
         const kinds = s.pending.choices.map(x => x.kind), reply = (n: number) => { const why = this.run({ type: 'respond', actor: id, choice: n }); if (why) this.run({ type: 'respond', actor: id, choice: 0 }); };
         const shield = kinds.indexOf('shield'), strike = kinds.findIndex(k => k !== 'decline');
         if (shield > 0) {
@@ -364,7 +371,7 @@ export class Game {
       const cmd = suggestCommand(s, id); if (!cmd || this.run(cmd)) this.run({ type: 'respond', actor: id, choice: 0 });
       return;
     }
-    const player = c.type === 'hero' && !this.options.auto.has(id);
+    const player = c.type === 'hero' && c.team === 'party' && !this.options.auto.has(id);
     if (player && c.hp > 0 && !c.surprised && !this.helpless(c)) {
       const next = this.queue.shift(); if (next) { if (next.actor !== id || this.run(next)) this.queue = []; }
       return;   // the player decides
@@ -372,7 +379,7 @@ export class Game {
     this.queue = [];
     if ((this.pause += dt * this.options.pace) < 0.22 && !this.options.instant) return;
     this.pause = 0;
-    const own = c.type === 'hero' || c.surprised ? null : this.story.tactics?.(c);
+    const own = c.type === 'hero' || c.team === 'party' || c.surprised ? null : this.story.tactics?.(c);
     if (own === 'done') return;
     if (own && !this.run(own)) return;
     const cmd = suggestCommand(s, id); if (!cmd || this.run(cmd)) this.run({ type: 'end', actor: id });

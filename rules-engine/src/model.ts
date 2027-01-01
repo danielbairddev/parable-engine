@@ -63,7 +63,7 @@ export type Command =
   | {type:'cast',actor:string,spell:string,targets:string[],at?:Point}
   | {type:'respond',actor:string,choice:number}
   | {type:'rest',actor:string,long:boolean,dice?:number,recover?:boolean}
-  | {type:'start',actor:string,surprised:string[]}
+  | {type:'start',actor:string,surprised:string[],teams?:Record<string,string>}
   | {type:'wait',actor:string,seconds:number}
 export type Choice = {actor:string,kind:'decline'|'shield'|'opportunity'|'ready',command?:Command,at?:Point}
 export type Job = {kind:string,command:Command,index?:number,critical?:boolean,total?:number,natural?:number,responded?:string[],hit?:{dice:Dice,mods:Modifier[],sneak:boolean,w:Weapon}}

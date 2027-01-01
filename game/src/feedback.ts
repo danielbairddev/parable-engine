@@ -1,5 +1,4 @@
 /** The feedback box: a note, a picture of the page, what just happened, and the exact moment, saved to disk by the dev server. */
-import { exchanges, status } from './dm';
 import { $, button, make } from './dom';
 import type { Game, Save } from './game';
 import type { Ui } from './ui';
@@ -45,9 +44,9 @@ function gather(game: Game, ui: Ui) {
   const g = game, playing = ui.started, open = ui.talk.isOpen ? 'a conversation' : g.scene ? `the question "${g.scene.title}"` : ui.page ? `the ${ui.page} page` : playing ? 'nothing' : 'the title screen';
   const facts = [`- Place: ${g.room ? g.story.map.names[g.room] : 'between rooms'}${playing ? '' : ' (not started)'}`, `- Fight: ${g.battle ? `${g.battle.name}, round ${g.state.round}, ${g.turn ? `${g.name(g.turn)}'s turn` : 'between turns'}` : 'none'}`, `- On screen: ${open}`,
     `- Leader: ${g.leader.name} at ${g.leader.x.toFixed(1)}, ${g.leader.y.toFixed(1)}`, `- Party: ${g.party.map(b => `${b.name} ${b.hp}/${b.maxHp}${b.conds.length ? ` (${b.conds.join(', ')})` : ''}`).join('; ')}`, ...(g.foes.length ? [`- Enemies: ${g.foes.filter(b => !b.gone).map(b => `${b.name} ${b.dead ? 'dead' : `${b.hp}/${b.maxHp}`}`).join('; ')}`] : []),
-    `- Local model: ${status.online ? 'answering' : status.online === false ? 'not reachable' : 'not tried yet'}`, `- Window: ${innerWidth} × ${innerHeight}`, ...(g.scene ? ['- moment.json reopens the place and any fight, but not the open question itself'] : [])].join('\n');
+    `- Window: ${innerWidth} × ${innerHeight}`, ...(g.scene ? ['- moment.json reopens the place and any fight, but not the open question itself'] : [])].join('\n');
   const log = [...g.log.slice(-RECENT).map(l => ({ at: l.at ?? 0, text: `${l.kind.padEnd(5)} ${l.who ? `${l.who}: ` : ''}${l.text}` })), ...problems.map(p => ({ at: p.at, text: `ERROR ${p.text.split('\n')[0]}` }))].sort((a, b) => a.at - b.at).map(l => `${clock(l.at)}  ${l.text}`).join('\n');
-  return { facts, log, moment: playing ? g.serialize('Feedback') : null, details: { scene: g.scene && { title: g.scene.title, text: g.scene.text, choices: g.scene.choices.map(c => c.label) }, talk: ui.talk.transcript(), flags: g.flags, inputs: inputs.map(i => `${clock(i.at)} ${i.text}`), errors: problems, model: exchanges, browser: navigator.userAgent } };
+  return { facts, log, moment: playing ? g.serialize('Feedback') : null, details: { scene: g.scene && { title: g.scene.title, text: g.scene.text, choices: g.scene.choices.map(c => c.label) }, talk: ui.talk.transcript(), flags: g.flags, inputs: inputs.map(i => `${clock(i.at)} ${i.text}`), errors: problems, browser: navigator.userAgent } };
 }
 
 /** Opens and closes the box. The game stands still meanwhile. */

@@ -41,12 +41,25 @@ export class ScriptRunner implements Runner {
     try {
       const {memoryBytes,interruptLimit}=this.options
       const request={source,input:cleanInput(input),memoryBytes,interruptLimit}
+      return this.enqueue(request)
+    } catch(e) {return Promise.resolve(fault('bad_memory',e instanceof Error?e.message:'Input must be plain JSON.'))}
+  }
+
+  /** Game behaviors return JSON directly, without passing through the resident action grammar. */
+  async world(source:string, view:unknown):Promise<unknown> {
+    if(this.stopped) throw new Error(closed.message)
+    const {memoryBytes,interruptLimit}=this.options
+    const result=await this.enqueue({source,world:JSON.stringify(view),memoryBytes,interruptLimit})
+    if(!result.ok) throw new Error(result.code+': '+result.message)
+    return JSON.parse(String(result.memory.json))
+  }
+
+  private enqueue(request:Request) {
       return new Promise<Result>(settle=>{
         this.queue.push({request,settle})
         this.stats.peakQueue=Math.max(this.stats.peakQueue,this.queue.length)
         this.pump()
       })
-    } catch(e) {return Promise.resolve(fault('bad_memory',e instanceof Error?e.message:'Input must be plain JSON.'))}
   }
   private clear() {
     if(this.timer!==undefined) clearTimeout(this.timer)

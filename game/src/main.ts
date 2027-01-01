@@ -1,29 +1,28 @@
+
 /** Starts everything and keeps it moving. */
 import './style.css';
 import { $, button, face, make } from './dom';
 import { Feedback, remember } from './feedback';
 import { watchVersion } from './fresh';
-import { Game, pretty, type Save, type Story } from './game';
-import { ScriptRunner } from '../../npc-scripts/src/index';
-import { Life } from './life';
+import { type Game, pretty, type Save, type Story } from './game';
+import { desk, stream, mirror, send } from './client';
+import { measure, resume, timed } from './perf';
+
 import { loadArt, View } from './render';
 import { Sound } from './sound';
 import { loadSettings, read, readSave, Ui, write } from './ui';
-
-// Campaigns are private and may be missing, for example in a fresh copy of the project.
-const found = import.meta.glob('./campaign/story.ts') as Record<string, () => Promise<Record<string, unknown>>>;
 /** These walk the party. While the camera is free, or in a fight, they move the camera instead. */
 const MOVE: Record<string, [number, number]> = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 
 async function start() {
   remember();
-  $('#title').replaceChildren(make('p', {}, 'Lighting the torches…')); const load = Object.values(found)[0]; if (!load) { $('#title').replaceChildren(make('h1', {}, 'No campaign yet'), make('p', {}, 'Put a campaign in game/src/campaign and start again.')); return; }
-  const make_ = Object.values(await load()).find(f => typeof f === 'function') as (g: Game) => Story; await loadArt();
-  const canvas = $<HTMLCanvasElement>('#view'), sound = new Sound(), settings = loadSettings(), scripts = new ScriptRunner(), keys = new Set<string>(); let game: Game, view: View, ui: Ui; const feedback = new Feedback(() => ({ game, ui }));
-  const begin = (save?: Save) => { ui?.dispose(); game = new Game(make_, undefined, save); new Life(game, scripts, save?.life); view = new View(canvas, $<HTMLCanvasElement>('#over'), game); view.zoomed = read<number>('zoom'); ui = new Ui(game, view, sound, settings); ui.quit = title; ui.report = () => void feedback.open(); if (import.meta.env.DEV) Object.assign(window, { game, view, ui }); };
-  const play = (save?: Save) => { if (save) begin(save); sound.wake(); ui.started = true; $('#title').hidden = true; $('#ui').hidden = false; if (!save) ui.recap(); game.checkpoint(); };
+  const client=stream();
+  const [initial]=await Promise.all([client.ready, loadArt()]);
+  const canvas = $<HTMLCanvasElement>('#view'), sound = new Sound(), settings = loadSettings(), keys = new Set<string>(); let game!: Game, view: View, ui: Ui; const feedback = new Feedback(() => ({ game, ui }));
+  const begin = (save?: Save) => { ui?.dispose(); game = mirror(initial); if(save) game.restore(save); view = new View(canvas, $<HTMLCanvasElement>('#over'), game); view.zoomed = read<number>('zoom'); ui = new Ui(game, view, sound, settings); ui.quit = title; ui.report = () => void feedback.open();  };
+  const play = (save?: Save) => { if (save) game.restore(save); sound.wake(); ui.started = true; $('#title').hidden = true; $('#ui').hidden = false; if (!save) ui.recap(); game.checkpoint(); };
   const title = () => {
-    begin(); $('#ui').hidden = true; const t = $('#title'), auto = readSave('auto'), slots = ['1', '2', '3'].map(k => [k, readSave(k)] as const).filter(([, s]) => s); t.hidden = false;
+    $('#ui').hidden = true; const t = $('#title'), auto = readSave('auto'), slots = ['1', '2', '3'].map(k => [k, readSave(k)] as const).filter(([, s]) => s); t.hidden = false;
     t.replaceChildren(make('h1', {}, game.story.title), make('p', {}, game.story.tagline), auto ? button('Continue', () => play(auto), { cls: 'main', hint: auto.place }) : '', button('New game', () => setup(!!auto), { cls: auto ? '' : 'main' }),
       ...slots.map(([k, s]) => button(`Load slot ${k}`, () => play(s!), { hint: s!.place })));
   };
@@ -37,13 +36,28 @@ async function start() {
       make('label', { className: 'kind' }, kind, make('span', {}, 'Gentler fights', make('small', {}, 'Every hero gets 6 more hit points. Off means the adventure as written, which can kill.'))), make('button', { type: 'submit', hidden: true })),
       replaces ? make('small', {}, 'This replaces the automatic save. Your save slots are kept.') : '', button('Begin', go, { cls: 'main' }), button('Back', title));
   };
-  title();
-  // Refreshing the page puts you straight back where you were. In a fight, that is the last quiet moment before it.
-  const again = `${location.pathname}${location.search}:again`, back = sessionStorage.getItem(again), auto = readSave('auto'); sessionStorage.removeItem(again);
-  if (back && auto && !new URLSearchParams(location.search).has('tester')) play(auto);
-  addEventListener('pagehide', () => { if (!ui.started || game.over) return; game.checkpoint(); sessionStorage.setItem(again, '1'); });
+  begin();
+  if(new URL(location.href).searchParams.has('spectator')){
+    $('#title').hidden=true
+    $('#ui').hidden=true
+    $('#flag').hidden=true
+    // This view has no controls, save slots or outbound commands.
+    game.saved=()=>{}
+    game.spoke=()=>{}
+    game.heard=()=>{}
+    const draw=(now:number)=>{
+      client.update(game)
+      view.draw(now/1000,1/60,ui.overlay)
+      requestAnimationFrame(draw)
+    }
+    addEventListener('resize',()=>view.resize())
+    requestAnimationFrame(draw)
+    return
+  }
+  play();
+  addEventListener('pagehide', () => { if(ui.started&&!game.over) game.checkpoint() });
   if (import.meta.env.DEV) void watchVersion();
-  if (import.meta.env.DEV) { const run = new URLSearchParams(location.search).get('tester'); if (run !== null) { const { Tester } = await import('./tester'), t = new Tester(() => ({ game, view, ui, feedback }), Number(run) || 150); Object.assign(window, { tester: t, tested: t.run() }); } Object.assign(window, { play }); for (const f of Object.values(import.meta.glob('./*.local.js'))) void f(); }
+
   addEventListener('resize', () => view.resize());
   addEventListener('keydown', e => {
     if (feedback.isOpen) return;
@@ -71,14 +85,30 @@ async function start() {
   // A long press or right click never opens the browser's menu over the game, except where text can be typed.
   addEventListener('contextmenu', e => { if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || $('#report').contains(e.target as Node))) e.preventDefault(); });
   let last = performance.now();
+  let sent=0,moving=false,previous='',way=''
+  resume();
   const frame = (now: number) => {
+    const began = performance.now();
     const passed = Math.min((now - last) / 1000, 0.5), steps = Math.max(1, Math.ceil(passed / 0.05)); last = now; if (ui.page || ui.talk.isOpen || game.scene || feedback.isOpen) keys.clear();
     const held = [...keys].reduce((p, k) => ({ x: p.x + MOVE[k][0], y: p.y + MOVE[k][1] }), { x: 0, y: 0 }), roam = !!view.free || game.fighting, push = roam ? { x: 0, y: 0 } : held;
     if (roam && (held.x || held.y)) view.pan(-Math.sign(held.x) * passed * 900, -Math.sign(held.y) * passed * 900);
-    // Slow frames are split into short steps, so walking speed doesn't depend on the frame rate.
-    if (feedback.isOpen) { /* The game stands still. */ } else if (game.held) { /* The dungeon master is thinking. */ } else if (ui.started && !ui.page) for (let i = 0; i < steps; i++) game.step(passed / steps, { x: Math.sign(push.x), y: Math.sign(push.y) }); else if (!ui.started) { game.life?.tick(passed); game.world.step(passed); }
-    if (ui.started && !feedback.isOpen) ui.update(passed); view.draw(now / 1000, passed, ui.overlay);
-    sound.tick(!ui.started ? 'off' : game.fighting ? 'fight' : game.room && game.story.map.bright.includes(game.room) ? 'day' : 'dark'); requestAnimationFrame(frame);
+
+    timed('update',()=>client.update(game))
+    const nowKeys=ui.started&&!ui.page&&!feedback.isOpen&&!roam&&!desk().held?held:{x:0,y:0}
+    const walking=!!(nowKeys.x||nowKeys.y)
+    // A new direction goes out at once. Otherwise a reminder now and then is enough.
+    const turn=nowKeys.x+','+nowKeys.y
+    if(walking && (now-sent>120 || turn!==way) || !walking && moving){
+      way=turn
+      send({op:'keys',...nowKeys})
+      sent=now
+      moving=walking
+    }
+    const controls=JSON.stringify({op:'settings',pace:game.options.pace,autoReact:game.options.autoReact,
+      barks:settings.barks})
+    if(controls!==previous){previous=controls;send(JSON.parse(controls))}
+    if (ui.started && !feedback.isOpen) timed('panels', () => ui.update(passed)); timed('drawing', () => view.draw(now / 1000, passed, ui.overlay));
+    sound.tick(!ui.started ? 'off' : game.fighting ? 'fight' : game.room && game.story.map.bright.includes(game.room) ? 'day' : 'dark'); measure(began); requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
 }

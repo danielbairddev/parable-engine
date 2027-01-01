@@ -1,0 +1,81 @@
+import type { Admin, Check, Command, Creature, Point, State } from '../../rules-engine/src/index'
+import type { Game, Save, Story } from '../src/game'
+import type { Made, Order, Reaction } from '../src/town'
+import type { Deed } from '../src/powers'
+import type { Pt } from '../src/world'
+import type { Desk, Wish } from './desk'
+import { VERSION } from './version'
+
+export type Player =
+  | {op:'gentle'}
+  | {op:'give'; from:string; to:string; item:string}
+  | { op:'keys'; x:number; y:number }
+  | { op:'walk'; x:number; y:number }
+  | { op:'lead'; index:number }
+  | { op:'use'|'talk'|'attack'|'option'; id:string }
+  | { op:'leave'|'retry'|'halt' }
+  | { op:'choice'; index:number; title:string }
+  | { op:'say'; text:string }
+  /** The owner of the game speaks, not a hero. Short commands run at once. Everything else becomes an order for the dungeon master. */
+  | { op:'owner'; text:string }
+  /** Answers an objection: go ahead after a warning, or let the plan go. Arguing is done with say. */
+  | { op:'answer'; what:'do'|'drop' }
+  /** Ends a pause. */
+  | { op:'release' }
+  | { op:'play'; command:Command; then?:Command[] }
+  | { op:'rest'; long:boolean }
+  | { op:'settings'; pace?:number; autoReact?:boolean; auto?:string[]; together?:boolean; sneaking?:boolean; barks?:boolean }
+  | { op:'new'; names?:Record<string,string>; gentle?:boolean }
+  | { op:'load'; save:Save }
+
+export interface Behavior { id:string; source:string; every?:number; memory?:unknown; who?:string }
+export type Source =
+  | { op:'read'; path:string }
+  | { op:'write'; path:string; text:string }
+  | { op:'commit'; paths:string[]; message:string }
+  | { op:'revert'; hash:string }
+  | { op:'reload' }
+export type Activity = {
+  phase:'watching'|'turn'|'tool'|'note'|'error'|'offline'|'heartbeat'
+  text?:string; session?:string; tool?:string; outcome?:string; observed?:number[]
+}
+export type Instruction = Player | Source
+  | { op:'report'; activity:Activity }
+  | { op:'rule'; command:Command }
+  | { op:'admin'; change:Admin }
+  | { op:'patch'; id:string; value:Partial<Creature> }
+  | { op:'spawn'; id:string; person:Made }
+  | { op:'fight'; battle:NonNullable<Game['battle']>; teams:Record<string,string> }
+  | { op:'join'; id:string; team:string }
+  | { op:'order'; id:string; orders:Order[] }
+  | { op:'react'; reactions:Reaction[] }
+  | { op:'deed'; action:Partial<Deed> & {do:string} }
+  | { op:'routine'; id:string; source:string }
+  | { op:'law'; law:Behavior }
+  | { op:'drop'; id:string }
+  | { op:'action'; name:string; data?:unknown }
+  | { op:'flag'; key:string; value:unknown }
+  | { op:'scene'; title:string; text:string; choices:{label:string; actions:Instruction[]}[] }
+  /** An ability check by one hero, outside a fight. Answers with ok, total and die, and can carry out what follows. */
+  | { op:'check'; who?:string; stat:Check; dc:number; advantage?:boolean; save?:boolean; win?:Instruction[]; lose?:Instruction[] }
+  /** Pushes back before a plan happens. "warn" asks whether they are sure, "no" says it can't work and why. */
+  | { op:'object'; firm:'warn'|'no'; text:string; plan?:string }
+  /** Pauses the world while something big is worked out, 120 seconds at most. The player can end it. */
+  | { op:'hold'; text:string; seconds?:number }
+  | { op:'carry' }
+  /** Reports that an order from the owner is carried out, and how. */
+  | { op:'done'; id:number; text:string }
+  | { op:'snapshot' }
+export interface Request<T=Instruction> { v:typeof VERSION; commands:T[] }
+export type Result = {ok:true; value?:unknown} | {ok:false; error:{code:string; message:string}}
+export type Message = {v:typeof VERSION; seq:number; at:number; kind:string; data:unknown}
+export type Maker = (g:Game)=>Story
+export type Extension = (game:Game,data:unknown,send:(cmd:Instruction)=>Result)=>unknown
+export interface Snapshot {
+  v:typeof VERSION; seq:number; room:string|null; rooms:Story['map']['names']; state:State
+  party:Game['party']; npcs:Story['npcs']; orders:ReturnType<Game['town']['saveOrders']>
+  goals:string[]; things:Omit<Story['things'][number],'use'|'show'>[]
+  scene:Omit<NonNullable<Game['scene']>,'choices'> & {choices:{label:string;hint?:string}[]} | null
+  owner:Wish[]; dispute?:Desk['dispute']; held?:string
+  keys:Pt; flags:Game['flags']; laws:Behavior[]; time:number
+}

@@ -2,19 +2,21 @@
 
 A browser RPG prototype with a grid-based rules engine and a worker sandbox for NPC routines.
 
-## Run the demo
+## Run a table
 
-With Node 20 or later, open `game/` and run `npm ci` followed by `npm run dev`. The scene uses the checked-in sprites under `art/game/`. The sample NPC offers a conversation that works offline. Set `DM_URL` to an OpenAI-compatible local model's API base including `/v1` to enable free-form interaction.
+With Node 20 or later, run `npm ci` inside each of `rules-engine/`, `npc-scripts/` and `game/`. In `game/`, run `npm run dev` and open http://127.0.0.1:5199. The host starts the public inn when no local campaign is installed. Set `PARABLE_SAMPLE=1` to choose it explicitly. Everyone connected to the same host shares one party.
+
+The game runs on its own. To add the OpenCode dungeon master, run `npm run dm:login` once to connect a provider, then `npm run dm` from a second terminal in `game/`. See the [table guide](game/TABLE.md) for the protocol, local sessions and source checkpoints.
 
 ## Run checks
 
 Each package owns its lockfile. Run `npm ci` once in each folder.
 
-- `game/` contains the browser prototype. Run `npm test` or `npm run build`.
+- `game/` contains the browser prototype. Run `npm run check`.
 - `rules-engine/` contains the deterministic combat referee. Run `npm run check`.
 - `npc-scripts/` contains the isolated NPC routine runner. Run `npm run check`.
 
-The packages can be developed and tested separately. The public defaults are `game/src/glowkindle/index.ts` for the sample conversation and `game/vite.config.mts` for the local proxy. Private local overrides take precedence in the original working tree.
+The game checks also build the browser client and exercise the HTTP command and event channels.
 
 ## Local material
 

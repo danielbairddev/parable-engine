@@ -127,8 +127,10 @@ export class World {
     // A counter between two people doesn't stop a conversation.
     for (const s of [1, -1]) { const t = this.board().tiles[`${at.x},${at.y + s}`]; if (t?.solid && !t.wall && this.open(at.x, at.y + 2 * s) && this.crosses(at.x, at.y, at.x, at.y + s) && this.crosses(at.x, at.y + s, at.x, at.y + 2 * s)) near.push({ x: at.x, y: at.y + 2 * s }); }
     if (dist(this.leader, c) < 1.5) { this.halt(); this.goal = null; this.meet(c); done(); return true; }
+    // Nobody walks up to somebody by standing on somebody else.
+    const free = near.filter(p => !this.npcs.some(n => n !== c && dist(n, centre(p.x, p.y)) < 0.8));
     c.wait = 6;
-    return this.approach(near, c, () => { this.meet(c); done(); });
+    return this.approach(free.length ? free : near, c, () => { this.meet(c); done(); });
   }
   private meet(c: Npc) { this.partner = c; c.path = []; this.face(this.leader, c.x - this.leader.x, c.y - this.leader.y); this.face(c, this.leader.x - c.x, this.leader.y - c.y); }
   endTalk() { if (this.partner) this.partner.wait = 2; this.partner = null; }

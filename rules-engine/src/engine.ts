@@ -75,7 +75,12 @@ function validate(input:unknown):asserts input is Command {
       validate(cmd.command)
       break
     case 'start':
-      fields(['surprised'])
+      fields(['surprised','teams'])
+      if ('teams' in cmd) {
+        const teams = cmd.teams
+        requireRule(teams && typeof teams==='object' && !Array.isArray(teams) &&
+          Object.values(teams).every(team=>typeof team==='string' && team.trim()),'TEAM','Expected creature ids mapped to factions')
+      }
       requireRule(Array.isArray(cmd.surprised)&&Array.from(cmd.surprised).every(id=>typeof id==='string'),'SURPRISE','Invalid surprise list')
       break
     case 'attack': fields(['target','attack','offhand','twoHands','throw','sneak']); break
@@ -95,6 +100,7 @@ function execute(ctx:Context,cmd:Command) {
   requireRule(!s.pending,'PENDING','Respond to the pending reaction first')
   if(cmd.type==='start') {
     requireRule(active(c)&&c.type!=='object','START','Choose an active participant')
+    for(const [id,team] of Object.entries(cmd.teams ?? {})) get(s,id).team=team
     start(ctx,cmd.surprised);return}
   if(s.order.length) {
     requireRule(c.id===current(s),'TURN','Wrong turn')

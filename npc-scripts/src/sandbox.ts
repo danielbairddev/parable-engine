@@ -8,7 +8,23 @@ import {prelude} from './guest'
 import {decode} from './validate'
 
 function execute(vm:QuickJSContext,request:Request,interrupted:()=>boolean):Result {
-  const setup=vm.evalCode(prelude(request.input),'bootstrap.js')
+  if(request.world!==undefined) {
+    // Bind the serializer before guest code runs. Only JSON crosses the worker boundary.
+    const program = `((encode, world) => {
+      "use strict";
+      ${request.source}
+      const commands=tick(world)
+      return encode({commands,memory:world.memory})
+    })(JSON.stringify,JSON.parse(${JSON.stringify(request.world)}))`
+    const result=vm.evalCode(program,'world.js')
+    if(result.error) {
+      try {return fault(interrupted()?'too_long':'threw',String(vm.dump(result.error)))}
+      finally {result.error.dispose()}
+    }
+    try {return {ok:true,actions:[],memory:{json:vm.getString(result.value)}}}
+    finally {result.value.dispose()}
+  }
+  const setup=vm.evalCode(prelude(request.input!),'bootstrap.js')
   if(setup.error) {
     setup.error.dispose()
     return fault('crashed','Could not initialize the isolated context.')
@@ -45,7 +61,7 @@ function execute(vm:QuickJSContext,request:Request,interrupted:()=>boolean):Resu
       try {
         if(interrupted()) return fault('too_long','Instruction limit exceeded. Reduce loop iterations.')
         if(vm.typeof(answer.value)!=='string') return fault('bad_action','Expected a JSON action.')
-        return decode(vm.getString(answer.value),request.input)
+        return decode(vm.getString(answer.value),request.input!)
       } finally {answer.value.dispose()}
     } finally {next.value.dispose()}
   } finally {invoke.dispose();report.dispose()}

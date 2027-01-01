@@ -1,0 +1,550 @@
+import { applyAdmin, type Creature } from '../../rules-engine/src/index'
+import { NodeScriptRunner } from '../../npc-scripts/src/node'
+import { Admin, helpText } from '../src/admin'
+import { Game, type Save } from '../src/game'
+import { Life } from '../src/life'
+import { readDeeds } from '../src/powers'
+import { ruleSkill, Talk } from '../src/talk'
+import { centre, dist } from '../src/world'
+import { Desk, exact } from './desk'
+import { actions } from './extensions'
+import type { Behavior, Instruction, Maker, Message, Player, Request, Result, Snapshot, Source } from './protocol'
+import type { Pulse } from './patch'
+import { VERSION } from './version'
+
+export const error = (message:string, code='INVALID'):Result => ({ok:false,error:{code,message}})
+const copy = <T>(x:T):T => JSON.parse(JSON.stringify(x))
+const requireSuccess = (why:string|null) => { if(why) throw new Error(why) }
+/** Countdowns run on every tick. They are no news by themselves, and reporting each one would bury the rest. */
+function still(flags:Game['flags']){
+  const signs=(o:Record<string,number>={})=>Object.fromEntries(Object.entries(o).map(([k,n])=>[k,Math.sign(n)]))
+  const town=flags.town as {guests?:Record<string,number>;away?:Record<string,number>}|undefined, zones=flags.zones as object[]|undefined
+  return {...flags,...(town&&{town:{...town,next:0,guests:signs(town.guests),away:signs(town.away)}}),
+    ...(zones&&{zones:zones.map(z=>({...z,left:0}))})}
+}
+/** These change nothing that undo could take back. */
+const QUIET=new Set(['report','snapshot','read','write','commit','revert','reload','object','hold','carry','done'])
+type Law = Behavior & { due:number; cursor:number }
+type Question = Extract<Instruction,{op:'scene'}>
+type Checkpoint = ReturnType<Table['save']>
+
+export class Table {
+  game!:Game
+  seq=0
+  readonly events:Message[]=[]
+  // Older complete segments can be archived outside the hot save. Sequence ids are never recycled.
+  archive?:(after:number)=>Iterable<Message>
+
+  *since(cursor:number) {
+    const base=this.seq-this.events.length
+    if(cursor<base && this.archive)yield* this.archive(cursor)
+    for(let i=Math.max(0,cursor-base);i<this.events.length;i++)yield this.events[i]
+  }
+  readonly listeners=new Set<(event:Message)=>void>()
+  readonly laws=new Map<string,Law>()
+  readonly busy=new Set<Law>()
+  private runner=new NodeScriptRunner({memoryBytes:16*1024*1024,interruptLimit:2000})
+  readonly desk=new Desk()
+  /** Makes what the dungeon master does for the owner's orders into one step for undo. */
+  private seal?:()=>void
+  private plan=''
+  private talkSince=0
+  private talk?:Talk
+  private question?:Question
+  private keys={x:0,y:0}
+  private until=0
+  private locations=new Map<string,string>()
+  private lastRoom:string|null=null
+  private lastScene=''
+  private lastWorld=''
+  private sounds:string[]=[]
+  private narration:string[]=[]
+  private autosave=false
+  source?:(cmd:Source)=>unknown
+
+  constructor(private make:Maker, restore?:Checkpoint) {
+    this.start(restore?.save)
+    if(restore){
+      const g=this.game
+      this.events.length=0
+      this.seq=restore.seq
+      for(const event of restore.events)this.events.push(event)
+      g.time=restore.time
+      g.world.npcs.splice(0,g.world.npcs.length,...restore.npcs)
+      g.town.restoreOrders(restore.orders)
+      g.over=restore.over
+      g.log=restore.log
+      this.desk.restore(restore.desk)
+      for(const law of restore.laws) this.laws.set(law.id,law)
+      if(restore.question) this.ask(restore.question)
+      if(restore.partner) {
+        this.open(restore.partner,false)
+        if(this.talk) this.talk.lines=restore.lines
+      }
+      this.emit('resumed',{time:g.time})
+    }
+    this.watch()
+  }
+
+  private start(save?:Save) {
+    const g=this.game=new Game(this.make,undefined,save)
+    new Life(g,this.runner,save?.life)
+    g.observe=(kind,data)=>this.emit(kind,data)
+    g.witness=(weight,text)=>this.emit('notice',{weight,text})
+    g.heard=s=>this.sounds.push(s)
+    g.spoke=t=>this.narration.push(t)
+    g.saved=()=>{this.autosave=true}
+    g.built.force=true
+    g.powers.admin=new Admin(g)
+    g.powers.routine=(id,source)=>g.life!.install(id,source)
+    g.built.write=text=>this.emit('request',{text})
+    g.powers.extend=d=>{
+      const r=this.send({op:'action',name:d.do,data:d})
+      return r.ok?null:r.error.message
+    }
+    this.talk=undefined
+    this.question=undefined
+    this.seal=undefined
+    this.desk.drop()
+    this.desk.held=undefined
+    this.laws.clear()
+    this.busy.clear()
+    this.locations.clear()
+    this.keys={x:0,y:0}
+    this.lastWorld=''
+    this.lastRoom=null
+    this.emit('world',{title:g.story.title,loaded:!!save})
+  }
+
+  save(){
+    const g=this.game
+    return copy({save:g.serialize('Table'),time:g.time,npcs:g.world.npcs,orders:g.town.saveOrders(),
+      over:g.over,log:g.log,laws:[...this.laws.values()],seq:this.seq,events:this.events,
+      question:g.scene?this.question:undefined,partner:this.talk?.npc.id,lines:this.talk?.lines??[],desk:this.desk.save()})
+  }
+
+  emit(kind:string,data:unknown) {
+    const event=copy({v:VERSION,seq:this.seq+1,at:Date.now(),kind,data})
+    this.seq=event.seq
+    this.events.push(event)
+    for(const listener of this.listeners) listener(event)
+  }
+
+  private watch(){
+    const g=this.game
+    if(g.room!==this.lastRoom) {
+      this.emit('room',{from:this.lastRoom,to:g.room})
+      this.lastRoom=g.room
+    }
+    const live=new Set<string>()
+    for(const u of [...g.bodies,...g.world.npcs]){
+      live.add(u.id)
+      const location={x:u.x,y:u.y,dir:u.dir,room:g.roomAt(u)}
+      const key=JSON.stringify(location)
+      if(this.locations.get(u.id)!==key) this.emit(this.locations.has(u.id)?'move':'arrive',{id:u.id,...location})
+      this.locations.set(u.id,key)
+    }
+    for(const id of this.locations.keys()) if(!live.has(id)) {
+      this.locations.delete(id)
+      this.emit('depart',{id})
+    }
+    const scene=JSON.stringify(g.scene)
+    if(scene!==this.lastScene) {this.lastScene=scene; this.emit('scene',g.scene)}
+    const world={goals:g.goals(),things:g.story.things.filter(t=>t.show?.()??true).map(t=>t.id),
+      npcs:g.world.npcs.map(({id,down})=>({id,down})),notes:g.notes,flags:g.flags,gold:g.gold,stash:g.stash,
+      doors:g.state.board.edges,turn:g.turn,over:g.over,creatures:g.state.creatures}
+    const status=JSON.stringify({...world,flags:still(g.flags)})
+    if(status!==this.lastWorld){
+      this.lastWorld=status
+      this.emit('state',world)
+    }
+  }
+
+  snapshot():Snapshot {
+    const g=this.game
+    return copy({v:VERSION,seq:this.seq,time:g.time,room:g.room,rooms:g.story.map.names,
+      state:g.state,party:g.party,npcs:g.world.npcs,orders:g.town.saveOrders(),
+      goals:g.goals(),things:g.story.things.filter(t=>t.show?.()??true),scene:g.scene,
+      owner:this.desk.wishes,dispute:this.desk.dispute,held:this.desk.held?.text,
+      keys:this.keys,flags:g.flags,laws:[...this.laws.values()],map:g.story.map,places:g.story.places,
+      facts:g.story.facts(),gold:g.gold,notes:g.notes,stash:g.stash,log:g.log,battle:g.battle,
+      dialogue:this.dialogue(),people:Object.fromEntries(Object.entries(g.story.people).map(([id,p])=>
+        [id,{role:p.role,nerve:p.nerve,story:p.voice.story,facts:p.voice.facts(p.voice.story)}]))})
+  }
+
+  private dialogue(){
+    const t=this.talk
+    if(!t)return null
+    const g=this.game
+    return {id:t.npc.id,name:t.npc.name,lines:t.lines,thinking:t.thinking,options:t.options().map(({id,text,check})=>({id,text,
+      ...(check&&{check:{skill:check.skill,bonus:g.passive(g.leader.id,ruleSkill(check.skill))-10}})}))}
+  }
+
+  frame(){
+    const g=this.game, s=g.story
+    return {canRetry:g.canRetry,v:VERSION,seq:this.seq,save:g.serialize(g.room??s.title),party:g.party,foes:g.foes,
+      npcs:g.world.npcs,marker:g.world.marker,together:g.world.together,over:g.over,focus:g.focus,
+      turn:g.turn,mine:g.mine,acting:g.acting,time:g.time,scene:g.scene,dialogue:this.dialogue(),
+      title:s.title,tagline:s.tagline,words:s.words,map:s.map,version:g.built.version,
+      faces:Object.fromEntries(g.bodies.map(b=>[b.id,g.town.look(b.id)])),props:s.props(),marks:s.marks(),
+      glows:s.glows(),people:Object.fromEntries(Object.entries(s.people).map(([id,p])=>[id,{face:p.face,murmur:p.murmur}])),
+      things:s.things.filter(t=>t.show?.()??true),goals:s.goals(),danger:s.danger(),
+      desk:this.desk.view(),zones:g.powers.zones,fx:g.fx,shake:g.shake,auto:[...g.options.auto],log:g.log}
+  }
+
+  /** What happened once since the last call, such as sounds. */
+  pulse():Pulse{
+    const pulse={sounds:this.sounds.splice(0),narration:this.narration.splice(0),autosave:this.autosave}
+    this.autosave=false
+    return pulse
+  }
+
+  private open(id:string,greet=true){
+    const g=this.game,w=g.world, voice=g.story.people[id]?.voice
+    if(!voice) throw new Error('No speaker '+id)
+    const npc=g.world.npcs.find(n=>n.id===id)
+    if(!npc) throw new Error('Absent speaker '+id)
+    if(npc.down){
+      w.endTalk()
+      g.ask({title:npc.name,text:npc.name+' is breathing, and out cold. There is nothing to do but wait.',choices:[{label:'Step back',run(){}}]})
+      return
+    }
+    g.world.partner=npc
+    g.talking=true
+    this.talk=new Talk(voice,g.random,()=>this.emit('dialogue',this.dialogue()),{
+      name:h=>g.name(h),
+      // The hero's own numbers count, and so do effects such as guidance.
+      roll:(hero,skill,dc)=>{
+        const r=g.check(hero,ruleSkill(skill),dc,{quiet:true})
+        g.heard(r.ok?'good':'fail')
+        return {skill,die:r.die,bonus:r.total-r.die,total:r.total,dc,success:r.ok,rerolled:false}
+      },
+      paid:()=>g.story.reward(),attacked:()=>{this.leave();g.town.assault(id)}
+    })
+    if(greet)this.talk.open()
+  }
+
+  private leave(){
+    this.talk?.close()
+    this.talk=undefined
+    this.game.world.endTalk()
+    if(this.game.talking){this.game.talking=false;this.game.checkpoint()}
+  }
+
+  private ask(cmd:Question){
+    this.question=cmd
+    this.game.ask({...cmd,choices:cmd.choices.map(({label,actions})=>({label,run:()=>{
+      this.question=undefined
+      for(const action of actions)this.send(action)
+    }}))})
+  }
+
+  dispatch(input:Request,player=false):Result[]{
+    if(input?.v!==VERSION || !Array.isArray(input.commands))return [error('Expected v1 commands','VERSION')]
+    if(!player&&!input.commands.some(c=>c?.op==='report'))this.desk.hear()
+    return input.commands.map(cmd=>this.send(cmd,player?'player':'dm'))
+  }
+
+  send(cmd:Instruction,author='dm'):Result {
+    if(cmd?.op==='report' && author!=='player'){
+      if(!cmd.activity||typeof cmd.activity.phase!=='string')return error('Expected agent activity')
+      this.desk.hear(cmd.activity.phase)
+      this.emit('agent',cmd.activity)
+      return {ok:true}
+    }
+    let result:Result
+    try {
+      // Replay the edit and commit metadata, never the contents of a repository file.
+      this.emit('input',{author,cmd:cmd?.op==='write'?{op:cmd.op,path:cmd.path}:cmd})
+      if(author==='dm'&&this.desk.wishes.length&&!this.seal&&!QUIET.has(cmd.op)){
+        const laws=new Map(this.laws)
+        this.seal=this.game.powers.admin!.begin(this.desk.wishes[0].text.slice(0,80),()=>{this.laws.clear();for(const [id,law] of laws)this.laws.set(id,law)})
+      }
+      result=this.execute(cmd,author)
+      this.watch()
+    } catch(e){result=error(String(e))}
+    this.emit('result',{op:cmd?.op,author,...(result.ok?{ok:true}:result)})
+    return result
+  }
+
+  private execute(c:Instruction,author:string):Result{
+    const g=this.game
+    if(author==='player')return this.play(c as Player)
+    switch(c.op){
+      case 'report':return {ok:true}
+      case 'snapshot':return {ok:true,value:this.snapshot()}
+      case 'read':case 'write':case 'commit':case 'revert':case 'reload':
+        if(!this.source)throw new Error('No source workspace')
+        return {ok:true,value:this.source(c)}
+      case 'rule':{
+        const result=g.resolve(c.command)
+        if(!result.ok)return {ok:false,error:result.reason}
+        return {ok:true,value:result.events}
+      }
+      case 'patch':{
+        const current=g.state.creatures[c.id]
+        if(!current)throw new Error('Unknown creature '+c.id)
+        return this.execute({op:'admin',change:{field:'creature',id:c.id,value:{...current,...c.value}}},author)
+      }
+      case 'admin':{
+        const result=applyAdmin(g.state,c.change)
+        if(!result.ok)return {ok:false,error:result.reason}
+        const next=result.state
+        if(!g.party.every(p=>next.creatures[p.id]))throw new Error('The encounter requires the existing party')
+        if(next.order.some(id=>!next.creatures[id]))throw new Error('Turn order contains an unknown participant')
+        for(const b of Object.values(next.creatures)){
+          if(!Array.isArray(b.effects)||!Array.isArray(b.features)||!b.pos||!b.scores||!b.inventory||!b.attacks)throw new Error('Incomplete creature '+b.id)
+        }
+        g.state=next
+        g.story.map.board=g.state.board
+        g.sync()
+        this.emit('admin',result.events)
+        break
+      }
+      case 'flag':g.flags={...g.flags,[c.key]:c.value};break
+      case 'spawn':
+        if(!c.id || Object.hasOwn(Object.prototype,c.id) || Object.hasOwn(g.state.creatures,c.id) || g.world.npcs.some(n=>n.id===c.id))throw new Error('Duplicate or missing id')
+        if(!c.person.name || !c.person.look)throw new Error('Expected name and look')
+        requireSuccess(g.town.create(c.id,copy(c.person)))
+        break
+      case 'join':
+        if(!c.team?.trim())throw new Error('Supply a team')
+        if(g.state.creatures[c.id])g.edit(c.id,b=>{b.team=c.team})
+        else g.town.enlist(c.id,c.team)
+        break
+      case 'fight':
+        for(const id of Object.keys(c.teams)){
+          if(!g.state.creatures[id]&&!g.world.npcs.some(n=>n.id===id))throw new Error('Unknown participant '+id)
+          if(!c.teams[id]?.trim())throw new Error('Supply a team')
+        }
+        for(const [id,team] of Object.entries(c.teams)){
+          if(g.state.creatures[id])g.edit(id,b=>{b.team=team})
+          else g.town.enlist(id,team)
+        }
+        if(!g.fighting)g.fight(c.battle)
+        break
+      case 'order':
+        if(!Array.isArray(c.orders)||c.orders.some(o=>o?.do==='go' && typeof o.to!=='string' &&
+          !(Number.isFinite(o.to?.x)&&Number.isFinite(o.to?.y))))throw new Error('Expected orders with valid destinations')
+        if(!g.world.npcs.some(n=>n.id===c.id))throw new Error('Unknown resident '+c.id)
+        g.town.order(c.id,...c.orders);break
+      case 'react':g.town.react(c.reactions);break
+      case 'routine':g.life!.install(c.id,c.source);break
+      case 'law':{
+        const law=c.law
+        if(!law.id || typeof law.source!=='string' || (law.every!==undefined&&!Number.isFinite(law.every)))throw new Error('Supply a law id, JavaScript source and optional numeric period')
+        this.laws.set(law.id,{every:1,memory:{},...law,due:g.time,cursor:this.seq})
+        break
+      }
+      case 'drop':this.laws.delete(c.id);break
+      case 'action':{
+        const handler=actions.get(c.name)
+        if(!handler)return error('No handler for '+c.name,'UNKNOWN')
+        return {ok:true,value:handler(g,c.data,cmd=>this.send(cmd,author))}
+      }
+      case 'deed':{
+        const [d]=readDeeds(c.action)
+        if(!d)throw new Error('Expected a deed')
+        if(d.do==='say' && this.talk?.npc.id===d.who){
+          this.talk.reply(d.text)
+          g.say('say',d.text,this.talk.npc.name)
+        }else requireSuccess(g.powers.run(d))
+        break
+      }
+      case 'scene':this.desk.held=undefined;this.ask(c);break
+      case 'check':{
+        const who=c.who??g.leader.id
+        if(!g.party.some(b=>b.id===who))throw new Error('Unknown hero '+who)
+        if(g.fighting)throw new Error('In a fight, use the rule op')
+        if(!Number.isFinite(c.dc))throw new Error('Supply a number for dc')
+        const r=g.check(who,c.stat,c.dc,{advantage:c.advantage,save:c.save})
+        if(!r.die)throw new Error('Expected a skill or ability such as athletics or str')
+        for(const next of (r.ok?c.win:c.lose)??[])this.send(next,author)
+        return {ok:true,value:r}
+      }
+      case 'object':
+        if(!c.text||!['warn','no'].includes(c.firm))throw new Error('Supply text, and firm as warn or no')
+        this.desk.object(c.firm,c.text,c.plan??this.plan)
+        g.say('dm',c.text,'Dungeon Master')
+        g.spoke(c.text)
+        g.heard('note')
+        break
+      case 'hold':
+        if(!c.text)throw new Error('Say what is being worked out')
+        if(!this.desk.held){g.world.halt();g.heard('note')}
+        this.desk.hold(c.text,c.seconds)
+        break
+      case 'carry':this.desk.held=undefined;break
+      case 'done':{
+        const wish=this.desk.fulfil(c.id)
+        this.report(c.text||'Done: '+wish.text)
+        if(!this.desk.wishes.length){this.seal?.();this.seal=undefined}
+        break
+      }
+      default:return this.play(c)
+    }
+    return {ok:true}
+  }
+
+  private play(c:Player):Result {
+    const g=this.game,w=g.world
+    if(this.desk.held&&!['owner','release','settings','keys','halt','say','leave','load','new'].includes(c.op))throw new Error('The Dungeon Master is holding the world. Esc carries on')
+    switch(c.op){
+      case 'gentle':g.gentle();break
+      case 'give':{
+        const {from,to,item}=c
+        if(g.fighting || !g.party.some(p=>p.id===from) || !g.party.some(p=>p.id===to) ||
+          !(g.state.creatures[from].inventory[item]>0))throw new Error('Cannot transfer item')
+        g.edit(from,b=>b.inventory[item]--)
+        g.edit(to,b=>b.inventory[item]=(b.inventory[item]??0)+1)
+        break
+      }
+      case 'keys':
+        if(!Number.isFinite(c.x)||!Number.isFinite(c.y))throw new Error('Invalid direction')
+        this.keys={x:Math.sign(c.x),y:Math.sign(c.y)}
+        this.until=g.time+0.4
+        break
+      case 'walk':if(!Number.isFinite(c.x)||!Number.isFinite(c.y)||!w.go(c.x,c.y))throw new Error('No route');break
+      case 'halt':w.halt();break
+      case 'lead':if(!g.party[c.index])throw new Error('Unknown leader');w.setLeader(c.index);break
+      case 'use':{
+        const t=g.story.things.find(t=>t.id===c.id && (t.show?.()??true))
+        if(!t || !g.use(t))throw new Error('Out of reach')
+        break
+      }
+      case 'talk':{
+        if(g.scene||g.fighting)throw new Error('Finish the current encounter first')
+        const n=w.npcs.find(n=>n.id===c.id)
+        if(!n||!w.talkTo(n,()=>this.open(c.id)))throw new Error('Out of reach')
+        break
+      }
+      case 'option':
+        if(!this.talk?.options().some(o=>o.id===c.id))throw new Error('No such line')
+        this.talk.choose(c.id,g.leader.id)
+        if(this.talk?.over)this.leave()
+        break
+      case 'leave':this.leave();break
+      case 'attack':this.leave();g.town.assault(c.id);if(!g.scene)throw new Error('No target');break
+      case 'choice':{
+        const choice=g.scene?.choices[c.index]
+        if(!choice || g.scene?.title!==c.title)throw new Error('Choice expired')
+        choice.run()
+        break
+      }
+      case 'say':
+        if(typeof c.text!=='string')throw new Error('Expected words')
+        // Said aloud by mistake, an order would only confuse the barmaid.
+        if(/^\s*\/(admin|undo)\b/i.test(c.text))return {ok:true,value:this.owner(c.text)}
+        this.speak(c.text,'argue')
+        break
+      case 'owner':
+        if(typeof c.text!=='string')throw new Error('Expected words')
+        return {ok:true,value:this.owner(c.text)}
+      case 'answer':
+        if(!this.desk.dispute)throw new Error('There is nothing to answer')
+        if(c.what==='do')this.speak('I know. I do it anyway.','do')
+        else this.emit('intent',{actor:g.leader.id,text:'Never mind.',about:{...this.desk.answer('Never mind.'),answer:'drop'}})
+        break
+      case 'release':
+        if(this.desk.held){this.desk.held=undefined;this.emit('released',{by:'player'})}
+        break
+      case 'play':requireSuccess(g.command(c.command,c.then));break
+      case 'settings':
+        if(typeof c.pace==='number' && c.pace>0)g.options.pace=c.pace
+        if(c.autoReact!==undefined)g.options.autoReact=c.autoReact
+        if(c.auto)g.options.auto=new Set(c.auto)
+        if(c.together!==undefined)w.together=c.together
+        if(c.sneaking!==undefined)g.flags.sneaking=c.sneaking
+        if(c.barks!==undefined)g.life!.chatty=c.barks
+        break
+      case 'load':this.start(c.save);break
+      case 'new':this.start();this.game.christen(c.names??{});if(c.gentle)this.game.gentle();break
+      case 'retry':if(!g.tryAgain())throw new Error('No previous checkpoint');break
+      case 'rest':requireSuccess(g.rest(c.long));break
+      default:return error('Unknown player operation','UNKNOWN')
+    }
+    return {ok:true}
+  }
+
+  /** The owner's word is law. Returns what happened, or that the dungeon master has it now. */
+  private owner(text:string):string{
+    const g=this.game,d=this.desk,words=text.trim().replace(/^\/?admin\b\s*/i,'').replace(/^\//,'')
+    if(!words)throw new Error('Say what you want, or type help')
+    d.print('> '+words)
+    if(/^help$/i.test(words)){d.print(helpText);return helpText}
+    let tried:string|undefined
+    if(exact(words)){
+      const admin=g.powers.admin!,undo=/^undo$/i.test(words),n=admin.done
+      if(undo)this.leave()
+      const said=admin.run(words)
+      // Words that only look like a short command go to the dungeon master, if it is there.
+      if(admin.done!==n||undo||g.acting||d.master==='off'){if(undo&&admin.done!==n)d.drop();return this.report(said)}
+      tried=said
+    }
+    const wish=d.wish(words,tried)
+    g.say('info','Admin: “'+words+'”')
+    this.emit('owner',wish)
+    const said=d.master==='off'?'The Dungeon Master isn\'t running, so this waits until it is. The short commands work now. Type help to see them.':'The Dungeon Master has your order.'
+    d.print(said)
+    if(d.master==='off')g.say('info',said)
+    return said
+  }
+  private report(said:string){
+    this.desk.print(said)
+    this.game.say('info','Admin: '+said.split('\n')[0])
+    return said
+  }
+
+  /** Something a hero says or tries, typed by the player. */
+  private speak(text:string,answer:'argue'|'do'){
+    const g=this.game,about=this.desk.answer(text),off=this.desk.master==='off'
+    if(!about)this.plan=text
+    g.say('say',text,g.leader.name)
+    if(this.talk){this.talk.ask(text,g.leader.id,!off);this.talkSince=Date.now()}
+    this.emit('intent',{actor:g.leader.id,to:this.talk?.npc.id,text,...(about&&{about:{...about,answer}})})
+    if(off&&!this.talk&&!g.fighting&&!g.scene)this.alone(text)
+  }
+  /** Without a dungeon master, look for something nearby that was mentioned by name. */
+  private alone(text:string){
+    const g=this.game,L=g.leader,low=text.toLowerCase(),named=(s:string)=>s.toLowerCase().split(/\W+/).some(w=>w.length>3&&low.includes(w))
+    const near=(p:{x:number;y:number})=>g.roomAt(p)===g.room&&dist(p,L)<9
+    const who=g.world.npcs.find(n=>!n.down&&near(n)&&named(n.name))
+    if(who&&/\b(attack|hit|punch|stab|kill|slap|shoot|strike|slash)\b/.test(low))return void g.town.assault(who.id)
+    const thing=who?undefined:g.story.things.find(t=>(t.show?.()??true)&&t.at.some(p=>near(centre(p.x,p.y)))&&named(t.label))
+    if(thing?g.use(thing):who&&g.world.talkTo(who,()=>this.open(who.id)))return
+    g.say('info','The Dungeon Master isn\'t here. Click on things to use them.')
+  }
+
+  step(dt:number){
+    const g=this.game
+    if(this.desk.tick())this.emit('released',{by:'time'})
+    if(this.talk?.thinking&&(this.desk.master==='off'||Date.now()-this.talkSince>90_000))this.talk.giveUp()
+    if(this.desk.held)return
+    if(g.time>this.until)this.keys={x:0,y:0}
+    g.world.speed=g.flags.sneaking?0.55:1
+    g.step(dt,this.keys)
+    this.watch()
+    for(const law of this.laws.values()) if(!this.busy.has(law)&&g.time>=law.due)void this.tick(law)
+  }
+
+  private async tick(law:Law){
+    this.busy.add(law)
+    const cursor=this.seq
+    try {
+      const result=await this.runner.world(law.source,{...this.snapshot(),id:law.id,who:law.who,memory:law.memory,
+        events:[...this.since(law.cursor)]}) as {commands?:Instruction|Instruction[];memory:unknown}
+      if(this.laws.get(law.id)!==law)return
+      law.memory=result.memory
+      law.cursor=cursor
+      for(const cmd of result.commands ? [result.commands].flat() : [])this.send(cmd,'law:'+law.id)
+    } catch(e){
+      this.emit('script-error',{id:law.id,message:String(e)})
+      if(this.laws.get(law.id)===law)this.laws.delete(law.id)
+    } finally {
+      law.due=this.game.time+(law.every??1)
+      this.busy.delete(law)
+    }
+  }
+
+  async dispose(){await this.runner.dispose()}
+}

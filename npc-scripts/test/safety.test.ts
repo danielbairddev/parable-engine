@@ -64,7 +64,7 @@ test('all seven action schemas enforce required fields, types, bounds and exact 
     }
   }
   for(const expr of ['walk({x:1})','walk({x:-Infinity,y:1})','walk({x:0.5,y:0})','face({x:1,y:1,z:0})',
-    'wait(601)','follow("tom",0)','use("bar",0)','Array(9).fill(wait(1))','say("")','null','say("\\n")'])
+    'wait(601)','follow("tom",0)','use("bar",0)','say("")','null','say("\\n")'])
     expect((await run('return '+expr,me)).ok,expr).toBe(false)
   expect(await run('return [walk("bar"),use("bar",8),face("north"),say("hi"),follow("tom",2),emote("nod"),wait(4),walk({x:0,y:1})]',me)).toMatchObject({ok:true})
   expect(await run('return null',{...me,reason:'noticed',notice:{kind:'party',x:0,y:1}})).toMatchObject({ok:true,actions:null})
@@ -94,3 +94,8 @@ test('100 runs, two engines, one deterministic result',async()=>{
     for(let i=0;i<100;i++) expect(await (i%2?r:other).run('function next(me){\n'+body+'\n}',input())).toStrictEqual(expected)
   } finally {await other.dispose()}
 },15000)
+
+test('a resident can return actions past the old eight-action cutoff',async()=>{
+  const plan=await run('return Array.from({length:20},()=>wait(1))')
+  expect(plan.ok && plan.actions?.length).toBe(20)
+})

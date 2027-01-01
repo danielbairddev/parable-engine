@@ -34,17 +34,10 @@ const name = (v: unknown) => word(v, 30).toLowerCase().replace(/[^a-z0-9]+/g, '_
 const beyond = (p: Pt, d: Dir): Pt => ({ x: p.x + (d === 'e' ? 1 : d === 'w' ? -1 : 0), y: p.y + (d === 's' ? 1 : d === 'n' ? -1 : 0) });
 const between = (p: Pt, d: Dir) => d === 'n' ? `h:${p.x},${p.y}` : d === 's' ? `h:${p.x},${p.y + 1}` : d === 'w' ? `v:${p.x},${p.y}` : `v:${p.x + 1},${p.y}`;
 
-export const BUILDING = `Every form has all its fields. Leave out nothing; use "" or 0 or [] for what you don't need. x and y are squares of 5 feet. With "room" set to the id of a room you make, they count from that room's top left corner (0,0). With room "" they are the map's own numbers, as in the lists above.
-{"make":"room","id","name","about","from","side","way","w","h","floor","light","lock","furniture","enter"}: a new place, inside or outside. about = what the heroes see on first entering, 45 words at most. from = the thing, place or "x,y" it opens from. side = the wall n/e/s/w it lies behind, or "" if that doesn't matter. North is up on the map. way = door, gap (an open hole), or passage (a ladder, trapdoor or path to somewhere further away). w, h = 3 to 10 squares. floor = ${FLOORS.join('/')}. light = ${LIGHTS.join('/')}. lock = 0, or the difficulty 8 to 20 to break or pick a locked door. furniture = [{"item","x","y"}]. enter = deeds that happen the first time the heroes walk in, such as monsters.
-{"make":"thing","id","label","room","x","y","item","text","about","options"}: something to look at or use. item = what it looks like, or "" only for marks, smells and things already there. If your words name an object, choose the item closest to it. Reusing an id replaces that thing. options = [{"label","stat","dc","need","win","lose","then","or"}]: what heroes can do with it. stat = "" for no check, or one of ${TESTS.join('/')}. need = something they must have found first, or "". win and lose = what happens, in words. then and or = deeds that follow.
-{"make":"prop","item","room","x","y"}: furniture. {"make":"clear","room","x","y"}: removes furniture there. {"make":"edge","room","x","y","side","as"}: the wall on side n/e/s/w of a square becomes a wall, gap or door.
-{"make":"remove","id"}: takes away a thing.
-{"make":"person","id","name","look","role","hello","tough","room","x","y"}: somebody who is already there. look and tough are as in create.
-Items: ${Object.keys(ITEMS).join(', ')}. ${Object.keys(ITEMS).filter(k => ITEMS[k].wall).join(', ')} hang on the wall and only go in a room's top row (y 0).`;
 
 export class Builder {
   /** Goes up whenever the map changes, so the page knows to draw it again. */
-  version = 0; /** An order from the owner may break the story. */ force = false; /** Set by the page: something the heroes reached that nobody has worked out yet. */ write: (what: string) => void = () => {};
+  version = 0; /** Campaign tools can opt into continuity checks. */ force = false; /** Report something the heroes reached that nobody has worked out yet. */ write: (what: string) => void = () => {};
   private readonly clean: Omit<GameMap, 'wall'>; private readonly things: Thing[]; private readonly board: () => Board; private made = new Map<string, Extract<Work, { make: 'room' }>>();
   constructor(private game: Game) {
     // Empty columns on the right, so there is somewhere to build to the east. The width never changes after this, because saves count squares by it.
@@ -83,7 +76,7 @@ export class Builder {
   /** Finds a place for a new room: against a wall near `from` if there is space, or further away behind a passage. */
   private place(d: Record<string, unknown>): Work | string {
     const g = this.game, m = g.story.map, id = name(d.id), title = word(d.name, 40), from = word(d.from, 40), thing = g.story.things.find(t => t.id === from), start = thing ? centre(thing.at[0].x, thing.at[0].y) : g.powers.spot(from) ?? { ...g.leader };
-    if (!id || !title) return 'a room needs an id and a name'; if (m.names[id]) return `there is already a room "${id}"`; if (this.made.size >= 12) return 'there are enough new rooms already';
+    if (!id || !title) return 'a room needs an id and a name'; if (m.names[id]) return `there is already a room "${id}"`;
     const home = g.roomAt(start) ?? g.room; if (!home) return `"${from}" is not in a room`; const w = whole(d.w, 3, 10, 5), h = whole(d.h, 3, 10, 5), level = levelOf(m, home), board = this.board(), reach = this.kept(), want = ['n', 'e', 's', 'w'].find(s => s === d.side);
     const free = (x: number, y: number, w: number, h: number) => { if (x < 1 || y < 2 || x + w > m.w - 1 || y + h > LONGEST) return false; for (let j = y - 1; j <= y + h; j++) for (let i = x - 1; i <= x + w; i++) { const r = m.rooms[j * m.w + i]; if (r && (i >= x && j >= y && i < x + w && j < y + h || levelOf(m, r) !== level)) return false; } return true; };
     const solid = (p: Pt) => { const t = board.tiles[`${p.x},${p.y}`]; return !!t?.solid || !!t?.wall; }, squares: Pt[] = []; m.rooms.forEach((r, i) => { const p = { x: i % m.w, y: Math.floor(i / m.w) }; if (r === home && !solid(p)) squares.push(p); }); squares.sort((a, b) => dist(centre(a.x, a.y), start) - dist(centre(b.x, b.y), start));
@@ -164,7 +157,7 @@ export class Builder {
   private reached() { const g = this.game, W = g.world; return new Set(this.things.concat(g.story.things).filter(t => t.at.some(p => W.open(p.x, p.y) || W.beside(p.x, p.y).length)).map(t => t.id)); }
   /** Makes one change, or says why it can't be. Nothing is left half done. */
   make(d: Record<string, unknown>): string | null {
-    const g = this.game; if (g.fighting && !this.force) return 'nothing can be built during a fight'; if (this.works.length >= MOST) return 'the world has changed enough'; const list = this.read(d); if (typeof list === 'string') return list;
+    const g = this.game; if (g.fighting && !this.force) return 'nothing can be built during a fight';  const list = this.read(d); if (typeof list === 'string') return list;
     const kept = this.kept(), n = this.works.length, pieces = this.pieces(), reached = this.reached(); for (const w of list) if (w.make === 'prop' && !list.some(l => l.make === 'room')) { const k = ITEMS[w.item]; if (k.solid) for (let i = 0; i < (k.wide ?? 1); i++) { const p = { x: w.x + i, y: w.y }; if ((!this.force && kept.has(`${p.x},${p.y}`)) || this.stood(p)) return 'somebody needs that square'; if (!g.world.open(p.x, p.y)) return 'something already stands there'; } if (k.wall !== undefined && this.board().edges?.[`h:${w.x},${w.y}`]?.kind !== 'wall') return `${w.item} needs a wall above it`; }
     this.game.flags.built ??= []; const undo = (why: string) => { this.works.splice(n); this.rebuild(); return why; }; this.works.push(...list);
     try { this.rebuild(); } catch { return undo('it made no sense'); }

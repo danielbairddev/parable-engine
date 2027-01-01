@@ -1,14 +1,28 @@
-import { afterEach, expect, it, vi } from 'vitest';
-import { judge, ROUNDS, type Dispute } from '../src/master';
+import {expect,it,afterEach} from 'vitest'
+import { Table } from '../host/table'
+import { taproom } from '../host/taproom'
+let t:Table
+afterEach(()=>t.dispose())
 
-afterEach(() => vi.unstubAllGlobals());
-const answer = (o: unknown) => { const sent: any[] = []; vi.stubGlobal('fetch', async (url: string, q?: RequestInit) => { if (q?.body) sent.push(JSON.parse(String(q.body))); return new Response(JSON.stringify(String(url).endsWith('/models') ? { data: [{ id: 'm' }] } : { choices: [{ message: { content: JSON.stringify(o) }, finish_reason: 'stop' }] })); }); return sent; };
-const no = { kind: 'object', firm: 'no', words: 'You have no wings.' }, ask = (about: Dispute | null = null) => judge('F', 'Fighter', 'I flap harder', {}, new AbortController().signal, about);
-
-it('lets the dungeon master push back, and hears the whole argument', async () => {
-  const sent = answer(no); expect(await ask()).toMatchObject(no); const about: Dispute = { typed: 'I fly up', firm: 'no', said: [{ who: 'DM', text: 'You have no wings.' }] }; await ask(about);
-  const text = JSON.stringify(sent.at(-1).messages); expect(text).toContain('PLAN I fly up'); expect(text).toContain('YOU SAID You have no wings.');
-});
-it('makes it decide in the end', async () => {
-  const sent = answer(no), about: Dispute = { typed: 'I fly up', firm: 'no', said: Array.from({ length: ROUNDS }, () => ({ who: 'DM' as const, text: 'No.' })) }; await expect(ask(about)).rejects.toThrow(); expect(JSON.stringify(sent.at(-1).response_format)).not.toContain('"object"},"firm"');
-});
+it('sends objections and replies as an ordered transcript and lets the party decide',()=>{
+  t=new Table(taproom)
+  const words=['I fly up','I flap harder','Could I climb instead?']
+  for (const text of words){
+    t.send({op:'say',text},'player')
+    t.send({op:'deed',action:{do:'tell',text:'The rafters are high.'}})
+  }
+  const intents=t.events.filter(e=>e.kind==='intent').map(e=>e.data)
+  expect(intents).toEqual(words.map(text=>({actor:t.game.leader.id,text})))
+  expect(t.game.log.filter(l=>l.text==='The rafters are high.')).toHaveLength(3)
+  expect(t.game.time).toBe(0)
+  t.step(.05)
+  expect(t.game.time).toBeGreaterThan(0)
+})
+it('allows an agent to resolve a dispute with a choice and rejects stale choices',()=>{
+  t=new Table(taproom)
+  t.send({op:'scene',title:'The rafters',text:'Climb?',choices:[{label:'Go',actions:[{op:'flag',key:'climbing',value:true}]}]})
+  const cmd={op:'choice',title:'The rafters',index:0} as const
+  expect(t.send(cmd)).toEqual({ok:true})
+  expect(t.game.flags.climbing).toBe(true)
+  expect(t.send(cmd)).toMatchObject({ok:false})
+})

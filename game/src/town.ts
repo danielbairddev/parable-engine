@@ -2,7 +2,7 @@
  * What happens when the party turns on ordinary people, and who comes and goes. Fights with residents use the same rules as any other.
  * The dungeon master may decide how people react. Without it, each person acts by their own nerve. Everything lives in `flags.town`, so it is saved.
  */
-import { applyAdmin, monster, type MonsterData, type Point } from '../../rules-engine/src/index';
+import { applyAdmin, resident, type MonsterData, type Point } from '../../rules-engine/src/index';
 import type { Voice, Game } from './game';
 import { stranger } from './stranger';
 import { centre, dist, square, unit, type Npc, type Pt } from './world';
@@ -13,7 +13,7 @@ export interface Reaction { who: string; do: 'flee' | 'fight' | 'cower'; say?: s
 /** Somebody who isn't always here. */
 export interface Guest { name: string; sprite: string; face: number; role: string; nerve: Nerve; voice: Voice; /** What they say as they come in. */ hello: string; stats?: MonsterData; /** The law. They only come when they are needed. */ law?: boolean }
 /** Somebody the dungeon master made up. */
-export interface Made { name: string; role: string; hello: string; look: string; tough: number; /** Where they live, if they don't come in by the door. */ at?: Pt; deal?: Voice['story'] }
+export interface Made { name: string; role: string; hello: string; look: string; stats?: MonsterData; sheet?: import('../../rules-engine/src/index').Sheet; team?: string; face?: number; /** Where they live, if they don't come in by the door. */ at?: Pt; deal?: Voice['story'] }
 interface Harm { hurt: string[]; killed: string[]; wait: number; here?: boolean }
 interface Memo {
   /** Who is fighting now, and whether the party means to spare them. */ brawl?: { ids: string[]; mercy: boolean; law?: boolean; /** They started it. */ foe?: boolean };
@@ -26,8 +26,6 @@ const CRIES: Record<Reaction['do'], string[]> = { flee: ['Wardens! Somebody get 
 
 export class Town {
   private readonly all: Npc[]; private orders = new Map<string, { list: Order[]; age: number }>(); private shut = 0; private meeting = 0; private felled = new Map<string, boolean>();
-  /** Set by the page: the dungeon master decides who runs, who fights and who hides. */
-  director: ((victim: Npc, witnesses: Npc[]) => Promise<Reaction[]>) | null = null;
   constructor(private game: Game) { this.all = [...game.world.npcs]; }
 
   private get memo(): Memo { return (this.game.flags.town ??= { downed: {}, away: {}, dead: [], guests: {}, next: 100, faces: {} } satisfies Memo) as Memo; }
@@ -39,7 +37,7 @@ export class Town {
   get trouble() { return !!this.memo.harm; }
   /** Anybody the world knows, here or not. */
   known(name: string): Npc | undefined { const w = name.toLowerCase(), l = [...this.all, ...this.game.world.npcs, ...Object.keys(this.game.story.guests ?? {}).flatMap(k => this.guest(k) ?? []), ...Object.keys(this.memo.made ?? {}).flatMap(k => this.guest(k) ?? [])]; return l.find(n => n.id === w || n.name.toLowerCase() === w || n.name.toLowerCase().split(' ').includes(w)); }
-  /** The owner takes somebody out of the world. */
+  /** Remove a resident, optionally recording the death. */
   erase(id: string, dead: boolean) { const m = this.memo, l = this.game.world.npcs, i = l.findIndex(n => n.id === id); if (this.game.world.partner?.id === id) this.game.world.endTalk(); if (i >= 0) l.splice(i, 1); this.orders.delete(id); delete m.guests[id]; delete m.downed[id]; if (dead) { if (!m.dead.includes(id)) m.dead.push(id); } else m.away[id] = -1; }
   /** And puts them back, beside the party if they weren't here. */
   back(id: string) { const g = this.game, m = this.memo, n = this.known(id); if (!n) return; m.dead = m.dead.filter(d => d !== id); delete m.away[id]; delete m.downed[id]; n.down = false; if (g.world.npcs.includes(n)) return; if (!this.all.includes(n)) m.guests[id] = 600; const at = square(g.leader), p = g.world.beside(at.x, at.y).find(p => !g.bodies.some(b => { const s = square(b); return s.x === p.x && s.y === p.y; })) ?? at; Object.assign(n, { ...centre(p.x, p.y), path: [], wait: 1 }); g.world.npcs.push(n); }
@@ -85,7 +83,7 @@ export class Town {
   }
   /** Puts somebody new into the world for good, with a voice of their own. Returns why not, or null. */
   create(id: string, made: Made): string | null {
-    const g = this.game, m = this.memo; if (!made.at && (!this.door || !g.story.hall)) return 'there is no door to come in by'; if (g.story.people[id] || this.def(id)) return `there is already somebody called "${id}"`; if (Object.keys(m.made ?? {}).length >= 8) return 'there are too many new people already';
+    const g = this.game, m = this.memo; if (!made.at && (!this.door || !g.story.hall)) made.at = { ...g.leader }; if (g.story.people[id] || this.def(id)) return `there is already somebody called "${id}"`;
     (m.made ??= {})[id] = made; this.introduce(id); if (made.at) { m.guests[id] = 1e8; const n = this.guest(id); if (n) g.world.npcs.push(n); return null; }
     m.guests[id] = 900; const hall = g.story.hall!, k = Object.keys(m.guests).length; this.enter(id, { do: 'wait', time: k * 0.5 }, { do: 'go', to: { x: hall.x - 1 + k * 0.8, y: hall.y }, near: 0.9 }, ...(made.hello ? [{ do: 'say', text: made.hello, loud: true } as Order] : []), { do: 'wait', time: 3 }); return null;
   }
@@ -125,23 +123,34 @@ export class Town {
       { label: 'Knock them out', hint: 'Works in close combat. Arrows and spells still kill', run: go(true) }, { label: 'Attack to kill', run: go(false) }, { label: 'Don\'t', run() {} }] });
   }
   /** Turns residents into opponents the rules know about. */
-  private join(list: Npc[]) {
+  saveOrders() { return [...this.orders.entries()]; }
+  restoreOrders(entries: ReturnType<Town['saveOrders']>) { this.orders = new Map(entries); }
+  enlist(id: string, team: string) {
+    const n = this.person(id);
+    if (!n) throw new Error('Unknown resident ' + id);
+    this.memo.brawl ??= { ids: [], mercy: false, foe: true };
+    this.join([n], team);
+  }
+  private join(list: Npc[], team?: string) {
     const g = this.game, m = this.memo, l = g.world.npcs, taken = new Set([...g.party.map(b => square(b)), ...Object.values(g.state.creatures).filter(c => c.type !== 'hero' && !c.dead).map(c => c.pos)].map(p => `${p.x},${p.y}`)), made = [];
     for (const n of list) {
       const from = square(n), todo: Point[] = [from], seen = new Set([`${from.x},${from.y}`]); let at = from;
       while (todo.length) { const p = todo.shift()!; if (!taken.has(`${p.x},${p.y}`) && g.world.open(p.x, p.y)) { at = p; break; } for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const k = `${p.x + x},${p.y + y}`; if (!seen.has(k) && g.world.steps(p.x, p.y, x, y)) { seen.add(k); todo.push({ x: p.x + x, y: p.y + y }); } } }
       taken.add(`${at.x},${at.y}`); m.faces[n.id] = { sprite: n.sprite, face: g.story.people[n.id]?.face ?? 0 }; this.orders.delete(n.id); n.path = []; const i = l.indexOf(n); if (i >= 0) l.splice(i, 1);
-      made.push(monster({ ...(this.def(n.id)?.stats ?? COMMONER), name: n.name }, n.id, at)); if (!m.brawl!.ids.includes(n.id)) m.brawl!.ids.push(n.id);
+      const data = m.made?.[n.id];
+      const stats = { ...(this.def(n.id)?.stats ?? COMMONER), name: n.name };
+      made.push(resident(stats,n.id,at,team ?? data?.team ?? 'monsters',data?.sheet));
+      if (!m.brawl!.ids.includes(n.id)) m.brawl!.ids.push(n.id);
     }
     g.place(made); if (g.fighting) { const r = applyAdmin(g.state, { field: 'encounter', value: { order: [...g.state.order, ...made.map(c => c.id)] } }); if (r.ok) g.state = r.state; }
   }
   private strike(n: Npc, mercy: boolean) {
     const g = this.game, m = this.memo; m.brawl = { ids: [], mercy }; this.felled.clear(); this.grudge(n.id, 'angry'); const watching = g.world.npcs.filter(o => o !== n && !o.down && g.roomAt(o) === g.room);
+    g.observe('assault', { victim: n.id, witnesses: watching.map(w => w.id), mercy });
     this.join([n]); g.fight({ id: 'brawl', name: `A fight with ${n.name}`, surprised: [n.id], intro: `${n.name} has just time to look surprised. A stool goes over, and the whole room stops talking.` });
     for (const o of watching) { this.grudge(o.id, 'afraid'); g.world.face(o, g.leader.x - o.x, g.leader.y - o.y); g.float(o, '!', '#ffd678', 1.2); o.path = []; this.order(o.id, { do: 'wait', time: 7 }); }
     const own = () => this.react(watching.map(o => { const nerve = g.story.people[o.id]?.nerve ?? 'steady'; return { who: o.id, do: nerve === 'bold' ? 'fight' : nerve === 'timid' ? 'flee' : 'cower' } as Reaction; }));
-    if (!this.director || g.options.instant) return own(); let late = false; const timer = setTimeout(() => { late = true; own(); }, 6000);
-    this.director(n, watching).then(list => { clearTimeout(timer); if (!late) list.length ? this.react(list) : own(); }, () => { clearTimeout(timer); if (!late) own(); });
+    own();
   }
   /** Everyone does what they decided to do. */
   react(list: Reaction[]) {
@@ -162,13 +171,16 @@ export class Town {
     if (b && !b.law && !b.foe && this.door && g.state.round >= 4 && !g.acting && !g.state.pending && !g.state.outcome) { g.tell('A whistle shrills outside, very close. "Wardens! Weapons down, all of you!" For a moment nobody moves.'); g.breakUp(); }
   }
   /** Where everyone stood when the fight ended. Called before the rules forget them. */
-  tally() { const b = this.memo.brawl; return b ? b.ids.flatMap(id => { const f = this.game.find(id); return f ? [{ id, x: f.x, y: f.y, dir: f.dir, dead: f.dead, hurt: f.hp < f.maxHp }] : []; }) : null; }
+  tally() { const b = this.memo.brawl; return b ? b.ids.flatMap(id => { const f = this.game.find(id);
+      const made=this.memo.made?.[id], c=this.game.state.creatures[id];
+      if (made && c) made.sheet={...made.sheet,hp:c.hp,maxHp:c.maxHp,inventory:c.inventory,effects:c.effects};
+      return f ? [{ id, x: f.x, y: f.y, dir: f.dir, dead: f.dead, hurt: f.hp < f.maxHp }] : []; }) : null; }
   asleep(id: string) { return this.felled.get(id) === true; }
   settle(list: NonNullable<ReturnType<Town['tally']>>) {
     const g = this.game, m = this.memo, law = !!m.brawl?.law, foe = !!m.brawl?.foe, hurt: string[] = [], killed: string[] = []; delete m.brawl;
     for (const t of list) {
       const n = this.all.find(n => n.id === t.id) ?? this.guest(t.id); if (!n) continue;
-      if (t.dead && !this.asleep(t.id)) { m.dead.push(t.id); delete m.guests[t.id]; killed.push(t.id); continue; }
+            if (t.dead && !this.asleep(t.id)) { m.dead.push(t.id); delete m.guests[t.id]; killed.push(t.id); continue; }
       Object.assign(n, { x: t.x, y: t.y, dir: t.dir, path: [], wait: 0, down: t.dead }); if (!g.world.npcs.includes(n)) g.world.npcs.push(n); if (t.dead) m.downed[t.id] = 35; if (t.dead || t.hurt) hurt.push(t.id); this.grudge(t.id, 'angry');
     }
     if (law) {

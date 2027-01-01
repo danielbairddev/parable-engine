@@ -167,7 +167,7 @@ export function decode(value:string,input:Input):Result {
     exact(packet,['actions','memory'])
     const {actions}=packet
     const list=Array.isArray(actions)?actions:[actions]
-    assert(list.length<=8,'return at most 8 actions')
+
     const checked=actions===null&&input.reason==='noticed'?null:list.map((a,i)=>{
       label='action '+(i+1)+(a&&typeof a.type==='string'?' '+a.type.slice(0,14)+'()':'')
       return action(a,input)

@@ -1,7 +1,6 @@
-/** The game owner's commands. They change anything, skip every rule, and can be undone. Only the admin box can reach this. */
+/** Console commands shared by direct interventions and world scripts. */
 import { abilities, applyAdmin, items, monster, type Creature, type Point } from '../../rules-engine/src/index';
 import { itemName } from './combat';
-import type { Laws } from './laws';
 import type { Battle, Game, Save } from './game';
 import { square } from './world';
 
@@ -9,32 +8,29 @@ export const HELP: [string, string][] = [
   ['heal [who|all] [n]', 'Restore hit points, all of them if you give no number'], ['hurt who n', 'Take hit points away'], ['revive [who|all]', 'Bring the dead or unconscious back'], ['kill who|foes', 'Kill a creature, a resident, or every enemy'],
   ['spawn rat|giantRat|centipede|spider [n]', 'Put monsters next to the party'], ['give item [n] [who|all]', `n is for each hero. Items: ${Object.keys(items).join(', ')}`], ['gold n', 'Add or take party gold'], ['slots [who|all]', 'Restore spell slots'],
   ['set who what n', 'Change a number: hp, maxhp, ac, str, dex, con, int, wis or cha. Such as: set fighter str 20'], ['banish who', 'Take a resident or visitor out of the world'], ['bring who', 'Bring somebody back, even from the dead'],
-  ['go place', 'Move the party to a room'], ['door open|close', 'Open or close every door'], ['reveal', 'Show the whole map'], ['light', 'Make the leader shine'], ['turns', 'Give the current hero a fresh turn'], ['endfight', 'End the fight, won'], ['say words', 'Speak as the dungeon master'], ['routine who words', 'Have the dungeon master write a new daily routine for someone, such as: routine tobin sulk by the fire'], ['dm words', 'Have the dungeon master stop the world and make something happen: people, places, events, even new rules. Such as: dm a tax collector arrives and wants to count the barrels'], ['rules [clear]', 'Show the rules the dungeon master added to the world, or remove them'], ['undo', 'Take back the last command'],
+  ['go place', 'Move the party to a room'], ['door open|close', 'Open or close every door'], ['reveal', 'Show the whole map'], ['light', 'Make the leader shine'], ['turns', 'Give the current hero a fresh turn'], ['endfight', 'End the fight, won'], ['say words', 'Speak as the dungeon master'], ['undo', 'Take back the last command'],
 ];
 export const helpText = HELP.map(([c, t]) => `${c}: ${t}`).join('\n');
 const NAMES: Record<string, string> = { giantrat: 'giantRat', rat: 'rat', centipede: 'centipede', spider: 'spider' };
 
 export class Admin {
-  private past: { save: Save; battle: Battle | null; label: string }[] = []; private count = 0;
-  /** Set by the page: starts writing a routine. The answer comes later. */
-  direct: (id: string, wish: string) => void = () => {};
-  /** Set by the page: the dungeon master stops the world and changes it. */
-  ask: (words: string) => void = () => {}; rules: () => Laws | null = () => null;
+  private past: { save: Save; battle: Battle | null; label: string; back?: () => void }[] = []; private count = 0;
+  /** How many commands have worked. */ done = 0;
   constructor(private game: Game) {}
   /** Runs one command. Always returns what happened, in words. */
   run(raw: string): string {
     const g = this.game, words = raw.trim().replace(/^\//, '').split(/\s+/), cmd = (words.shift() ?? '').toLowerCase(), rest = words.map(w => w.toLowerCase());
-    if (cmd === 'undo') { const p = this.past.pop(); if (!p) return 'Nothing to undo.'; g.restore(p.save); g.battle = p.battle; return `Undone: ${p.label}`; }
+    if (cmd === 'undo') { const p = this.past.pop(); if (!p) return 'Nothing to undo.'; g.restore(p.save); g.battle = p.battle; p.back?.(); this.done++; return `Undone: ${p.label}`; }
     if (!HELP.some(([c]) => c.split(' ')[0] === cmd)) return `Unknown command "${cmd}". Type help to see them all.`;
     if (g.acting) return 'Wait for the current move to finish.';
     const before = { save: g.serialize('undo'), battle: g.battle, label: raw.trim() }, said = this.act(cmd, rest, words.join(' '));
     if (said.startsWith('!')) return said.slice(1);
-    this.past.push(before); if (this.past.length > 20) this.past.shift(); g.sync(); return said;
+    this.done++; this.past.push(before); if (this.past.length > 20) this.past.shift(); g.sync(); return said;
   }
   /** One command inside a bigger order. Returns null if it worked, or why it didn't. */
-  order(raw: string): string | null { const n = this.past.length, said = this.run(raw); return this.past.length > n ? null : said; }
+  order(raw: string): string | null { const previous = this.past.at(-1), n = this.past.length, said = this.run(raw); return this.past.at(-1) !== previous || /^undo$/i.test(raw) && n > 0 ? null : said; }
   /** Makes everything until the returned function is called into one step for undo. */
-  begin(label: string): () => void { const g = this.game, before = { save: g.serialize('undo'), battle: g.battle, label }, n = this.past.length; return () => { this.past.splice(n); this.past.push(before); if (this.past.length > 20) this.past.shift(); }; }
+  begin(label: string, /** Takes back what a save doesn't hold. */ back?: () => void): () => void { const g = this.game, before = { save: g.serialize('undo'), battle: g.battle, label, back }, n = this.past.length; return () => { this.past.splice(n); this.past.push(before); if (this.past.length > 20) this.past.shift(); }; }
   private who(w: string | undefined, all = false): Creature[] {
     const list = Object.values(this.game.state.creatures).filter(c => c.type !== 'object'), heroes = list.filter(c => c.type === 'hero');
     if (!w || w === 'all' || w === 'party') return all ? heroes : [this.game.state.creatures[this.game.leader.id]];
@@ -61,12 +57,9 @@ export class Admin {
       case 'go': { if (g.fighting) return '!Not during a fight.'; const m = g.story.map, want = a.join(' '), room = Object.keys(m.names).find(r => want && (r.includes(want) || want.includes(r) || m.names[r].toLowerCase().includes(want))); if (!room) return `!Places: ${Object.keys(m.names).join(', ')}`;
         const free = m.rooms.flatMap((r, i) => { const p = { x: i % m.w, y: Math.floor(i / m.w) }; return r === room && g.world.open(p.x, p.y) ? [p] : []; }), mid = free[Math.floor(free.length / 2)]; free.sort((p, q) => Math.hypot(p.x - mid.x, p.y - mid.y) - Math.hypot(q.x - mid.x, q.y - mid.y)); g.flags.below = !m.bright.includes(room); g.move(free.slice(0, 4), 'down'); return `The party is in ${m.names[room]}.`; }
       case 'turns': { const id = g.mine; if (!id) return '!It is not a hero\'s turn.'; g.edit(id, x => { x.action = x.bonus = x.reaction = x.interaction = 1; x.moved = 0; x.dash = 0; }); return `${g.name(id)} can act again.`; }
-      case 'routine': { const n = g.world.npcs.find(n => n.id === a[0] || n.name.toLowerCase() === a[0]), wish = text.trim().split(/\s+/).slice(1).join(' '); if (!n || !wish) return `!Say who and what, like: routine ${g.world.npcs[1]?.id ?? 'someone'} sweep the floor and grumble. People: ${g.world.npcs.map(n => n.id).join(', ')}`; this.direct(n.id, wish); return `!The dungeon master is writing a routine for ${n.name}.`; }
-      case 'dm': if (!text) return '!Say what should happen, like: dm the barrels start to hum'; this.ask(text); return '!The dungeon master stops the world to work it out.';
-      case 'rules': { const r = this.rules(); if (!r) return '!No rules.'; if (a[0] === 'clear') { r.drop(); return 'The dungeon master\'s rules are gone.'; } return `!${r.list.map(l => `${l.about} (${Math.round(l.left / 60)} more minutes at most)`).join('\n') || 'The dungeon master has not added any rules.'}`; }
       case 'say': if (!text) return '!Say what?'; g.tell(text); return 'Said.';
       case 'spawn': {
-        const kind = NAMES[word ?? '']; if (!kind) return `!Monsters: ${Object.values(NAMES).join(', ')}`; const from = g.fighting ? g.state.creatures[g.leader.id].pos : square(g.leader), n = Math.max(1, Math.min(8, num ?? 1)), taken = new Set([...Object.values(g.state.creatures).filter(c => !c.dead && c.type !== 'hero').map(c => `${c.pos.x},${c.pos.y}`), ...g.party.map(b => { const s = square(b); return `${s.x},${s.y}`; })]);
+        const kind = NAMES[word ?? '']; if (!kind) return `!Monsters: ${Object.values(NAMES).join(', ')}`; const from = g.fighting ? g.state.creatures[g.leader.id].pos : square(g.leader), n = Math.max(1, num ?? 1), taken = new Set([...Object.values(g.state.creatures).filter(c => !c.dead && c.type !== 'hero').map(c => `${c.pos.x},${c.pos.y}`), ...g.party.map(b => { const s = square(b); return `${s.x},${s.y}`; })]);
         const spots: Point[] = [], seen = new Set([`${from.x},${from.y}`]), todo = [from], big = kind === 'spider', fits = (p: Point) => (big ? [[0, 0], [1, 0], [0, 1], [1, 1]] : [[0, 0]]).every(([x, y]) => g.world.open(p.x + x, p.y + y) && !taken.has(`${p.x + x},${p.y + y}`)) && (!big || (g.world.crosses(p.x, p.y, p.x + 1, p.y) && g.world.crosses(p.x, p.y, p.x, p.y + 1) && g.world.crosses(p.x + 1, p.y, p.x + 1, p.y + 1) && g.world.crosses(p.x, p.y + 1, p.x + 1, p.y + 1)));
         while (todo.length && spots.length < n) { const p = todo.shift()!; if (Math.max(Math.abs(p.x - from.x), Math.abs(p.y - from.y)) >= 2 && fits(p)) { spots.push(p); for (const [x, y] of big ? [[0, 0], [1, 0], [0, 1], [1, 1]] : [[0, 0]]) taken.add(`${p.x + x},${p.y + y}`); } for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const k = `${p.x + x},${p.y + y}`; if (!seen.has(k) && g.world.steps(p.x, p.y, x, y)) { seen.add(k); todo.push({ x: p.x + x, y: p.y + y }); } } }
         if (!spots.length) return '!There is no room here.';

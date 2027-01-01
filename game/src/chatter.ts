@@ -16,7 +16,6 @@ export function audible(text: string, clear: number): (string | null)[] {
 export class Chatter {
   private now: Now | null = null; private wait = 7; private told: string[] = []; private fresh: Dialogue | null = null; private asking = false;
   /** Set by the page: asks the dungeon master for something new to talk about. */
-  write: ((a: Npc, b: Npc) => Promise<Dialogue | null>) | null = null;
   constructor(private game: Game) {}
 
   get talking() { return this.now?.who.map(n => n.id) ?? []; }
@@ -49,12 +48,8 @@ export class Chatter {
     const g = this.game, here = g.world.npcs.filter(n => this.free(n)), ids = new Set(here.map(n => n.id)), fits = (d: Dialogue) => d.lines.every(([w]) => ids.has(w)); this.wait = 6;
     if (here.length < 2) return false;
     const ready = (g.story.chats?.() ?? []).filter(d => fits(d) && !this.told.includes(d.id)), own = this.fresh && fits(this.fresh) ? this.fresh : null; this.fresh = null;
-    const d = own ?? ready[Math.floor(g.random() * ready.length)]; this.ask(here); if (!d) { this.told.splice(0, 3); return false; }
+    const d = own ?? ready[Math.floor(g.random() * ready.length)]; if (!d) { this.told.splice(0, 3); return false; }
     const who = [...new Set(d.lines.map(([w]) => w))].map(id => here.find(n => n.id === id)!); if (who.length !== 2) return false;
     this.told.push(d.id); if (this.told.length > 9) this.told.shift(); this.now = { d, who, i: 0, left: 14, gather: true }; return true;
-  }
-  private ask(here: Npc[]) {
-    if (!this.write || this.asking) return; const a = here[Math.floor(this.game.random() * here.length)], b = here.filter(n => n !== a).sort((p, q) => dist(a, p) - dist(a, q))[0]; if (!a || !b) return;
-    this.asking = true; this.write(a, b).then(d => { this.fresh = d; }, () => {}).finally(() => { this.asking = false; });
   }
 }

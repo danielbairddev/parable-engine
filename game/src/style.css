@@ -68,3 +68,6 @@ input[type=text], input:not([type]) { font: inherit; color: inherit; background:
 #fresh { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); z-index: 45; display: flex; gap: 8px; align-items: center; padding: 6px 8px 6px 12px; background: var(--panel); border: 1px solid var(--gold); border-radius: 4px; font-size: 13px; max-width: calc(100vw - 20px); }
 #fresh[hidden] { display: none; }
 #fresh button { width: auto; padding: 3px 9px; font-size: 13px; }
+/* The performance meter, /perf in the chat box. Clicks go through it. */
+#perf { position: fixed; top: 96px; left: 16px; z-index: 44; pointer-events: none; padding: 8px 10px; background: rgba(12,10,20,.85); border: 1px solid var(--line); border-radius: 4px; }
+#perf pre { margin: 0 0 6px; font: 12px/1.4 ui-monospace, Menlo, monospace; color: #e8e0d0; } #perf canvas { display: block; }
