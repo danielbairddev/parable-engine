@@ -51,7 +51,7 @@ export type Player =
   | { op:'release' }
   | { op:'play'; command:Command; then?:Command[] }
   | { op:'rest'; long:boolean }
-  | { op:'settings'; pace?:number; autoReact?:boolean; auto?:string[]; together?:boolean; sneaking?:boolean; barks?:boolean }
+  | { op:'settings'; pace?:number; autoReact?:boolean; autoEnd?:'never'|'nothing'|'steps'; auto?:string[]; together?:boolean; sneaking?:boolean; barks?:boolean }
   | { op:'new'; names?:Record<string,string>; gentle?:boolean }
   | { op:'load'; save:Save }
 

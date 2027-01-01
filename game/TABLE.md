@@ -17,6 +17,7 @@ With nothing set up, OpenCode may pick one of its own free hosted models, which 
 |---|---|
 | anything | An `intent` event. The DM answers |
 | `/admin heal all` | A short command. Runs at once, without the DM. `/admin help` lists them |
+| `/admin add some guards`, `/admin teleport us to the cellar`, `/admin start a fight` | Plain words for a short command work too |
 | `/admin make it rain frogs` | An `owner` order. The DM must carry it out. It waits in the state under `owner` while no DM runs |
 | `/undo` | Takes back the last admin command, or everything the DM did for the last order. Code is taken back with Git |
 | `/perf` | Shows or hides the performance meter |
@@ -125,6 +126,10 @@ A PNG saved as `../art/wanted/<name>.png` appears in the running game within sec
 ## Events
 
 Every event is `{v, seq, at, kind, data}`. Nothing is left out, and a reader that falls behind continues from its last `seq`. Common kinds: `intent` (typed by a player, with `to` in a conversation and `about` when it answers an objection), `owner`, `released` (a pause ended), `assault`, `fight`, `rules`, `room`, `move`, `speech`, `log`, `scene`, `dialogue`, `notice`, `object` (looked at, hit, broken, moved, thrown, mended, set on fire, put out, opened, filled, emptied or carried), `hidden` (the party hides, or `over`), `state`, `input` and `result` (every command and how it went), `agent` (the DM's own reports). Countdowns alone never cause a `state` event.
+
+## The robot player
+
+`npm run robot` plays the game at random without a page, a DM or a model, and reports what went wrong: crashes, orders that did nothing and said nothing, people in walls, fights that stop, and things lost by saving and loading. `npm run robot -- 40 300 1` plays 40 games of 300 moves, starting with seed 1. Add `--refused` to list the orders the game turned down. `ROBOT_START=cellar` starts in another room, and `PARABLE_SAMPLE=1` uses the small tavern. The same seed always plays the same game. It can't see the screen, so a button that is covered up still needs a person.
 
 ## Changing the code
 

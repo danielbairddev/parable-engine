@@ -2,7 +2,7 @@ import type { Pictures } from './pictures'
 import type { Wanted } from '../src/pictures'
 import { applyAdmin, skills, type Check, type Creature } from '../../rules-engine/src/index'
 import { NodeScriptRunner } from '../../npc-scripts/src/node'
-import { Admin, helpText } from '../src/admin'
+import { Admin, helpText, short } from '../src/admin'
 import { Game, type Save } from '../src/game'
 import { Life } from '../src/life'
 import { named } from '../src/goods'
@@ -29,7 +29,7 @@ function still(flags:Game['flags']){
 const QUIET=new Set(['report','snapshot','read','write','commit','revert','reload','object','hold','carry','done'])
 type Law = Behavior & { due:number; cursor:number }
 type Question = Extract<Instruction,{op:'scene'}>
-type Checkpoint = ReturnType<Table['save']>
+export type Checkpoint = ReturnType<Table['save']>
 
 /** A skill or ability however it was written: "Strength", "str" or "Sleight of Hand". */
 const ability=(s:unknown):Check=>{
@@ -85,6 +85,7 @@ export class Table {
       g.town.restoreOrders(restore.orders)
       g.over=restore.over
       g.log=restore.log
+      this.prefer(restore.settings)
       this.desk.restore(restore.desk)
       for(const law of restore.laws) this.laws.set(law.id,law)
       if(restore.question) this.ask(restore.question)
@@ -97,9 +98,20 @@ export class Table {
     this.watch()
   }
 
+  /** How the player likes to play. It belongs to them and not to the adventure, so a new game or a loaded one keeps it. */
+  private settings(){const {pace,autoReact,autoEnd}=this.game.options;return {pace,autoReact,autoEnd,barks:this.game.life?.chatty??true}}
+  private prefer(s?:Partial<ReturnType<Table['settings']>>){
+    if(!s)return
+    const {barks,...options}=s
+    Object.assign(this.game.options,options)
+    if(barks!==undefined)this.game.life!.chatty=barks
+  }
+
   private start(save?:Save) {
+    const liked=this.game&&this.settings()
     const g=this.game=new Game(this.make,undefined,save)
     new Life(g,this.runner,save?.life)
+    this.prefer(liked)
     g.observe=(kind,data)=>{
       if(kind==='wanted')this.pictures?.want(data as Wanted)
       this.emit(kind,data)
@@ -134,7 +146,7 @@ export class Table {
     const g=this.game
     return copy({save:g.serialize('Table'),time:g.time,npcs:g.world.npcs,orders:g.town.saveOrders(),
       over:g.over,log:g.log,laws:[...this.laws.values()],seq:this.seq,events:this.events,
-      question:g.scene?this.question:undefined,partner:this.talk?.npc.id,lines:this.talk?.lines??[],desk:this.desk.save()})
+      settings:this.settings(),question:g.scene?this.question:undefined,partner:this.talk?.npc.id,lines:this.talk?.lines??[],desk:this.desk.save()})
   }
 
   emit(kind:string,data:unknown) {
@@ -289,7 +301,7 @@ export class Table {
       }
       result=this.execute(cmd,author)
       this.watch()
-    } catch(e){result=error(String(e))}
+    } catch(e){result=error(e instanceof Error&&e.name==='Error'?e.message:String(e))}
     this.emit('result',{op:cmd?.op,author,...(result.ok?{ok:true}:result)})
     return result
   }
@@ -464,7 +476,8 @@ export class Table {
       case 'talk':{
         if(g.scene||g.fighting)throw new Error('Finish the current encounter first')
         const n=w.npcs.find(n=>n.id===c.id)
-        if(!n||!w.talkTo(n,()=>this.open(c.id)))throw new Error('Out of reach')
+        // They may have gone by the time the leader gets there.
+        if(!n||!w.talkTo(n,()=>{if(w.npcs.includes(n))this.open(c.id);else {w.endTalk();g.say('info',n.name+' has gone.')}}))throw new Error('Out of reach')
         break
       }
       case 'option':
@@ -501,6 +514,7 @@ export class Table {
       case 'settings':
         if(typeof c.pace==='number' && c.pace>0)g.options.pace=c.pace
         if(c.autoReact!==undefined)g.options.autoReact=c.autoReact
+        if(c.autoEnd&&['never','nothing','steps'].includes(c.autoEnd))g.options.autoEnd=c.autoEnd
         if(c.auto)g.options.auto=new Set(c.auto)
         if(c.together!==undefined)w.together=c.together
         if(c.sneaking!==undefined)g.flags.sneaking=c.sneaking
@@ -522,10 +536,11 @@ export class Table {
     d.print('> '+words)
     if(/^help$/i.test(words)){d.print(helpText);return helpText}
     let tried:string|undefined
-    if(exact(words)){
-      const admin=g.powers.admin!,undo=/^undo$/i.test(words),n=admin.done
+    const order=exact(words)?words:short(words)
+    if(order){
+      const admin=g.powers.admin!,undo=/^undo$/i.test(order),n=admin.done
       if(undo)this.leave()
-      const said=admin.run(words)
+      const said=admin.run(order)
       // Words that only look like a short command go to the dungeon master, if it is there.
       if(admin.done!==n||undo||g.acting||d.master==='off'){if(undo&&admin.done!==n)d.drop();return this.report(said)}
       tried=said

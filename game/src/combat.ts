@@ -86,6 +86,26 @@ export function actionsFor(s: State, id: string): Action[] {
   return out;
 }
 
+/** What a hero could still do this turn that would change anything: act, only walk, or nothing. */
+export function leftover(s: State, id: string): 'acts' | 'steps' | 'nothing' {
+  const c = s.creatures[id], foes = Object.values(s.creatures).filter(t => t.team !== c.team && !t.dead && !t.hidden && t.type !== 'object'), hurt = alive(s, c.team).filter(t => t.hp < t.maxHp);
+  const acts = actionsFor(s, id).filter(a => a.ok && a.cost !== 'free');
+  // An unspent action is always good for something. A bonus action is only when there is somebody to use it on.
+  if (c.action || acts.some(a => a.aim === 'now' || (a.aim === 'foe' ? foes : hurt).some(t => plan(s, id, a, t.id)))) return 'acts';
+  return reach(s, id).some(r => r.path.length) || actionsFor(s, id).some(a => a.key === 'stand' && a.ok) ? 'steps' : 'nothing';
+}
+
+/** The rules speak to programs. A player gets it in plain words. */
+const PLAIN: Record<string, string> = {
+  'Action spent': 'Action already used', 'No action left': 'Action already used', 'No action available': 'Action already used', 'No bonus available': 'Bonus action already used', 'Object interaction already spent': 'Hands already used this turn',
+  'Need an adjacent creature': 'Too far away. That only works right beside them', 'Choose an adjacent living target': 'Too far away. That only works right beside them', 'Target out of range': 'Too far away',
+  'Total cover': 'Something is in the way', 'Out of range or behind total cover': 'Too far away, or something is in the way', 'Invalid sleep center': 'Too far away, or behind a wall', 'Invalid spell target': 'That spell would do nothing there', 'This spell only affects creatures': 'That spell only works on living things',
+  'Target is awake': 'They are awake already', 'Target must be dying': 'They aren\'t dying', 'Cannot grapple or shove this target': 'Far too big for that', 'Cannot push there': 'There is no room to push them there', 'Already prone': 'Already on the floor', 'Cannot stand': 'Not enough movement left to stand up',
+  'Blocked, occupied or beyond movement budget': 'No way to get there this turn', 'Creature cannot act': 'They can\'t do anything right now', 'Use combat actions during an encounter': 'That only helps in a fight',
+  'Already cast a leveled spell': 'Already cast a spell with a slot this turn', 'Only action cantrips after a bonus spell': 'Only cantrips after a bonus action spell', 'Requires a free hand and ammunition': 'That takes a free hand, and something to shoot', 'One long rest per day': 'One long rest a day',
+};
+export const plainly = (why: string) => PLAIN[why] ?? why;
+
 const moved = (s: State, id: string, at: Point): State => ({ ...s, creatures: { ...s.creatures, [id]: { ...s.creatures[id], pos: at } } });
 let routesFor: State | null = null, routesId = '', routes: Route[] = [];
 /** Every square this hero can still reach. Remembered until something changes. */

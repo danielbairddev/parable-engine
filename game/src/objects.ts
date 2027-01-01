@@ -90,6 +90,8 @@ export interface Scene { built?: { version: number }; story: { props(): Prop[]; 
 
 const PREFIX = 'obj:';
 export const isObject = (id: string) => id.startsWith(PREFIX);
+/** Sacks and stacked kegs, but not a bar counter or a shelf of bottles. */
+export const several = (name: string) => /^(?!.* of ).*[^s]s$/.test(name);
 export const target = (key: string) => PREFIX + key;
 const lines = (edge: string): { side: string; x: number; y: number } => { const [side, at] = edge.split(':'), [x, y] = at.split(',').map(Number); return { side, x, y }; };
 
@@ -132,9 +134,9 @@ export class Objects {
   /** "the barrel", for the middle of a sentence. */
   the(id: string) { const o = this.get(id); return o ? `the ${o.kind.name.toLowerCase()}` : 'it'; }
   /** A sentence about it: "The barrel is on fire.", but "The sacks are on fire." */
-  says(id: string, one: string, many: string) { const the = this.the(id); return `${the[0].toUpperCase()}${the.slice(1)} ${/^(?!.* of ).*[^s]s$/.test(the) ? many : one}`; }
+  says(id: string, one: string, many: string) { const the = this.the(id); return `${the[0].toUpperCase()}${the.slice(1)} ${several(the) ? many : one}`; }
   /** Why this can't be broken now, or null if it can. */
-  spared(o: Item): string | null { return o.broken ? `${o.name.replace(/^Broken/, 'The')} is in pieces already.` : o.fixed ?? this.game.story.spare?.(o.id) ?? null; }
+  spared(o: Item): string | null { return o.broken ? `${o.name.replace(/^Broken/, 'The')} ${several(o.name) ? 'are' : 'is'} in pieces already.` : o.fixed ?? this.game.story.spare?.(o.id) ?? null; }
   /** Changes what is remembered of one object. */
   mark(key: string, m: Partial<Mark>) { const next = { ...this.hurt[key], ...m }; for (const k of Object.keys(next) as (keyof Mark)[]) if (next[k] === undefined) delete next[k]; const all = { ...this.hurt, [key]: next }; if (!Object.keys(next).length) delete all[key]; this.game.flags.objects = all; }
   /** Nothing is remembered of it any more. */

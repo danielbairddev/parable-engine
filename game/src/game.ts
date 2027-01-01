@@ -7,7 +7,7 @@ import {
 } from '../../rules-engine/src/index';
 import type { Life, Place, Routine, SavedLife } from './life';
 import type { GameMap, Prop } from './place';
-import { alive, dying, itemName, mainAttack, plan, SPELL_NAMES } from './combat';
+import { alive, dying, itemName, leftover, mainAttack, plainly, plan, SPELL_NAMES } from './combat';
 import type { Dialogue } from './chatter';
 import type { Npc as Voice } from './talk';
 import { Builder } from './build';
@@ -76,7 +76,9 @@ export class Game {
   /** Set by the page: something people nearby would notice, from 1 (a small thing) to 5 (blood on the floor). */
   observe: (kind: string, data: unknown) => void = () => {};
   witness: (weight: number, what: string) => void = () => {};
-  options = { instant: false, pace: 1, autoReact: true, auto: new Set<string>() };
+  options = { instant: false, pace: 1, autoReact: true, /** When a hero's turn ends by itself. */ autoEnd: 'never' as 'never' | 'nothing' | 'steps', auto: new Set<string>() };
+  /** The hero with nothing left to do, and for how long the player has been able to see that. */
+  private spent = { state: null as State | null, left: 'acts' as ReturnType<typeof leftover>, time: 0 };
   /** Set by the page. */
   heard: (sound: string) => void = () => {}; saved: (why: string) => void = () => {}; spoke: (text: string) => void = () => {};
   private beats: Beat[] = []; private beatAge = -1; private pause = 0; private clock = 0; private queue: Command[] = []; private retry: Save | null = null;
@@ -218,7 +220,7 @@ export class Game {
   }
   run(cmd: Command): string | null {
     const result=this.resolve(cmd)
-    return result.ok ? null : result.reason.message
+    return result.ok ? null : plainly(result.reason.message)
   }
 
   resolve(cmd: Command) {
@@ -447,7 +449,10 @@ export class Game {
     const player = c.type === 'hero' && c.team === 'party' && !this.options.auto.has(id);
     if (player && c.hp > 0 && !c.surprised && !this.helpless(c)) {
       const next = this.queue.shift(); if (next) { if (next.actor !== id || this.run(next)) this.queue = []; }
-      return;   // the player decides
+      if (next || this.options.autoEnd === 'never' || current(this.state) !== id) return;   // the player decides
+      if (this.spent.state !== this.state) this.spent = { state: this.state, left: leftover(this.state, id), time: 0 };
+      if (this.spent.left === 'nothing' || this.spent.left === 'steps' && this.options.autoEnd === 'steps') { if ((this.spent.time += dt * this.options.pace) > 0.7) this.run({ type: 'end', actor: id }); }
+      return;
     }
     this.queue = [];
     if ((this.pause += dt * this.options.pace) < 0.22 && !this.options.instant) return;
@@ -507,7 +512,7 @@ export class Game {
     for (const b of up) {
       this.state = { ...this.state, time: t0 }; const c = this.state.creatures[b.id];
       const need = c.maxHp - c.hp, dice = long ? 0 : Math.min(c.hd, need >= 4 ? Math.ceil(need / (c.hdSize / 2 + 2)) : 0), recover = !long && c.recovery && c.slots < c.maxSlots;
-      const r = apply(this.state, { type: 'rest', actor: b.id, long, ...(long ? {} : { dice, ...(recover ? { recover: true } : {}) }) }); if (!r.ok) return r.reason.message; this.state = r.state;
+      const r = apply(this.state, { type: 'rest', actor: b.id, long, ...(long ? {} : { dice, ...(recover ? { recover: true } : {}) }) }); if (!r.ok) return plainly(r.reason.message); this.state = r.state;
       const now = this.state.creatures[b.id]; if (now.hp > c.hp) this.say('good', `${b.name} recovers ${now.hp - c.hp} hit points${dice ? ` with ${dice} hit di${dice > 1 ? 'ce' : 'e'}` : ''}.`);
       if (recover) this.say('good', `${this.The('wizard')} recovers a spell slot.`);
     }

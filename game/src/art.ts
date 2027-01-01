@@ -33,6 +33,26 @@ export function gather(list: Record<string, number> = {}) {
     }, () => stamps.delete(name)); }
 }
 
+// ---- Walking ----
+/** Steps made out of a picture of somebody standing, for everybody whose steps nobody has drawn: seen from the side the legs part, from the front one foot lifts, and animals scurry. */
+const gaits = new Map<string, Piece>();
+function stride(stand: string, step: 1 | 3): string {
+  const name = `${stand}~${step}`, from = sprites[stand]; if (gaits.get(name) === from) return name; gaits.set(name, from);
+  const w = from.w ?? 64, h = from.h ?? 64, [still, s] = canvasOf(w, h); s.drawImage(sheets[from.sheet], from.x, from.y, w, h, 0, 0, w, h); const a = s.getImageData(0, 0, w, h).data, solid = (x: number, y: number) => a[(y * w + x) * 4 + 3] > 40;
+  const box = (y0: number) => { let l = w, r = 0, t = h, b = 0; for (let y = y0; y < h; y++) for (let x = 0; x < w; x++) if (solid(x, y)) { l = Math.min(l, x); r = Math.max(r, x + 1); t = Math.min(t, y); b = Math.max(b, y + 1); } return { l, r, t, b }; };
+  const all = box(0), tall = all.b - all.t, beast = tall < 29 && all.r - all.l >= tall, cut = all.b - Math.max(4, Math.round(tall * (beast ? 0.24 : 0.2))), legs = box(cut), mid = (legs.l + legs.r) >> 1, first = step === 1, side = /_(left|right)$/.test(stand);
+  const [pic, g] = canvasOf(w, h), leg = (x0: number, x1: number, dx: number, dy: number) => { if (x1 > x0) g.drawImage(still, x0, cut, x1 - x0, h - cut, x0 + dx, cut + dy, x1 - x0, h - cut); }, both = (up: (left: boolean) => [number, number]) => { leg(0, mid, ...up(true)); leg(mid, w, ...up(false)); };
+  if (beast) both(left => left === first ? [side ? 1 : 0, -1] : [side ? -1 : 0, 0]);
+  else if (side) { leg(0, w, first ? 2 : -2, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(16,10,22,.34)'; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over'; leg(0, w, first ? -2 : 2, 0); }
+  else both(left => [0, left === first ? -2 : 0]);
+  g.drawImage(still, 0, 0, w, cut, 0, beast ? (first ? 1 : 0) : side ? 1 : 0, w, cut);
+  sheets[name] = pic; sprites[name] = { ...from, sheet: name, x: 0, y: 0, w, h, ax: from.ax ?? atlas.anchor[0], ay: from.ay ?? atlas.anchor[1] }; return name;
+}
+/** The picture of somebody in the middle of a walk. */
+export function walking(look: string, dir: string, step: number): string {
+  const stand = `${look}_${dir}`, own = `${stand}_${step % 4}`; if (own in sprites) return own; return step % 2 && stand in sprites && !cards.has(stand) ? stride(stand, step % 4 as 1 | 3) : stand;
+}
+
 /** The address of a portrait that came later. */
 export const portrait = (look: string) => { const name = [look, ...tails(look)].map(n => `${n}_face`).find(n => stamps.has(n)); return name && `/play/art/${name}.png?${stamps.get(name)}`; };
 

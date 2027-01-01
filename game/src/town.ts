@@ -99,7 +99,8 @@ export class Town {
   }
   /** Newcomers from an older save whose picture nobody asked for yet. */
   get unseen(): Wanted[] { return Object.values(this.memo.made ?? {}).filter(m => !standing(m.look)).map(m => ({ name: m.look, kind: 'person', title: m.name, about: m.role })); }
-  private introduce(id: string) { const made = this.memo.made![id], s = stranger(id, made); made.deal ??= s.voice.story; s.voice.story = made.deal; this.game.story.people[id] = { face: s.face, voice: s.voice, role: s.role, nerve: s.nerve }; }
+  private strangers = new Set<string>();
+  private introduce(id: string) { this.strangers.add(id); const made = this.memo.made![id], s = stranger(id, made); made.deal ??= s.voice.story; s.voice.story = made.deal; this.game.story.people[id] = { face: s.face, voice: s.voice, role: s.role, nerve: s.nerve }; }
   /** Brings a listed visitor in now. The wardens only stay a while. */
   summon(id: string): boolean {
     const v = this.def(id); if (!v || this.person(id) || this.memo.dead.includes(id) || this.memo.feud || !this.door || !this.game.story.hall) return false; if (!v.law) { this.memo.guests = Object.fromEntries(Object.entries(this.memo.guests).filter(([k]) => this.person(k))); }
@@ -237,7 +238,7 @@ export class Town {
 
   /** After loading: puts everyone where the save says they are. */
   restore() {
-    const g = this.game, m = this.memo, l = g.world.npcs; this.orders.clear(); for (const id of Object.keys(m.made ?? {})) this.introduce(id); this.shut = 0; const out = new Set([...m.dead, ...Object.keys(m.away), ...(m.brawl?.ids ?? [])]);
+    const g = this.game, m = this.memo, l = g.world.npcs; this.orders.clear(); for (const id of this.strangers) if (!m.made?.[id]) { delete g.story.people[id]; this.strangers.delete(id); } for (const id of Object.keys(m.made ?? {})) this.introduce(id); this.shut = 0; const out = new Set([...m.dead, ...Object.keys(m.away), ...(m.brawl?.ids ?? [])]);
     l.splice(0, l.length, ...this.all.filter(n => !out.has(n.id)), ...Object.keys(m.guests).filter(id => !out.has(id)).flatMap(id => this.guest(id) ?? [])); for (const n of l) n.down = n.id in m.downed;
     if (m.harm?.here) { delete m.harm.here; m.harm.wait = 1; }
   }

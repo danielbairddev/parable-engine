@@ -10,7 +10,8 @@
     "test": "vitest run --config vite.config.mts",
     "check": "npm test && npm run build",
     "dm:login": "node tools/dm.mjs --login",
-    "table": "node tools/table.mjs"
+    "table": "node tools/table.mjs",
+    "robot": "vite-node --config vite.config.mts tools/robots.ts --"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",

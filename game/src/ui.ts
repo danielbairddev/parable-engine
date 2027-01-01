@@ -17,11 +17,11 @@ import { type Sound, VOICES, type VoiceName } from './sound';
 
 import { centre, dist, square, type Pt } from './world';
 
-export interface Settings { effects: number; music: number; voices: number; pace: number; autoReact: boolean; barks: boolean; labels: boolean;  }
+export interface Settings { effects: number; music: number; voices: number; pace: number; autoReact: boolean; /** Ends a turn when nothing is left to do in it, or only steps, or never. */ autoEnd: 'never' | 'nothing' | 'steps'; barks: boolean; labels: boolean;  }
 type Page = 'journal' | 'bag' | 'map' | 'rest' | 'menu' | 'help' | 'admin' | 'end' | 'lost';
 /** Test games, by hand (?test) or by the scripted player, keep their saves apart from the player's. */
 const KEY = import.meta.env.DEV && /[?&]test/.test(globalThis.location?.search ?? '') ? 'dndtest:' : 'dnd:', signed = (n: number) => n < 0 ? `−${-n}` : `+${n}`;
-export const loadSettings = (): Settings => ({ effects: 0.6, music: 0.35, voices: 0.6, pace: 1, autoReact: true, barks: true, labels: false, ...read<Partial<Settings>>('settings') });
+export const loadSettings = (): Settings => ({ effects: 0.6, music: 0.35, voices: 0.6, pace: 1, autoReact: true, autoEnd: 'nothing', barks: true, labels: false, ...read<Partial<Settings>>('settings') });
 export function read<T>(k: string): T | null { try { return JSON.parse(localStorage.getItem(KEY + k) ?? 'null') as T | null; } catch { return null; } }
 export function write(k: string, v: unknown) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); return true; } catch { return false; } }
 export const readSave = (k: string) => { const s = read<Save>(k); return s?.v === 2 ? s : null; };
@@ -143,7 +143,7 @@ export class Ui {
     if (this.carried) { const o = this.moving, to = { x, y }, { how, id } = this.carried, w = o && this.aimed(o, p); if (w?.why) return this.toast(w.why); this.cancel(); if (!o) return; if (how === 'push') g.hands.push(o.id, to); else if (how === 'down') g.bags.down(to); else if (how === 'lay') g.bags.drop(id, to); else { const b = g.bodyAt(p.x, p.y), at = b && this.view.seen(b) ? { x: Math.floor(b.x), y: Math.floor(b.y) } : to; if (how === 'hurl') g.bags.hurl(id, at); else g.hands.toss(o.id, at); } return; }
     const body = g.bodyAt(p.x, p.y), seen = body && this.view.seen(body) ? body : undefined;
     if (g.fighting) {
-      const id = g.mine; if (!id) return; const a = this.aim;
+      const id = g.mine; if (!id) { if (!g.acting) this.toast('Wait for your turn'); return; } const a = this.aim;
       if (a?.aim === 'spot') return this.order(a, [], { x, y });
       if (seen && (a || seen.team !== 'party')) return this.target(seen.id);
       const mark = a?.aim === 'foe' ? this.pointed(p) : undefined; if (mark) return this.strike(mark);
@@ -171,7 +171,7 @@ export class Ui {
     const log = this.page === 'admin' && !g.scene ? document.querySelector('#card pre') : null, lines = this.adminText(); if (log && log.textContent !== lines) { log.textContent = lines; log.scrollTop = log.scrollHeight; }
   }
   private adminText() { const d = desk(); return [...d.lines.slice(-30), ...(d.wishes && d.master !== 'off' ? ['…'] : [])].join('\n') || 'You can change anything here, and undo takes it back. Type a wish in your own words, or type help to see the short commands.'; }
-  private portrait(b: Body) { const g = this.game; if (this.aim) return this.target(b.id); this.view.follow(); if (!g.fighting && !b.down) { g.world.setLeader(g.party.indexOf(b)); this.sound.play('click'); } }
+  private portrait(b: Body) { const g = this.game; if (this.aim) return this.target(b.id); this.view.follow(); if (b.down) return this.toast(b.dead ? `${b.name} is dead` : `${b.name} is down`); if (!g.fighting) { g.world.setLeader(g.party.indexOf(b)); this.sound.play('click'); } else if (g.turn !== b.id) this.toast(g.mine ? `It is ${g.name(g.mine)}'s turn` : 'Wait for your turn'); }
   private end() { const id = this.game.mine; if (id) { this.cancel(); this.game.command({ type: 'end', actor: id }); } }
   private toggle(what: 'sneak' | 'group') { const g = this.game; if (what === 'sneak') { g.flags.sneaking = !g.flags.sneaking; send({op:'settings',sneaking:!!g.flags.sneaking}); this.toast(g.flags.sneaking ? 'Moving quietly' : 'Walking normally'); } else { g.world.together = !g.world.together; send({op:'settings',together:g.world.together}); this.toast(g.world.together ? 'The party follows the leader' : 'The others wait here'); } this.sound.play('click'); }
   /** The way to start a fight with somebody who isn't an enemy. */
@@ -320,6 +320,7 @@ export class Ui {
     const slot = (k: string, name: string) => { const s = readSave(k); return make('div', { className: 'row' }, make('span', { style: 'min-width:260px' }, `${name}: ${s ? `${s.place}, ${new Date(s.when).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : 'empty'}`), ...(k !== 'auto' ? [button('Save', () => { this.toast(write(k, g.serialize(this.where())) ? 'Saved' : 'The browser had no room to save'); this.render(); }, { disabled: !!busy })] : []), button('Load', () => { if (s) this.load(s); }, { disabled: !s })); };
     return [make('h2', {}, 'Menu'), make('h3', {}, 'Saved games'), slot('auto', 'Automatic'), slot('1', 'Slot 1'), slot('2', 'Slot 2'), slot('3', 'Slot 3'), busy ? make('small', {}, busy) : '', make('h3', {}, 'Settings'), slide('Sound effects', 'effects'), slide('Music', 'music'), slide('Voices', 'voices'),
       make('div', { className: 'row' }, 'Fight speed', ...([1, 1.7, 3] as const).map((n, i) => button(['Normal', 'Fast', 'Very fast'][i], () => { o.pace = n; this.apply(); this.render(); }, { cls: o.pace === n ? 'main' : '' }))),
+      make('div', { className: 'row' }, 'End a turn by itself', ...([['nothing', 'When nothing is left to do'], ['steps', 'When only walking is left'], ['never', 'Never']] as const).map(([k, n]) => button(n, () => { o.autoEnd = k; this.apply(); this.render(); }, { cls: o.autoEnd === k ? 'main' : '' }))),
       tick('Strike automatically when an enemy moves away', 'autoReact'), tick('People talk to themselves', 'barks'), tick('Always name everything you can use (L)', 'labels'), make('div', { className: 'row' }, button('DM view', () => window.open('./watch.html', '_blank', 'noopener')), button('Report a problem or idea', () => this.report()), button('Admin commands', () => { this.page = 'admin'; this.render(); }), button('Back to the title screen', () => { this.close(); this.quit(); }))];
   }
   load(s: Save) { this.talk.forget(); this.told = []; $('#told').hidden = true; this.close(); this.game.restore(s); this.game.options.auto.clear(); this.view.reload(); this.shown.clear(); this.seenLog = this.game.log.length; }

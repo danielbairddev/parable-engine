@@ -3,14 +3,23 @@ import { abilities, applyAdmin, items, monster, type Creature, type Point } from
 import { itemName } from './combat';
 import type { Battle, Game, Save } from './game';
 import { LIQUIDS } from './objects';
-import { square } from './world';
+import { centre, dist, square } from './world';
 
 export const HELP: [string, string][] = [
   ['heal [who|all] [n]', 'Restore hit points, all of them if you give no number'], ['hurt who n', 'Take hit points away'], ['revive [who|all]', 'Bring the dead or unconscious back'], ['kill who|foes', 'Kill a creature, a resident, or every enemy'],
-  ['spawn rat|giantRat|centipede|spider [n]', 'Put monsters next to the party'], ['give item [n] [who|all]', `n is for each hero. Items: ${Object.keys(items).join(', ')}`], ['gold n', 'Add or take party gold'], ['slots [who|all]', 'Restore spell slots'],
+  ['spawn rat|giantRat|centipede|spider [n]', 'Put monsters next to the party'], ['guards [n]', 'Put guards next to the party. They are on nobody\'s side'], ['fight who|all', 'Make the people here attack the party'], ['give item [n] [who|all]', `n is for each hero. Items: ${Object.keys(items).join(', ')}`], ['gold n', 'Add or take party gold'], ['slots [who|all]', 'Restore spell slots'],
   ['set who what n', 'Change a number: hp, maxhp, ac, str, dex, con, int, wis or cha. Such as: set fighter str 20'], ['banish who', 'Take a resident or visitor out of the world'], ['bring who', 'Bring somebody back, even from the dead'],
   ['go place', 'Move the party to a room'], ['door open|close', 'Open or close every door'], ['smash what', 'Break the nearest one, like: smash barrel'], ['mend what|all', 'Make broken things whole again'], ['burn what', 'Set something on fire'], ['douse', 'Put out every fire'], ['spill liquid [n]', `Pour something out by the leader: ${LIQUIDS.join(', ')}`], ['push what [up|down|left|right]', 'Move something one square'], ['open what', 'Open it from here, and see what is in it'], ['item words [in what]', 'Make up a thing and put it somewhere, like: item golden key in crate. Without "in" it lies on the floor by the leader'], ['clean', 'Dry up every puddle and take away smoke and fire'], ['reveal', 'Show the whole map'], ['light', 'Make the leader shine'], ['turns', 'Give the current hero a fresh turn'], ['endfight', 'End the fight, won'], ['say words', 'Speak as the dungeon master'], ['undo', 'Take back the last command'],
 ];
+const MANY: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6 };
+/** The short command that some plain words come down to, or null. Whoever wants more than that wants the dungeon master. */
+export function short(words: string): string | null {
+  const w = words.trim().replace(/[.!]+$/, ''); let m: RegExpExecArray | null;
+  if ((m = /^(?:please )?(?:teleport|take|move|bring|send|put)(?: me| us| the party| party| the heroes| everyone| everybody)?(?: back| down| up)? (?:to|into) (?:the )?([\w' -]{2,30})$/i.exec(w))) return `go ${m[1]}`;
+  if ((m = /^(?:please )?(?:add|spawn|summon|call|bring|send|put)(?: in)? ?(?:some|a few|a couple of|a|the|(\d+|two|three|four|five|six))? ?(?:more )?(?:guard|warden)(s?)(?: (?:in|into|to|here|next to|at|inside)\b.{0,30})?$/i.exec(w))) return `guards ${m[1] ? MANY[m[1].toLowerCase()] ?? m[1] : m[2] ? 2 : 1}`;
+  if ((m = /^(?:please )?(?:start|begin) (?:a )?(?:fight|combat|battle)(?: with (?:the )?([\w' -]{2,30}))?$/i.exec(w))) return `fight ${m[1] ?? 'all'}`;
+  return null;
+}
 export const helpText = HELP.map(([c, t]) => `${c}: ${t}`).join('\n');
 const NAMES: Record<string, string> = { giantrat: 'giantRat', rat: 'rat', centipede: 'centipede', spider: 'spider' };
 
@@ -65,9 +74,22 @@ export class Admin {
       case 'reveal': g.flags.everything = !g.flags.everything; return g.flags.everything ? 'The whole map is visible.' : 'The map is dark again.';
       case 'door': { const open = a[0] !== 'close'; for (const [k, e] of Object.entries(g.state.board.edges!)) if (e.kind === 'door') g.door(k, open); return `Every door is ${open ? 'open' : 'closed'}.`; }
       case 'go': { if (g.fighting) return '!Not during a fight.'; const m = g.story.map, want = a.join(' '), room = Object.keys(m.names).find(r => want && (r.includes(want) || want.includes(r) || m.names[r].toLowerCase().includes(want))); if (!room) return `!Places: ${Object.keys(m.names).join(', ')}`;
-        const free = m.rooms.flatMap((r, i) => { const p = { x: i % m.w, y: Math.floor(i / m.w) }; return r === room && g.world.open(p.x, p.y) ? [p] : []; }), mid = free[Math.floor(free.length / 2)]; free.sort((p, q) => Math.hypot(p.x - mid.x, p.y - mid.y) - Math.hypot(q.x - mid.x, q.y - mid.y)); g.flags.below = !m.bright.includes(room); g.move(free.slice(0, 4), 'down'); return `The party is in ${m.names[room]}.`; }
+        const free = m.rooms.flatMap((r, i) => { const p = { x: i % m.w, y: Math.floor(i / m.w) }; return r === room && g.world.open(p.x, p.y) ? [p] : []; }), mid = free[Math.floor(free.length / 2)]; free.sort((p, q) => Math.hypot(p.x - mid.x, p.y - mid.y) - Math.hypot(q.x - mid.x, q.y - mid.y)); g.flags.below = !m.bright.includes(room); g.move(free.slice(0, 4), 'down'); return `The party is in ${m.names[room].replace(/\.$/, '')}.`; }
       case 'turns': { const id = g.mine; if (!id) return '!It is not a hero\'s turn.'; g.edit(id, x => { x.action = x.bonus = x.reaction = x.interaction = 1; x.moved = 0; x.dash = 0; }); return `${g.name(id)} can act again.`; }
       case 'say': if (!text) return '!Say what?'; g.tell(text); return 'Said.';
+      case 'guards': {
+        if (g.fighting) return '!Not during a fight.'; const L = square(g.leader), want = Math.min(6, Math.max(1, num ?? 2)), names = ['Aldric', 'Bryn', 'Cade', 'Dunstan', 'Edda', 'Fenna', 'Garrick', 'Hesper', 'Ivo', 'Joan'].filter(n => !g.town.known(`guard_${n.toLowerCase()}`)), came: string[] = [];
+        const near = [...Array(81).keys()].map(i => ({ x: L.x + i % 9 - 4, y: L.y + Math.floor(i / 9) - 4 })), far = (p: Point) => Math.hypot(p.x - L.x, p.y - L.y);
+        for (const p of near.filter(p => far(p) >= 2 && g.roomAt(centre(p.x, p.y)) === g.room && g.world.open(p.x, p.y)).sort((p, q) => far(p) - far(q))) {
+          const name = names[came.length]; if (came.length === want || !name) break; if ([...g.party, ...g.world.npcs].some(u => dist(u, centre(p.x, p.y)) < 1)) continue;
+          if (!g.powers.run({ do: 'build', who: '', to: '', text: '', n: 0, form: { make: 'person', id: `guard_${name.toLowerCase()}`, name: `Guard ${name}`, look: 'warden', role: 'a guard who keeps an eye on everybody', x: p.x, y: p.y } })) came.push(name);
+        }
+        return came.length ? `${came.length === 1 ? 'A guard is' : `${came.length} guards are`} here: ${came.join(', ')}.` : '!There is no room here.';
+      }
+      case 'fight': {
+        const here = g.world.npcs.filter(n => !n.down && g.roomAt(n) === g.room), want = a.filter(w => w !== 'the').join(' '), all = !want || want === 'all' || want === 'everyone', l = all ? here : here.filter(n => n.id === want.replace(/ /g, '_') || n.name.toLowerCase() === want || n.name.toLowerCase().split(' ').includes(want) || /^guards?$/.test(want) && n.sprite === 'warden');
+        if (!l.length) return `!${all ? 'Nobody is here' : `Nobody called "${want}" is here`}. For monsters, type something like: spawn giantRat 2`; const why = g.town.turn(l); return why ? `!They can't fight: ${why}.` : `A fight: ${l.map(n => n.name).join(', ')}.`;
+      }
       case 'spawn': {
         const kind = NAMES[word ?? '']; if (!kind) return `!Monsters: ${Object.values(NAMES).join(', ')}`; const from = g.fighting ? g.state.creatures[g.leader.id].pos : square(g.leader), n = Math.max(1, num ?? 1), taken = new Set([...Object.values(g.state.creatures).filter(c => !c.dead && c.type !== 'hero').map(c => `${c.pos.x},${c.pos.y}`), ...g.party.map(b => { const s = square(b); return `${s.x},${s.y}`; })]);
         const spots: Point[] = [], seen = new Set([`${from.x},${from.y}`]), todo = [from], big = kind === 'spider', fits = (p: Point) => (big ? [[0, 0], [1, 0], [0, 1], [1, 1]] : [[0, 0]]).every(([x, y]) => g.world.open(p.x + x, p.y + y) && !taken.has(`${p.x + x},${p.y + y}`)) && (!big || (g.world.crosses(p.x, p.y, p.x + 1, p.y) && g.world.crosses(p.x, p.y, p.x, p.y + 1) && g.world.crosses(p.x + 1, p.y, p.x + 1, p.y + 1) && g.world.crosses(p.x, p.y + 1, p.x + 1, p.y + 1)));

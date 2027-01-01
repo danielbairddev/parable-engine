@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { Table } from '../host/table'
+import { short } from '../src/admin'
 import { taproom } from '../host/taproom'
 import type { Instruction } from '../host/protocol'
 
@@ -114,4 +115,23 @@ test('without a DM, things that are mentioned by name still work',()=>{
   expect(t.frame().dialogue!.thinking).toBe(true)
   dm(t,{op:'deed',action:{do:'say',who:'rowena',text:'Try it.'}})
   expect(t.frame().dialogue).toMatchObject({thinking:false,lines:expect.arrayContaining([expect.objectContaining({text:'Try it.'})])})
+})
+
+test('plain words for what a short command does work without a DM',()=>{
+  const t=new Table(taproom),g=t.game,say=(text:string)=>(t.send({op:'owner',text},'player') as {value:string}).value
+  expect(short('teleport the party to the cellar')).toBe('go cellar')
+  expect(short('Add some guards into this courtyard')).toBe('guards 2')
+  expect(short('bring in three more guards')).toBe('guards 3')
+  expect(short('start a fight with Ada')).toBe('fight Ada')
+  for(const more of ['add some guards who hate wizards and make them sing','take the sword to bed with you and make it glow','make it rain frogs'])expect(short(more)).toBeNull()
+  const before=g.world.npcs.length
+  expect(say('add some guards in here')).toMatch(/^2 guards are here/)
+  expect(g.world.npcs.length).toBe(before+2)
+  expect(say('/undo')).toMatch(/^Undone/)
+  expect(g.world.npcs.length).toBe(before)
+  say('guards 1')
+  expect(say('start a fight with the guards')).toMatch(/^A fight: Guard/)
+  for(let i=0;i<40&&!g.fighting;i++)t.step(.05)
+  expect(g.fighting).toBe(true)
+  void t.dispose()
 })

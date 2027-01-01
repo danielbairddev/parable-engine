@@ -78,7 +78,7 @@ export function mirror(f:Frame){
   const w=Object.create(World.prototype) as World
   g.world=w
   Object.assign(g,{
-    options:{pace:1,autoReact:true,auto:new Set(f.auto)},saved:()=>{},spoke:()=>{},heard:()=>{},
+    options:{pace:1,autoReact:true,autoEnd:'nothing',auto:new Set(f.auto)},saved:()=>{},spoke:()=>{},heard:()=>{},
     witness:()=>{},town:{look:(id:string)=>current.faces[id],assault:(id:string)=>send({op:'attack',id})},
     use:(t:{id:string})=>{send({op:'use',id:t.id});return true},objects:new Objects(g),
     look:(id:string)=>{send({op:'look',id});return null},smash:(id:string)=>{send({op:'smash',id});return null},

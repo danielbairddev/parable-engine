@@ -110,7 +110,7 @@ async function start() {
       moving=walking
     }
     const controls=JSON.stringify({op:'settings',pace:game.options.pace,autoReact:game.options.autoReact,
-      barks:settings.barks})
+      autoEnd:settings.autoEnd,barks:settings.barks})
     if(controls!==previous){previous=controls;send(JSON.parse(controls))}
     if (ui.started && !feedback.isOpen) timed('panels', () => ui.update(passed)); timed('drawing', () => view.draw(now / 1000, passed, ui.overlay));
     sound.tick(!ui.started ? 'off' : game.fighting ? 'fight' : game.room && game.story.map.bright.includes(game.room) ? 'day' : 'dark'); measure(began); requestAnimationFrame(frame);
