@@ -32,6 +32,8 @@ export type Player =
   | { op:'take'; id:string; item?:string }
   /** Puts something from the bag into something open. */
   | { op:'put'; id:string; item:string }
+  /** A hero drinks something: a name from the bag, the id of an object or of something in `things`, or plain words. In a fight it takes an action. */
+  | { op:'drink'; what:string; who?:string }
   /** Tips out what sloshes in it. Takes an action. */
   | { op:'pour'; id:string }
   /** Picks up something too big for the bag, in both hands. */

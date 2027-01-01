@@ -29,7 +29,7 @@ export const ITEMS: Record<string, Kind> = {
 };
 export const FLOORS = ['boards', 'stone', 'tower', 'dirt', 'grass'] as const, LIGHTS = ['bright', 'dim', 'dark'] as const, MAKES = ['place', 'land', 'house', 'room', 'thing', 'prop', 'clear', 'edge', 'remove', 'person'] as const;
 /** What a check can test. */ export const TESTS = [...abilities, ...Object.keys(skills)];
-type Dir = 'n' | 'e' | 's' | 'w';
+export type Dir = 'n' | 'e' | 's' | 'w';
 interface Option { label: string; stat: string; dc: number; need: string; win: string; lose: string; then: Deed[]; or: Deed[] }
 /** An item that was made up: what it is like, and how it stands. */
 interface Own { like: NonNullable<Prop['like']>; flat?: boolean; wide?: number; /** A fire burns in it. */ lit?: boolean }
@@ -41,8 +41,8 @@ const own = (d: Record<string, unknown>): Own => ({ like: { ...(word(d.label, 40
 const renamed = (d: Record<string, unknown>): { own?: Own } => { const label = word(d.label, 40), about = word(d.about, 160), k = kindOf(ITEMS[slug(d.item)].sprite ?? slug(d.item)); return label || about ? { own: { like: { of: k.of, size: k.size, name: label || k.name, about: about || k.about } } } : {}; };
 type Work = { make: 'room'; id: string; name: string; about: string; x: number; y: number; w: number; h: number; way: 'door' | 'gap' | 'passage'; key?: string; gate: Pt; mouth: Pt; floor: typeof FLOORS[number]; light: typeof LIGHTS[number]; enter: Deed[]; lock: number; level: string; /** Under the open sky, and laid out by itself. */ land?: Land; /** The road or the house that leads here. */ by?: string; /** The story has its own way in. */ quiet?: boolean; /** One of the houses of a place. */ house?: true }
   | { make: 'house'; id: string; name: string; about: string; lock: number }
-  | { make: 'prop'; item: string; x: number; y: number; id?: string; own?: Own; in?: string[]; /** The square that was asked for. */ ask?: Pt } | { make: 'clear'; x: number; y: number } | { make: 'edge'; key: string; as: 'wall' | 'gap' | 'door' }
-  | { make: 'thing'; id: string; label: string; about: string; at: Pt; text: string; options: Option[] } | { make: 'gone'; id: string; /** Its furniture goes too. */ whole?: boolean; /** One object, by its key. */ key?: string };
+  | { make: 'prop'; item: string; x: number; y: number; id?: string; own?: Own; in?: string[]; /** The square that was asked for. */ ask?: Pt } | { make: 'clear'; x: number; y: number } | { make: 'edge'; key: string; as: 'wall' | 'gap' | 'door'; /** Filled in by hand, and can be opened again. */ sealed?: true }
+  | { make: 'thing'; id: string; label: string; about: string; at: Pt; text: string; options: Option[] } | { make: 'gone'; id: string; /** Its furniture goes too. */ whole?: boolean; /** One object, by its key. */ key?: string; sealed?: true };
 
 /** What plain country is called when nobody gave it a name. */
 const ROADS = ['The open road', 'The long lane', 'The old post road', 'The ridge way', 'The salt road', 'The drovers\' track', 'The pilgrims\' way', 'The sunken lane', 'The low road', 'The high road', 'The milestone road', 'The windy mile'], WOODS = ['The woods', 'The birch wood', 'The deep wood', 'The fern hollow', 'The crooked pines', 'The rookery', 'The foxglove wood', 'The old oaks', 'The mossy dell', 'The whispering wood', 'The charcoal wood', 'The hazel copse'];
@@ -52,8 +52,8 @@ const word = (v: unknown, max: number) => typeof v === 'string' ? v.replace(/\s+
 const goods = (v: unknown): string[] | undefined => { const l = typeof v === 'string' ? v.split(',') : Array.isArray(v) ? v : undefined; return l?.map(t => word(t, 60)).filter(Boolean).slice(0, 20); };
 const name = (v: unknown) => word(v, 30).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''), one = <T extends string>(v: unknown, l: readonly T[], or: T) => l.includes(v as T) ? v as T : or;
 const ground = (floor: string, x: number, y: number) => floor === 'boards' ? `tile_boards_${(x + y) % 3}` : floor === 'tower' ? `tile_tower_${(x * 7 + y * 3) % 3}` : floor === 'stone' ? (x * 7 + y * 5) % 6 ? 'floor' : 'floor_cracked' : `${floor === 'grass' ? 'grass:' : ''}tile_dirt_${(x * 3 + y) % 4}`;
-const beyond = (p: Pt, d: Dir): Pt => ({ x: p.x + (d === 'e' ? 1 : d === 'w' ? -1 : 0), y: p.y + (d === 's' ? 1 : d === 'n' ? -1 : 0) });
-const between = (p: Pt, d: Dir) => d === 'n' ? `h:${p.x},${p.y}` : d === 's' ? `h:${p.x},${p.y + 1}` : d === 'w' ? `v:${p.x},${p.y}` : `v:${p.x + 1},${p.y}`;
+export const beyond = (p: Pt, d: Dir): Pt => ({ x: p.x + (d === 'e' ? 1 : d === 'w' ? -1 : 0), y: p.y + (d === 's' ? 1 : d === 'n' ? -1 : 0) });
+export const between = (p: Pt, d: Dir) => d === 'n' ? `h:${p.x},${p.y}` : d === 's' ? `h:${p.x},${p.y + 1}` : d === 'w' ? `v:${p.x},${p.y}` : `v:${p.x + 1},${p.y}`;
 
 
 /** What sets the map version of one opened game apart from the next. */
@@ -345,6 +345,12 @@ export class Builder {
   vacant(o: Item, at: Pt): Pt {
     if (!o.prop?.on && !o.loose) return at; const g = this.game, kept = this.kept(), seen = new Set([`${at.x},${at.y}`]), todo = [at]; for (let i = 0; i < todo.length && i < 60; i++) { const p = todo[i]; if (g.world.open(p.x, p.y) && (o.loose || (!this.stood(p) && !kept.has(`${p.x},${p.y}`)))) return p; for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) { const q = { x: p.x + dx, y: p.y + dy }, k = `${q.x},${q.y}`; if (!seen.has(k) && g.world.crosses(p.x, p.y, q.x, q.y) && g.roomAt(centre(q.x, q.y))) { seen.add(k); todo.push(q); } } } return at;
   }
+  /** The openings that were filled in by hand. */
+  sealed() { return this.works.flatMap(w => w.make === 'edge' && w.as === 'wall' && w.sealed && this.board().edges?.[w.key] ? [w.key] : []); }
+  /** Closes an opening in a wall for good, and takes away what marked it. */
+  seal(key: string, thing?: string, hole?: Item) { this.game.flags.built ??= []; this.works.push({ make: 'edge', key, as: 'wall', sealed: true }, ...(thing ? [{ make: 'gone' as const, id: thing, whole: true, sealed: true as const }] : []), ...(hole ? [{ make: 'gone' as const, id: hole.id, key: hole.id, sealed: true as const }] : [])); this.rebuild(); }
+  /** Opens it again, with everything that was there. The list keeps its length, since what was built is known by its place in it. */
+  unseal(key: string): boolean { const i = this.works.map(w => w.make === 'edge' && w.key === key && w.as === 'wall' && !!w.sealed).lastIndexOf(true); if (i < 0) return false; this.works[i] = { make: 'edge', key, as: 'gap' }; for (let n = i + 1; n < this.works.length; n++) { const w = this.works[n]; if (w.make !== 'gone' || !w.sealed) break; this.works[n] = { make: 'edge', key, as: 'gap' }; } this.rebuild(); return true; }
   /** Puts broken things back as they were. Returns why not, if somebody is in the way. */
   mend(keys: string[]): string | null {
     const g = this.game, l = keys.flatMap(k => g.objects.get(k) ?? []); if (l.some(o => o.broken && o.prop?.on && o.squares.some(s => this.stood(s)))) return 'somebody is standing in the way';

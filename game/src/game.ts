@@ -15,6 +15,8 @@ import { Builder } from './build';
 import { isObject, Objects, target as targetOf, type Item, type Material } from './objects';
 import { Powers } from './powers';
 import { Bags } from './bags';
+import { Drinks } from './drinks';
+import { Repairs } from './repairs';
 import { armed, Hands } from './hands';
 import { Hiding } from './hiding';
 import { Manners } from './manners';
@@ -24,11 +26,12 @@ import { centre, dist, square, unit, World, type Npc, type Pt, type Unit } from 
 
 export type { Voice };
 export interface Body extends Unit { name: string; team: string; face: Face; hp: number; maxHp: number; dead: boolean; down: boolean; hidden: boolean; big: boolean; tiny: boolean; conds: string[]; fade: number; gone?: boolean }
-export type LogKind = 'dm' | 'roll' | 'info' | 'good' | 'bad' | 'say';
+/** `did` is what the dungeon master did with the heroes or the things around them. */
+export type LogKind = 'dm' | 'did' | 'roll' | 'info' | 'good' | 'bad' | 'say';
 export interface Line { kind: LogKind; text: string; who?: string; at?: number }
 export interface Choice { label: string; hint?: string; run(): void }
 export interface Scene { title: string; text: string; face?: Face; choices: Choice[]; }
-export interface Thing { id: string; label: string; at: Pt[]; /** Looked at from next to it. Stepping on it is something else. */ aside?: boolean; /** Other words people have for it. */ also?: string; show?(): boolean; /** Still there for words when a click means something else. */ told?(): boolean; use(): void; /** Shown to the dungeon master. */ about?: string; /** Nothing to do here but look. */ plain?: boolean; /** The room it leads to. */ leads?: string }
+export interface Thing { id: string; label: string; at: Pt[]; /** Looked at from next to it. Stepping on it is something else. */ aside?: boolean; /** Other words people have for it. */ also?: string; show?(): boolean; /** Still there for words when a click means something else. */ told?(): boolean; use(): void; /** Shown to the dungeon master. */ about?: string; /** Nothing to do here but look. */ plain?: boolean; /** The room it leads to. */ leads?: string; /** There is something to drink in it: a potion of the rules or a plain name, whether any is left, and what happens when it is gone. */ drink?: { of: string; name: string; left(): boolean; gone(): void } }
 export interface Fx { kind: 'text' | 'shot' | 'burst' | 'ring' | 'bubble' | 'splash'; x: number; y: number; tx?: number; ty?: number; text?: string; color: string; age: number; life: number; look?: string; /** Meant for the party, so they hear every word. */ loud?: boolean; /** The party has heard all of it. */ got?: boolean }
 export interface Battle { id: string; name: string; surprised: string[]; flee?: State['flee']; intro?: string }
 export interface Story {
@@ -58,7 +61,7 @@ const LOOKS: Record<string, { sprite: string; face: Face }> = {
   'Giant Rat': { sprite: 'giant_rat', face: 9 }, 'Giant Centipede': { sprite: 'giant_centipede', face: 10 }, 'Giant Inferno Spider': { sprite: 'fire_spider', face: 11 }, Rat: { sprite: 'rat', face: 12 },
 };
 const CONDS: Record<string, string> = { prone: 'Prone', restrained: 'Webbed', poisoned: 'Poisoned', paralyzed: 'Paralysed', unconscious: 'Unconscious', invisible: 'Invisible', grappled: 'Held', blinded: 'Blinded', frightened: 'Frightened', stunned: 'Stunned', charmed: 'Charmed', incapacitated: 'Helpless' };
-const BUFFS: Record<string, string> = { bless: 'Blessed', mageArmor: 'Mage Armor', faith: 'Shield of Faith', guidance: 'Guidance', light: 'Light', torch: 'Torch', dodge: 'Dodging', disengage: 'Disengaging', shield: 'Shield', frost: 'Slowed', guided: 'Marked by light', vitality: 'Vitality', assisted: 'Distracted' };
+const BUFFS: Record<string, string> = { bless: 'Blessed', mageArmor: 'Mage Armor', faith: 'Shield of Faith', guidance: 'Guidance', light: 'Light', torch: 'Torch', dodge: 'Dodging', disengage: 'Disengaging', shield: 'Shield', frost: 'Slowed', guided: 'Marked by light', vitality: 'Vitality', enlarge: 'Enlarged', assisted: 'Distracted' };
 /** What flies off when something is hit. */
 const CHIPS: Record<Material, [color: string, sound: string]> = { cloth: ['#cbb994', 'rip'], straw: ['#d9bf6a', 'rip'], glass: ['#bfe3ea', 'glass'], clay: ['#c98a5c', 'glass'], wood: ['#b98a54', 'crack'], stone: ['#a9a7b2', 'clang'], metal: ['#ffd99a', 'clang'] };
 export const pretty = (k: string) => k.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
@@ -73,7 +76,7 @@ export class Game {
   turn: string | null = null;
   known: number[] = [];
   /** What the residents do all day. Missing in tests, where they just wander. */
-  life: Life | null = null; readonly town: Town; readonly powers = new Powers(this); readonly objects = new Objects(this); readonly hazards = new Hazards(this); readonly hands = new Hands(this); readonly bags = new Bags(this); readonly hiding = new Hiding(this); readonly manners = new Manners(this); readonly built: Builder;
+  life: Life | null = null; readonly town: Town; readonly powers = new Powers(this); readonly objects = new Objects(this); readonly hazards = new Hazards(this); readonly hands = new Hands(this); readonly bags = new Bags(this); readonly drinks = new Drinks(this); readonly repairs = new Repairs(this); readonly hiding = new Hiding(this); readonly manners = new Manners(this); readonly built: Builder;
   /** Set by the page: something people nearby would notice, from 1 (a small thing) to 5 (blood on the floor). */
   observe: (kind: string, data: unknown) => void = () => {};
   /** Says how the pictures are coming along, if somebody keeps track. */ gallery?: () => string;
@@ -417,7 +420,7 @@ export class Game {
       else if (['dash', 'disengage', 'dodge', 'hide', 'help', 'search', 'stand', 'shove'].includes(l)) {
         const text = { dash: 'dashes', disengage: 'disengages', dodge: 'dodges', hide: s.creatures[id]?.hidden ? 'slips out of sight' : 'fails to hide', help: `distracts ${this.name(String(v))}`, search: 'searches the shadows', stand: 'stands up', shove: `${s.creatures[String(v)]?.effects.some(x => x.condition === 'prone') ? 'knocks down' : 'fails to knock down'} ${this.name(String(v))}` }[l]!;
         line('info', `${who} ${text}.`); this.beat({ time: 0.3, start: () => { this.float(at(id), pretty(l), '#d8dcec'); this.syncConds(); } });
-      } else if (l in items && l !== 'healing') { line('info', `${who} uses ${/^[aeiou]/i.test(itemName(l)) ? 'an' : 'a'} ${itemName(l).toLowerCase()}.`); this.beat({ time: 0.3, start: () => { this.heard('drink'); this.syncConds(); } }); }
+      } else if (l in items && l !== 'healing') { line('info', `${who} ${l === 'torch' ? 'uses' : v === id ? 'drinks' : 'pours out'} ${/^[aeiou]/i.test(itemName(l)) ? 'an' : 'a'} ${itemName(l).toLowerCase()}${v === id ? '' : ` for ${this.the(String(v))}`}.`); this.beat({ time: 0.3, start: () => { this.heard('drink'); this.syncConds(); } }); }
     }
     if (shown) wait(0.12);
     if (fight || this.beats.length) this.beat({ time: 0, start: () => { if (this.beats.length === 0) this.sync(); } });

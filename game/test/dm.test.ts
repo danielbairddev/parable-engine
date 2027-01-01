@@ -329,3 +329,35 @@ test('a model that is switched off is noticed within seconds, and the DM is back
     rmSync(dir,{recursive:true,force:true})
   }
 },30_000)
+
+test('the DM program passes on what shares words with a wish as a hint, and asks for the deed that does it',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'parable-')),table=new Table(g=>{
+    const s=taproom(g)
+    s.things.push({id:'tools',label:'Spare tools',at:[{x:8,y:7}],about:'Picks and hammers.',use:()=>{}})
+    return s
+  }),http=serve(table,'sample')
+  http.server.listen(0,'127.0.0.1')
+  await once(http.server,'listening')
+  writeFileSync(join(dir,'table.json'),JSON.stringify({port:(http.server.address() as AddressInfo).port,token:'sample'}))
+  writeFileSync(join(dir,'turns.jsonl'),'')
+  writeFileSync(join(dir,'agent.cjs'),AGENT,{mode:0o755})
+  const dm=spawn(process.execPath,['tools/dm.mjs'],{env:{...process.env,PARABLE_LOCAL:dir,PARABLE_OPENCODE:join(dir,'agent.cjs')},stdio:'ignore'})
+  const turns=()=>readFileSync(join(dir,'turns.jsonl'),'utf8').split('\n').filter(Boolean).map(l=>JSON.parse(l) as string)
+  try{
+    await expect.poll(()=>table.desk.master,{timeout:8000}).not.toBe('off')
+    table.dispatch({v:1,commands:[{op:'say',text:'We juggle the tools for the crowd'}]},true)
+    await expect.poll(()=>turns().some(t=>t.includes('juggle')),{timeout:8000}).toBe(true)
+    const told=turns().find(t=>t.includes('juggle'))!
+    expect(told).toContain('tools (Spare tools)')
+    expect(told).toContain('walking there is no answer: send the deed that does it')
+    // It used to be handed the finished order to walk to the first match.
+    expect(told).not.toContain('"to":"tools"')
+  } finally {
+    const gone=once(dm,'exit')
+    dm.kill()
+    await gone
+    http.close()
+    await table.dispose()
+    rmSync(dir,{recursive:true,force:true})
+  }
+},20_000)

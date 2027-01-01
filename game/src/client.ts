@@ -91,6 +91,7 @@ export function mirror(f:Frame){
       take:(id:string,item?:string)=>send({op:'take',id,item}),put:(id:string,item:string)=>send({op:'put',id,item}),
       pour:(id:string)=>send({op:'pour',id}),lift:(id:string)=>send({op:'lift',id}),down:(to?:Spot)=>send({op:'down',to}),
       drop:(item:string,to?:Spot)=>send({op:'lay',item,to}),hurl:(item:string,to:Spot)=>send({op:'hurl',item,to})}),
+    drinks:{drink:(what:string,who?:string)=>{send({op:'drink',what,who});return null}},
     hiding:Object.assign(Object.create(Hiding.prototype),{game:g,hide:(id:string,inside=false)=>send({op:'hide',id,inside})}),
     command:(command:GameCommand,then?:GameCommand[])=>{
       send({op:'play',command,then})

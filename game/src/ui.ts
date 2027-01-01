@@ -8,6 +8,7 @@ import { actionsFor, armour, itemName, mainAttack, movement, plan, reach, SPELL_
 
 import { $, button, face, icon, make, rich, thumb } from './dom';
 import { some } from './goods';
+import { drinkable } from './drinks';
 import { target as targetOf, type Item } from './objects';
 import { heading, tossChance, unwieldy } from './hands';
 import { pretty, type Body, type Game, type Save } from './game';
@@ -116,7 +117,8 @@ export class Ui {
   private goods(o: Item, does: (label: string, run: () => void, hint?: string) => HTMLButtonElement): Node[] {
     const g = this.game, B = g.bags, H = g.hiding, me = g.mine; if (o.broken || o.kind.grime) return []; const c = me ? g.state.creatures[me] : null, stop = !g.fighting ? null : !c ? 'Wait for your turn' : !c.action && !c.interaction ? 'Action already used' : null, free = !g.fighting ? '' : c?.interaction ? 'Free, once a turn' : 'Takes your action';
     const off = (b: HTMLButtonElement, why: string | null) => Object.assign(b, { disabled: !!why }), one = (label: string, run: () => void, hint = free) => off(does(label, run, stop ?? hint), stop), stay = (kids: Node[], run: () => void, hint = '') => { const b = make('button', { type: 'button', onclick: run, disabled: !!stop }, ...kids, hint && make('small', {}, hint)); return b; }, words = (t: string) => make('span', {}, t);
-    if (o.loose) return [one('Take', () => B.take(o.id))]; const out: Node[] = [], inside = g.objects.inside(o), pool = g.objects.pool(o), full = B.full(o);
+    const sip = (hint: string) => { const no = !g.fighting ? null : !c ? 'Wait for your turn' : !c.action ? 'Action already used' : null; return off(does('Drink', () => void g.drinks.drink(o.id), no ?? (g.fighting ? 'Takes your action' : hint)), no); };
+    if (o.loose) return [one('Take', () => B.take(o.id)), ...(drinkable(o.loose) ? [sip('')] : [])]; const out: Node[] = [], inside = g.objects.inside(o), pool = g.objects.pool(o), full = B.full(o);
     if (!B.shut(o)) {
       if (!o.open) out.push(stay([words(o.kind.opens === 'lid' ? 'Open' : 'Search')], () => B.open(o.id), stop ?? free));
       else {
@@ -125,6 +127,7 @@ export class Ui {
         if (o.kind.opens === 'lid') out.push(stay([words('Close')], () => B.close(o.id), stop ?? free));
       }
     }
+    if (pool && pool.of !== 'blood' && (o.open || !o.kind.opens)) out.push(sip(`Some ${pool.of}`));
     if (pool && !g.objects.moored(o) && (o.open || !o.kind.opens)) { const spent = g.fighting && (!c ? 'Wait for your turn' : !c.action ? 'Action already used' : null) || null; out.push(off(does('Pour out', () => B.pour(o.id), spent ?? (g.fighting ? 'Takes your action' : `${pool.of[0].toUpperCase()}${pool.of.slice(1)} all over the floor`)), spent)); }
     const heavy = B.heavy(o, me ?? g.leader.id); if (!heavy || heavy === 'Your hands are full') out.push(off(does('Pick up', () => B.lift(o.id), stop ?? heavy ?? (free || `${o.weight} pounds, in both hands`)), stop ?? heavy));
     if (!H.poor(o)) { const no = g.fighting && !c ? 'Wait for your turn' : H.blocked(o); out.push(off(does('Hide behind', () => H.hide(o.id), no ?? (g.fighting ? 'Walks there, then hides' : 'Where nobody looks. Everyone rolls Stealth')), no)); }
@@ -301,7 +304,7 @@ export class Ui {
   private journalPage() { const g = this.game; return [make('h2', {}, 'Journal'), make('h3', {}, 'To do'), make('ul', {}, ...g.goals().map(t => make('li', {}, t))), make('h3', {}, 'What you know'), g.notes.length ? make('ul', {}, ...g.notes.map(t => make('li', {}, t))) : make('p', {}, 'Nothing yet.')]; }
   private bagPage() {
     const g = this.game, s = g.state, quiet = !g.fighting, pick = this.bagPick;
-    return [make('h2', {}, 'Heroes and bags'), make('p', {}, `Gold: ${g.gold}. ${g.stash.length ? 'What you picked up:' : 'You haven\'t picked anything up yet.'}`), make('div', { className: 'found' }, ...[...new Set(g.stash)].map(n => { const many = g.stash.filter(s => s === n).length, aim = (how: 'lay' | 'hurl') => () => { this.close(); this.lift(n, how); }, no = g.fighting && !g.mine; return make('div', {}, thumb(n), make('span', {}, many > 1 ? `${n} × ${many}` : n), button('Put down', aim('lay'), { disabled: no, title: `Put ${some(n)} on the floor` }), button('Throw', aim('hurl'), { disabled: no })); })), ...(pick ? [make('div', { className: 'row' }, make('b', {}, `Give the ${itemName(pick.item).toLowerCase()} to:`), ...g.party.filter(b => b.id !== pick.from && !b.dead).map(b => button(b.name, () => { send({op:'give',from:pick.from,to:b.id,item:pick.item}); this.bagPick = null; this.render(); })), button('Never mind', () => { this.bagPick = null; this.render(); }))] : []),
+    return [make('h2', {}, 'Heroes and bags'), make('p', {}, `Gold: ${g.gold}. ${g.stash.length ? 'What you picked up:' : 'You haven\'t picked anything up yet.'}`), make('div', { className: 'found' }, ...[...new Set(g.stash)].map(n => { const many = g.stash.filter(s => s === n).length, aim = (how: 'lay' | 'hurl') => () => { this.close(); this.lift(n, how); }, no = g.fighting && !g.mine; return make('div', {}, thumb(n), make('span', {}, many > 1 ? `${n} × ${many}` : n), ...(drinkable(n) ? [button('Drink', () => { this.close(); g.drinks.drink(n); }, { disabled: no })] : []), button('Put down', aim('lay'), { disabled: no, title: `Put ${some(n)} on the floor` }), button('Throw', aim('hurl'), { disabled: no })); })), ...(pick ? [make('div', { className: 'row' }, make('b', {}, `Give the ${itemName(pick.item).toLowerCase()} to:`), ...g.party.filter(b => b.id !== pick.from && !b.dead).map(b => button(b.name, () => { send({op:'give',from:pick.from,to:b.id,item:pick.item}); this.bagPick = null; this.render(); })), button('Never mind', () => { this.bagPick = null; this.render(); }))] : []),
       ...g.party.map(b => { const c = s.creatures[b.id], have = Object.entries(c.inventory).filter(([k, n]) => n > 0 && k in items);
         return make('div', { className: 'hero' }, face(b.face, 'big'), make('div', {}, make('b', {}, `${b.name}, level ${c.level}`), make('p', { className: 'dim', style: 'margin:3px 0' }, `Hit points ${c.hp}/${c.maxHp}. Armour class ${armour(c)}. Speed ${speed(c)} ft. Experience ${c.xp}. Hit dice ${c.hd}/${c.maxHd}.${c.maxSlots ? ` Spell slots ${c.slots}/${c.maxSlots}.` : ''}`), make('p', { className: 'dim', style: 'margin:3px 0' }, Object.entries(c.scores).map(([k, n]) => `${k.toUpperCase()} ${n} (${signed(Math.floor((n - 10) / 2))})`).join('  ')),
           make('p', { style: 'margin:3px 0' }, `Weapons: ${Object.values(c.attacks).map(w => w.name).join(', ')}.${Object.keys(c.spells).length ? ` Spells: ${Object.keys(c.spells).map(k => SPELL_NAMES[k] ?? pretty(k)).join(', ')}.` : ''}`),

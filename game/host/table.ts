@@ -10,11 +10,14 @@ import { Game, type Save, type Thing } from '../src/game'
 import type { GameMap } from '../src/place'
 import { Life } from '../src/life'
 import { named } from '../src/goods'
+import { thirst } from '../src/drinks'
+import { craft } from '../src/repairs'
 import { readDeeds } from '../src/powers'
 import { ruleSkill, Talk } from '../src/talk'
 import { centre, dist, square } from '../src/world'
 import { Desk, exact } from './desk'
 import { order } from './orders'
+import { doing } from './doings'
 import { actions } from './extensions'
 import type { Behavior, Instruction, Maker, Message, Player, Request, Result, Seen, Snapshot, Source } from './protocol'
 import type { Pulse } from './patch'
@@ -332,7 +335,7 @@ export class Table {
     if(c?.op==='option')return !c.force
     if(c?.op!=='deed'||!c.action||c.force||c.action.force)return false
     const {do:what,who='',text=''}=c.action,name=String(who).toLowerCase(),hero=name==='party'||this.game.party.some(b=>b.id===name||b.name.toLowerCase()===name)
-    return what==='go'||what==='move'||what==='act'?hero||what==='go'&&!name:what==='command'&&/^\/?go\b/i.test(String(text).trim())
+    return what==='go'||what==='move'||what==='act'||what==='drink'?hero||what==='go'&&!name:what==='command'&&/^\/?go\b/i.test(String(text).trim())
   }
 
   send(cmd:Instruction,author='dm'):Result {
@@ -440,7 +443,14 @@ export class Table {
           this.talk.reply(d.text)
           g.say('say',d.text,this.talk.npc.name)
         }else{
+          const told=author==='dm'?doing(g,d):undefined,last=g.log.at(-1)
           requireSuccess(g.powers.run(d))
+          if(told){
+            g.say('did',told)
+            // It comes before whatever it led to.
+            const line=g.log.pop()!
+            g.log.splice(last?g.log.lastIndexOf(last)+1:0,0,line)
+          }
           if(d.do==='build'&&g.built.said)return {ok:true,value:g.built.said}
         }
         break
@@ -514,6 +524,11 @@ export class Table {
       case 'use':{
         const t=g.story.things.find(t=>t.id===c.id && (t.show?.()??true))
         if(!t || !g.use(t))throw new Error('Out of reach')
+        break
+      }
+      case 'drink':{
+        const why=g.drinks.drink(c.what,c.who)
+        requireSuccess(why===undefined?'There is nothing like that to drink here':why)
         break
       }
       case 'look':case 'smash':{
@@ -635,6 +650,8 @@ export class Table {
       if(admin.done!==n||undo||g.acting||d.master==='off'){if(undo&&admin.done!==n)d.drop();return this.report(said)}
       tried=said
     }
+    const sip=this.sip(words)??this.mend(words)
+    if(sip?.done)return this.report(sip.done)
     const wish=d.wish(words,tried)
     g.say('info','Admin: “'+words+'”')
     this.emit('owner',wish)
@@ -683,10 +700,33 @@ export class Table {
     if(this.talk){this.talk.ask(text,g.leader.id,!off);this.talkSince=Date.now()}
     // What the adventure has written for this answers by itself, at once and in its own words.
     const near=about||this.talk||g.fighting||g.scene?[]:this.written(text)
-    const ruled=about||this.talk||g.scene?undefined:this.ruled(text),thing=(off?undefined:this.plain(text,near))??ruled?.done
+    const free=!about&&!this.talk&&!g.scene,ruled=free?this.ruled(text):undefined,done=(off?undefined:this.plain(text,near))??ruled?.done
+    const sip=free&&!done?this.sip(text)??this.mend(text):undefined,thing=done??sip?.done,why=sip?.why??ruled?.why
     if(!thing){this.asked=Date.now();this.desk.heard()}
-    this.emit('intent',{actor:hero.id,to:this.talk?.npc.id,text,...(about&&{about:{...about,answer}}),...(near.length&&{near:near.map(t=>t.id+' ('+t.label+')')}),...(thing&&{handled:thing}),...(ruled?.why&&{why:ruled.why})})
-    if(off&&!this.talk&&!g.fighting&&!g.scene)this.alone(text)
+    const told=free&&!g.fighting?this.written(text,true):[]
+    this.emit('intent',{actor:hero.id,to:this.talk?.npc.id,text,...(about&&{about:{...about,answer}}),...(told.length&&{near:told.map(t=>t.id+' ('+t.label+')')}),...(thing&&{handled:thing}),...(why&&{why})})
+    if(off&&!thing&&!why&&!this.talk&&!g.fighting&&!g.scene)this.alone(text)
+  }
+  /** Drinks it, if that is all the words are about. Which of several they mean is a question for the player, not for the dungeon master. */
+  private sip(text:string):{done?:string;why?:string}|undefined{
+    const g=this.game,wish=thirst(text,g.party)
+    if(!wish||g.scene||g.over)return undefined
+    const why=g.drinks.drink(wish.what,wish.who)
+    if(why===undefined)return undefined
+    if(why===null)return {done:'drink '+wish.what}
+    const asks=why.startsWith('Which one?')
+    if(asks||this.desk.master==='off')g.say('info',why+'.')
+    return asks?{done:why}:{why}
+  }
+  /** Repairs it, or knocks a repaired wall open again, if that is all the words are about. */
+  private mend(text:string):{done?:string;why?:string}|undefined{
+    const g=this.game,wish=craft(text,g.party)
+    if(!wish||g.scene||g.over)return undefined
+    const why=wish.open?g.repairs.reopen():g.repairs.repair(wish.what,wish.who)
+    if(why===undefined)return undefined
+    if(why===null)return {done:(wish.open?'open ':'repair ')+wish.what}
+    if(this.desk.master==='off')g.say('info',why+'.')
+    return {why}
   }
   /** Carries out what the rules have a name for, at once and as a click would. If it can't be done, why not. */
   private ruled(text:string){
@@ -699,11 +739,13 @@ export class Table {
     if(this.desk.master==='off')g.say('info',why.split('. ')[0]+'.')
     return {why}
   }
-  /** The things of the adventure in this room that the words are about, the best match first. */
-  private written(text:string){
+  /** The things of the adventure in this room that the words are about, the best match first. With `all` also those that fit less well, and those that
+   * only what is known about them gives away: "the potion on the ground" is a broken bottle with dregs of it, more than a shelf that held others. */
+  private written(text:string,all=false){
     const g=this.game,words=(s:string)=>s.toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>2&&!/^(the|and|for|old|new|you|his|her|its|our|who|how|all|out|off|with|from|they|their|what|this|that|into|onto|over|heap|table|floor|wall|empty|broken)$/.test(w)).map(w=>w.replace(/e?s$/,'')),said=new Set(words(text))
-    const found=g.told().map(t=>({t,n:words(t.label+' '+(t.also??'')).filter(w=>said.has(w)).length})).filter(f=>f.n).sort((a,b)=>b.n-a.n)
-    return found.filter(f=>f.n===found[0].n).map(f=>f.t)
+    const hits=(s:string)=>new Set(words(s).filter(w=>said.has(w))).size
+    const found=g.told().map(t=>{const n=hits(t.label+' '+(t.also??'')),more=all?hits(t.about??''):0;return {t,n:n+(n||more>1?more*.6:0)}}).filter(f=>f.n).sort((a,b)=>b.n-a.n)
+    return (all?found.slice(0,4):found.filter(f=>f.n===found[0].n)).map(f=>f.t)
   }
   /** Uses it, if looking at it, reading it or going there is all the player asked for. Anything more is for the dungeon master. */
   private plain(text:string,near:Thing[]){

@@ -133,7 +133,7 @@ export class Objects {
   /** By its id, or by words that name it: the nearest one in the room that still stands. */
   find(words: string): Item | undefined {
     const exact = this.get(words); if (exact) return exact;
-    const g = this.game, low = ` ${words.toLowerCase().replace(/[^a-z]+/g, ' ')} `, room = g.roomAt(g.leader), hits = (o: Item) => o.kind.name.toLowerCase().split(' ').filter(w => w.length > 2 && (low.includes(` ${w} `) || low.includes(` ${w}s `) || (w.endsWith('s') && low.includes(` ${w.slice(0, -1)} `)))).length;
+    const g = this.game, low = ` ${words.toLowerCase().replace(/[^a-z]+/g, ' ')} `, room = g.roomAt(g.leader), hits = (o: Item) => o.kind.name.toLowerCase().split(' ').filter(w => w.length > 2 && !/^(the|and|with)$/.test(w) && (low.includes(` ${w} `) || low.includes(` ${w}s `) || (w.endsWith('s') && low.includes(` ${w.slice(0, -1)} `)))).length;
     return this.list(room).map(o => ({ o, n: hits(o), d: dist(o.at, g.leader) })).filter(c => c.n).sort((a, b) => Number(a.o.broken) - Number(b.o.broken) || Number(!!a.o.kind.grime) - Number(!!b.o.kind.grime) || b.n - a.n || a.d - b.d)[0]?.o;
   }
   /** "the barrel", for the middle of a sentence. */
