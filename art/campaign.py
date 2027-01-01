@@ -245,9 +245,14 @@ add('bottles', p.outline())
 def hatch(is_open):
     p = Pic(26, 26, 54)
     if is_open:
-        p.rect(0, 6, 26, 20, METAL[0]); p.rect(1, 7, 24, 18, (12, 10, 18))
-        for i in range(4): p.rect(5, 9 + i * 4, 16, 2, WOOD[max(0, 2 - i // 2)])
-        p.planks(0, 0, 26, 6, WOOD, 5, down=True)
+        # The lid lies folded back behind the hole. The ladder leans on the far side and gets lost in the dark.
+        p.rect(0, 0, 26, 7, WOOD[0]); p.planks(1, 1, 24, 5, WOOD, 6, down=True); p.rect(5, 0, 2, 7, METAL[1]); p.rect(19, 0, 2, 7, METAL[1])
+        p.rect(0, 7, 26, 19, WOOD[1]); p.rect(0, 7, 26, 1, WOOD[3]); p.rect(0, 25, 26, 1, WOOD[0]); p.rect(2, 9, 22, 15, (12, 10, 18))
+        for y in range(9, 18): p.rect(2, y, 22, 1, tuple(round(12 + (c - 12) * max(0, 1 - (y - 9) / 8)) for c in (78, 62, 60)))
+        fade = lambda c, y: tuple(round(v * max(.16, 1 - max(0, y - 9) / 16)) for v in c)
+        for y in range(5, 24):
+            for x in (8, 16): p.rect(x, y, 1, 1, fade(WOOD[4], y)); p.rect(x + 1, y, 1, 1, fade(WOOD[1], y))
+        for y in (8, 12, 16, 20): p.rect(10, y, 6, 1, fade(WOOD[4], y)); p.rect(10, y + 1, 6, 1, fade(WOOD[1], y))
     else:
         p.rect(0, 2, 26, 24, METAL[0]); p.planks(1, 3, 24, 22, WOOD, 6, down=True); p.rect(1, 7, 24, 2, METAL[1]); p.rect(1, 19, 24, 2, METAL[1]); p.d.ellipse((10, 11, 15, 16), outline=METAL[3])
     return p.im

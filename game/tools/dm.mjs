@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
+import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { brief,draft,glance,local,outdoors,recipe,request,stream,wantsRoom } from './table.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -30,7 +31,9 @@ if(process.argv.includes('--login')){
 }
 const state=await request('state')
 const resume=Number.isInteger(saved.seq)&&saved.seq<=state.seq
-let session=resume?saved.session:undefined
+// What the old conversation learned from an older manual no longer holds.
+const edition=createHash('sha1').update(manual()).digest('hex').slice(0,12)
+let session=resume&&saved.manual===edition?saved.session:undefined
 const pending=[]
 // Orders from the owner of the game. They come before everything else, one at a time.
 const wishes=[...(state.owner??[])]
@@ -198,7 +201,7 @@ async function turn(news,waiting=[],order='',wish=null,place=null){
   })
 }
 let cursor=resume?saved.seq:state.seq,busy=0
-const remember=()=>writeFileSync(cursorFile,JSON.stringify({session,seq:cursor}),{mode:0o600})
+const remember=()=>writeFileSync(cursorFile,JSON.stringify({session,seq:cursor,manual:edition}),{mode:0o600})
 /** Writes the place at the end of one road, unless somebody did already. */
 async function write(d){
   const state=await request('state')
@@ -298,7 +301,7 @@ async function refresh(){
 }
 setInterval(()=>void refresh(),Math.min(5000,CALM)).unref()
 const since=resume?saved.seq:state.seq
-if(!resume){
+if(!session){
   pending.push({kind:'arrive',seq:since,data:{room:state.room,note:'You have just sat down at a table that is already in play. Nobody has asked for anything, and the world lives by itself. This turn is only for reading the manual: send no commands, tell nothing, and answer with the one word Ready.'}})
   void wake()
 }else if(wishes.length)void wake()

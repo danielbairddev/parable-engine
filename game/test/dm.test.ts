@@ -233,3 +233,33 @@ test('a long conversation is handed over in a quiet moment, and one that is too 
     rmSync(dir,{recursive:true,force:true})
   }
 },25_000)
+
+test('the DM goes on where it was, but reads a manual that has changed in a new conversation',async()=>{
+  for(const changed of [false,true]){
+    const dir=mkdtempSync(join(tmpdir(),'parable-')),table=new Table(taproom),http=serve(table,'sample')
+    http.server.listen(0,'127.0.0.1')
+    await once(http.server,'listening')
+    writeFileSync(join(dir,'table.json'),JSON.stringify({port:(http.server.address() as AddressInfo).port,token:'sample'}))
+    writeFileSync(join(dir,'turns.jsonl'),'')
+    writeFileSync(join(dir,'agent.cjs'),AGENT,{mode:0o755})
+    const turns=()=>readFileSync(join(dir,'turns.jsonl'),'utf8').split('\n').filter(Boolean).map(l=>JSON.parse(l) as string),memory=()=>JSON.parse(readFileSync(join(dir,'agent.json'),'utf8')) as {session:string;manual:string;seq:number}
+    const start=()=>spawn(process.execPath,['tools/dm.mjs'],{env:{...process.env,PARABLE_LOCAL:dir,PARABLE_OPENCODE:join(dir,'agent.cjs')},stdio:'ignore'}),stop=async(p:ReturnType<typeof start>)=>{const gone=once(p,'exit');p.kill();await gone}
+    let dm=start()
+    try{
+      await expect.poll(()=>turns().length,{timeout:8000}).toBe(1)
+      await expect.poll(()=>{try{return memory().session}catch{return ''}},{timeout:4000}).toBe('s1')
+      await stop(dm)
+      if(changed)writeFileSync(join(dir,'agent.json'),JSON.stringify({...memory(),manual:'older'}))
+      dm=start()
+      await new Promise(r=>setTimeout(r,600))
+      table.dispatch({v:1,commands:[{op:'say',text:'Anybody there?'}]},true)
+      await expect.poll(()=>turns().some(t=>t.includes('Anybody there?')),{timeout:8000}).toBe(true)
+      expect(turns().slice(1).some(t=>t.includes('--- game/TABLE.md'))).toBe(changed)
+    } finally {
+      await stop(dm)
+      http.close()
+      await table.dispose()
+      rmSync(dir,{recursive:true,force:true})
+    }
+  }
+},25_000)
