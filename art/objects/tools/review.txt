@@ -1,0 +1,51 @@
+# Review log
+Inspected the five supplied reference sheets before starting. No pre-existing progress or output.
+1 • 0–9 reviewed. Reworked the four other barrel debris piles to distinguish end grain, staves and the two kegs. Padded undersized base crops at bottom centre.
+1 • 8–17 reviewed. Slats and clasps are readable. Chest inserts use individual lid and trim pieces, with coins spilled from open chest.
+1 • 18–29 reviewed. Table and plate splinters read clearly. Spread the broken long shelf across the wider footprint.
+1 • 29–43 reviewed. Side shelf now covers the allotted width. Chair and stool debris retain their different seats and the darker chair keeps its charred palette.
+1 • 44–53 reviewed. Retained each library’s own books. Slightly different debris silhouettes per shelf and shelf height. Narrowed the two opaque wood pieces on the tall version.
+1 • 54–63 reviewed. Kept the plain centre counter bare, and retained mugs on the outer segments. Reviewed the snapped middle sword and both loose hilts.
+1 • 62–71 reviewed. Fixed partial-alpha pixels inherited from the copper barrel rim by thresholding alpha on non-soft entries only.
+1 • 68–78 reviewed. The two fires have lost most of their flames but still glow. Sacks show a torn mouth and pale spilled grain.
+1 • 79–86 reviewed. Scattered bottles retain glass colours. Built the rip in the rug from two cropped pieces and drew folded ridges on top.
+1 • 87–96 reviewed. Bent bars read as metal. Kept the night panes dark and took out part of the sill under the shattered glass. The checker sees opaque recolours as unchanged when their alpha planes match.
+1 • 94–108 reviewed. Checked all the doors, glass and detail variants. Stage 1 passed (109).
+2 • 0–11 reviewed. Grounded the flames on one fixed middle footprint. Added a different sideways bend for each tongue of the two larger fires.
+2 • 8–22 reviewed. Checked last-to-first silhouettes of fire, smoke and embers. Splash ends on a collapsing ripple so it can hand off to a puddle.
+2 • 23–31 reviewed. Large pools needed surface detail. Added broken highlights and dark meniscus edges to all liquids, and extra beer froth.
+2 • 23–40 reviewed. Compared all six groups. Wine runs purple with a lifted rim. Blood is redder, with dragged drops. Acid is pitted with bubbles.
+2 • 41–50 reviewed. Each burnt piece is shaped by a different failure of the original: a staved-in head, missing lid, drooped mount or hogged plank, plus ash edges.
+2 • 51–61 reviewed. Brought the flag hem to the bottom with a surviving corner. The outer stone arch stays unburnt.
+2 • 59–65 reviewed. Unlit sconces retain bowl and shaft positions. All fire and spill pictures passed. Stage 3 begins with the reference crops.
+2 • 59–65 passed. 3 • 0–9 reviewed. Used original mouths, board directions and planks, with layers of ale, packing or gold drawn on those pixels.
+3 • 10–20 reviewed. The rack is clear of blades, the empty chest retains its dark lining, hiding variants leave only a narrow gap.
+3 • 21–30 reviewed. Kept the cup handle open and the plate’s rim readable at actual size. Icons use new marks plotted on the 32-pixel grid.
+3 • 31–40 reviewed. Small lantern reads by its cage and amber centre. Ham and apple retain separate red palettes.
+3 • 41–50 reviewed. Lantern and candle silhouettes matched; both keys share the same bit shape, with metal colours distinguishing them.
+3 • 51–60 reviewed. Book, scroll, seal and the six overlapping coins are legible at inventory size.
+3 • 61–72 reviewed. The coiled rope needs more value contrast from its background. Added two ridges.
+3 • 73–82 reviewed. Sword tip, shield boss, iron hook and different tool heads read clearly. The shovel and broom are vertical to fit the narrow cells.
+3 • 83–92 reviewed. The angular oil/acid flasks and round potions use similar glass with distinctly coloured contents.
+3 • 93–104 reviewed. The herbs have a tied stem, mushroom has a pale stalk, and folds and straps stay visible in the blanket. The skull’s expression is in the dark sockets.
+3 • 105–116 reviewed. Kept separate dots for dice and the soundboard and neck for the lute. 117 passed. Stage 4 reference comparison done; new poses are cut and retouched in original colours.
+4 • First three poses: face, apron and shoes align. Adjusted crouch with knees brought out and fingers clasped on top.
+4 • 0–7 reviewed. Kept the bun level, removed old hand pixels and kept both palms visible in front for carrying. No prop or floor shadow.
+4 • 8–15 reviewed. The worker’s side-view cuffs are extended below the brim. Shirt and trouser colours retained.
+4 • 16–31 reviewed. The small helpers have a lower elbow line than adult residents. The rear carrying pose shows the ends of both hands beyond the shoulders.
+4 • 32–39 reviewed at 2× and 6×. The guard’s carry frames still show a clipped shield. Will replace those sections and add the correct tunic below, keeping the helmet intact.
+4 • 40–55 reviewed. The farmer and wagon driver are distinguished by hat, sleeves and apron in all four directions.
+4 • 56–71 reviewed. The bearded innkeeper has a different centre in every reference pose. Corrected the new carry positions and realigned his face, hip and unconscious pose.
+4 • Revised 32–39 inspected. Rebuilt plate cuffs and waist directly from the guard’s unarmed sections. No weapons or shield carried in the new directions.
+4 • 64–71 reviewed again enlarged. The innkeeper now carries with palms in place of the mug. The unconscious crop fits head, shoes and both folded arms.
+4 • 72–83 reviewed. Cream balloons are legible at 18×18. All four stages pass. Reproducibility audit uncovered 17 differences after fine-tuning the tools. Updating those outputs to match the hand revisions, then rechecking.
+Audit • Revised the barrel debris. End-on and horizontal piles now retain the original board and iron orientations.
+Audit • Tall bookcase debris resized and reviewed with the original green and mixed volumes.
+Audit • Medium fire has the same waving tips as the large version. Checked the loop again.
+Audit • Reviewed 52–57 char edges after removal of warm specks in the ash palette.
+
+
+## Updated casks
+The manifest now includes two new bases (stage 1 indexes 109 and 110) and six replacements. All eight were already drawn in tools/kegs.py. Reviewed the front-facing hoops, rack, taps, cracks, burnt edges and broken pieces together. The range renderer now delegates this family to that script automatically. Rebuild stage 1 in order so the broken barrel art is available as material for the heaps. The full ranges are 1 0 111, 2 0 66, 3 0 117, and 4 0 84.
+
+Final audit • Verified all 378 output names and all 378 unique pixel renders in memory, including the eight latest cask pictures. No output PNG was overwritten in this follow-up.

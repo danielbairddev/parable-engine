@@ -41,6 +41,9 @@ test('the DM program puts the owner first, closes the order, and never wakes up 
     table.dispatch({v:1,commands:[{op:'say',text:'I catch a frog'}]},true)
     await expect.poll(()=>turns().length,{timeout:5000}).toBe(3)
     expect(turns()[2]).toContain('I catch a frog')
+    expect(turns()[2]).toContain('PLAYER IS WAITING')
+    expect(turns()[0]).toContain('--- game/TABLE.md')
+    expect(turns()[2]).not.toContain('--- game/TABLE.md')
     table.dispatch({v:1,commands:[{op:'owner',text:'undo'}]},true)
     expect(table.game.gold).toBe(gold)
   } finally {

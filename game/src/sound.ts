@@ -51,6 +51,10 @@ export class Sound {
       case 'fail': T(330, 311, 0.16, 0.12); T(247, 220, 0.3, 0.12, 'triangle', 0.13); break;
       case 'hurt': N(900, 200, 0.12, 0.45, 'lowpass'); T(180, 90, 0.18, 0.3, 'square'); break;
       case 'hit': N(1600, 300, 0.1, 0.45, 'lowpass'); T(150, 60, 0.14, 0.4); break;
+      case 'crack': N(1100, 260, 0.09, 0.5, 'bandpass', 2); T(190, 90, 0.1, 0.35, 'square'); break;
+      case 'rip': N(2600, 900, 0.18, 0.3, 'bandpass', 2); break;
+      case 'clang': T(1250, 1180, 0.35, 0.12, 'square'); T(1870, 1800, 0.25, 0.07); N(3500, 1500, 0.06, 0.3); break;
+      case 'smash': N(900, 90, 0.35, 0.6, 'lowpass'); for (let i = 0; i < 5; i++) N(1500 + Math.random() * 900, 400, 0.06, 0.28, 'bandpass', 3, 0.05 + i * 0.06 + Math.random() * 0.03); break;
       case 'miss': N(1200, 2600, 0.14, 0.12); break;
       case 'swing': N(700, 2600, 0.13, 0.2, 'bandpass', 2); break;
       case 'bite': N(1400, 500, 0.07, 0.25); N(1700, 600, 0.06, 0.2, 'bandpass', 1, 0.07); break;
@@ -66,6 +70,9 @@ export class Sound {
       case 'blade': N(5000, 1500, 0.35, 0.3, 'bandpass', 6); T(2400, 900, 0.3, 0.07, 'sawtooth'); N(200, 60, 0.15, 0.6, 'lowpass', 1, 0.28); break;
       case 'glass': for (let i = 0; i < 6; i++) T(1800 + Math.random() * 2600, 1500, 0.12, 0.06, 'sine', i * 0.03); N(6000, 4000, 0.15, 0.12); break;
       case 'coins': for (let i = 0; i < 7; i++) T(2100 + Math.random() * 900, 2000, 0.12, 0.06, 'square', i * 0.055); break;
+      case 'flare': N(300, 1400, 0.5, 0.5, 'lowpass'); N(2200, 700, 0.5, 0.16, 'bandpass', 1, 0.1); for (let i = 0; i < 5; i++) N(2600 + Math.random() * 1500, 900, 0.03, 0.3, 'bandpass', 3, 0.25 + i * 0.11 + Math.random() * 0.05); break;
+      case 'hiss': N(7000, 2600, 0.7, 0.28, 'highpass'); N(1800, 500, 0.5, 0.12, 'bandpass', 1, 0.05); break;
+      case 'splash': N(1500, 300, 0.3, 0.4, 'lowpass'); for (let i = 0; i < 6; i++) T(500 + Math.random() * 500, 900 + Math.random() * 500, 0.06, 0.06, 'sine', 0.1 + i * 0.06 + Math.random() * 0.03); break;
       case 'drag': N(350, 220, 0.55, 0.3, 'lowpass'); break;
       case 'fight': T(98, 96, 0.9, 0.3, 'sawtooth'); T(147, 145, 0.9, 0.2, 'sawtooth'); N(140, 50, 0.4, 0.9, 'lowpass'); break;
       case 'win': [392, 523, 659, 784].forEach((f, i) => T(f, f, 0.45, 0.12, 'triangle', i * 0.12)); break;

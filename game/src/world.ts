@@ -39,6 +39,14 @@ export class World {
     const b = this.board(), t = b.tiles[`${x},${y}`];
     return x >= 0 && y >= 0 && x < b.width && y < b.height && !t?.wall && !t?.solid;
   }
+  /** Flames or acid. People walk around it if they can. */
+  hot(x: number, y: number) { return !!this.board().tiles[`${x},${y}`]?.hazard; }
+  /** Nobody waits in a fire. Returns true while they are getting out. */
+  private escape(u: Unit, dt: number): boolean {
+    const s = square(u); if (!this.hot(s.x, s.y)) return false; const end = u.path.at(-1);
+    if (!end || this.hot(Math.floor(end.x), Math.floor(end.y))) { const seen = new Set([`${s.x},${s.y}`]), todo = [s]; let out: Pt | null = null; for (let i = 0; i < todo.length && i < 80 && !out; i++) { const p = todo[i]; if (!this.hot(p.x, p.y)) { out = p; break; } for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = `${p.x + dx},${p.y + dy}`; if (!seen.has(k) && this.steps(p.x, p.y, dx, dy)) { seen.add(k); todo.push({ x: p.x + dx, y: p.y + dy }); } } } if (!out) return false; u.path = this.route(u, centre(out.x, out.y)) ?? []; }
+    this.follow(u, SPEED, dt); return true;
+  }
   /** Can feet cross between two squares that share a side? */
   crosses(ax: number, ay: number, bx: number, by: number) {
     return !stops(this.board().edges?.[ax !== bx ? `v:${Math.max(ax, bx)},${ay}` : `h:${ax},${Math.max(ay, by)}`]);
@@ -56,9 +64,10 @@ export class World {
     return this.open(l, t) && this.open(r, t) && this.open(l, b) && this.open(r, b)
       && (l === r || (this.crosses(l, t, r, t) && this.crosses(l, b, r, b))) && (t === b || (this.crosses(l, t, l, b) && this.crosses(r, t, r, b)));
   }
+  private scorches(from: Pt, x: number, y: number) { const s = square(from), X = Math.floor(x), Y = Math.floor(y); return (X !== s.x || Y !== s.y) && this.hot(X, Y); }
   private clear(a: Pt, b: Pt) {
     const n = Math.ceil(dist(a, b) / 0.1);
-    for (let i = 1; i <= n; i++) if (!this.fits(a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n)) return false;
+    for (let i = 1; i <= n; i++) if (!this.fits(a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n) || this.scorches(a, a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n)) return false;
     return true;
   }
 
@@ -82,7 +91,7 @@ export class World {
       const x = at % w, y = Math.floor(at / w);
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         if ((!dx && !dy) || !this.steps(x, y, dx, dy)) continue;
-        const c = cost.get(at)! + (dx && dy ? 1.414 : 1), n = (y + dy) * w + x + dx;
+        const c = cost.get(at)! + (dx && dy ? 1.414 : 1) + (this.hot(x + dx, y + dy) ? 9 : 0), n = (y + dy) * w + x + dx;
         if (c < (cost.get(n) ?? Infinity)) { cost.set(n, c); prev.set(n, at); todo.add(n); }
       }
     }
@@ -192,11 +201,11 @@ export class World {
     if (!lead.path.length && this.goal) { const g = this.goal; this.goal = null; g(); }
     if (!this.trail.length || dist(this.trail[0], lead) > 0.1) { this.trail.unshift({ x: lead.x, y: lead.y }); this.trail.length = Math.min(this.trail.length, 70); }
     this.followers(dt);
-    for (const c of [...this.npcs]) if (!this.orders(c, dt) && !this.driver(c, dt)) this.idle(c, dt);
+    for (const c of [...this.npcs]) if (!this.escape(c, dt) && !this.orders(c, dt) && !this.driver(c, dt)) this.idle(c, dt);
   }
   private followers(dt: number) {
     if (!this.together) return;
-    this.party.filter(u => u !== this.leader && this.able(u)).forEach((u, i) => this.keepUp(u, (i + 1) * GAP, dt));
+    this.party.filter(u => u !== this.leader && this.able(u)).forEach((u, i) => { if (!this.escape(u, dt)) this.keepUp(u, (i + 1) * GAP, dt); });
   }
 
   /** Followers walk in the leader's footsteps, and find their own way if they get cut off. */
@@ -223,7 +232,7 @@ export class World {
       const d = dist(u, o); if (o === u || d >= 1.1) continue;
       const dx = d > 0.01 ? u.x - o.x : this.random() - 0.5, dy = d > 0.01 ? u.y - o.y : this.random() - 0.5;
       const len = Math.hypot(dx, dy) || 1, s = 1.5 * dt, x = u.x + dx / len * s, y = u.y + dy / len * s;
-      if (this.fits(x, y) && this.allowed(u, x, y)) { u.x = x; u.y = y; }
+      if (this.fits(x, y) && !this.scorches(u, x, y) && this.allowed(u, x, y)) { u.x = x; u.y = y; }
     }
   }
 

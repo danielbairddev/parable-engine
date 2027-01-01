@@ -101,7 +101,7 @@ export function advance(ctx:Context,seconds:number) {
   ctx.s.time+=seconds
   for(const c of all(ctx.s)) {
     if(!ctx.s.order.length&&seconds>=6) {
-      for(const name of ['shield','frost','bonusSpell','leveled','dodge','dual','disengage']) remove(c,name)
+      for(const name of ['shield','frost','bonusSpell','leveled','dodge','dual','disengage','seared']) remove(c,name)
       c.reaction=1
       if(!c.hp&&!c.dead&&!c.stable&&c.type==='hero') {
         for(let n=0;n<Math.floor(seconds/6)&&!c.hp&&!c.dead&&!c.stable;n++) deathSave(ctx,c)

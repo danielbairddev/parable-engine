@@ -1,6 +1,6 @@
 import {active,all,condition,current,effect,get} from './model'
 import type {Command,State,Creature,Point} from './model'
-import {budget,distance,sees,stepCost,neighbors,occupied,cover,key,light} from './grid'
+import {budget,distance,sees,stepCost,neighbors,occupied,cover,key,light,perilous} from './grid'
 import {apply} from './engine'
 import {legalActions,reachableTiles} from './queries'
 
@@ -11,8 +11,9 @@ function around(s:State,c:Creature,enemies:Creature[]):Command|null {
     const me={...c,pos:p}
     return enemies.some(e=>distance(me,e)<=(shoots?60:5)&&isFinite(cover(s,me,e))&&(!shoots||distance(me,e)>5||distance(c,e)<=5))
   }
-  type Step={at:Point,cost:number,prev:Step|null}
-  const best=new Map([[key(c.pos),0]]),queue:Step[]=[{at:c.pos,cost:0,prev:null}]
+  // Going around a fire is worth some extra steps.
+  type Step={at:Point,cost:number,walked:number,prev:Step|null}
+  const best=new Map([[key(c.pos),0]]),queue:Step[]=[{at:c.pos,cost:0,walked:0,prev:null}]
   let goal:Step|null=null
   while(queue.length) {
     let i=0
@@ -21,11 +22,11 @@ function around(s:State,c:Creature,enemies:Creature[]):Command|null {
     if(step.cost>best.get(key(step.at))!) continue
     if(step.prev&&!occupied(s,c,step.at).length&&ready(step.at)) {goal=step;break}
     for(const at of neighbors(step.at)) {
-      const cost=step.cost+stepCost(s,c,step.at,at,false)
-      if(isFinite(cost)&&cost<(best.get(key(at))??Infinity)) {best.set(key(at),cost);queue.push({at,cost,prev:step})}
+      const feet=stepCost(s,c,step.at,at,false),cost=step.cost+feet+(perilous(s,c,at)?25:0)
+      if(isFinite(cost)&&cost<(best.get(key(at))??Infinity)) {best.set(key(at),cost);queue.push({at,cost,walked:step.walked+feet,prev:step})}
     }
   }
-  for(;goal?.prev;goal=goal.prev) if(goal.cost<=left&&!occupied(s,c,goal.at).length) {
+  for(;goal?.prev;goal=goal.prev) if(goal.walked<=left&&!occupied(s,c,goal.at).length) {
     const path:Point[]=[]
     for(let q:Step=goal;q.prev;q=q.prev) path.unshift(q.at)
     return {type:'move',actor:c.id,path}
@@ -117,6 +118,12 @@ export function suggestCommand(s:State,id:string):Command|null {
   if(c.bonus&&effect(c,'dual')) for(const t of near) {
     const cmd:Command={type:'attack',actor,attack:'shortsword',offhand:true,target:t.id}
     if(legal(cmd)) return cmd
+  }
+  // Nobody ends their turn in a fire if they can help it.
+  if(perilous(s,c)) {
+    const gap=(p:Point)=>Math.min(...enemies.map(t=>distance(c,t,p)),999)
+    const out=reachableTiles(s,actor).filter(r=>!r.provokes.length&&!perilous(s,c,r.at)).sort((a,b)=>gap(a.at)-gap(b.at)||a.cost-b.cost)[0]
+    if(out&&legal({type:'move',actor,path:out.path})) return {type:'move',actor,path:out.path}
   }
   return end
 }

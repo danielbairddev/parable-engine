@@ -6,6 +6,8 @@ import { local } from './perf';
 import { actionsFor, armour, itemName, mainAttack, movement, plan, reach, SPELL_NAMES, type Action, type Plan } from './combat';
 
 import { $, button, face, icon, make, rich } from './dom';
+import { target as targetOf, type Item } from './objects';
+import { heading, tossChance, unwieldy } from './hands';
 import { pretty, type Body, type Game, type Save } from './game';
 import { levelOf } from './build';
 
@@ -25,8 +27,8 @@ export const readSave = (k: string) => { const s = read<Save>(k); return s?.v ==
 
 export class Ui {
   readonly talk = new Conversation(); page: Page | null = null; hover: Pt | null = null; mouse = { x: 0, y: 0 }; started = false; quit: () => void = () => {}; report: () => void = () => {};
-  overlay: Overlay = { hover: null, reach: null, path: [], mark: [], area: null, ring: null, good: true, labels: false };
-  /** Picking somebody to attack, outside a fight. */ private threat = false;
+  overlay: Overlay = { hover: null, reach: null, path: [], mark: [], area: null, ring: null, good: true, labels: false, all: false, object: null };
+  /** Picking somebody to attack, outside a fight. */ private threat = false; /** Something in hand, waiting for a square. */ private carried: { id: string; how: 'push' | 'throw' } | null = null;
   private aim: Action | null = null; private darts: string[] = []; private shown = new Map<string, string>(); private told: { text: string; until: number; since: number }[] = []; private toastUntil = 0;
   private seenLog = 0; private away = new AbortController(); private bagPick: { from: string; item: string } | null = null;
 
@@ -57,7 +59,7 @@ export class Ui {
   // ---- Orders ----
   private get actor() { return this.game.fighting ? this.game.mine : this.game.leader.down ? null : this.game.leader.id; }
   private actions() { const id = this.actor; return id ? actionsFor(this.game.state, id) : []; }
-  cancel() { this.threat = false; this.aim = null; this.darts = []; }
+  cancel() { this.shut(); this.threat = false; this.carried = null; this.aim = null; this.darts = []; }
   choose(a: Action) {
     if (!a.ok) return this.toast(a.why!); this.sound.play('click');
     if (this.aim?.key === a.key) return this.cancel(); this.cancel();
@@ -77,14 +79,52 @@ export class Ui {
   }
   /** Outside a fight, everyone counts as standing next to each other. */
   private together() { const g = this.game, pos = square(g.leader); return { ...g.state, creatures: Object.fromEntries(Object.entries(g.state.creatures).map(([k, c]) => [k, c.type === 'hero' ? { ...c, pos } : c])) }; }
+  /** The object under the pointer, or the name label of one. */
+  private pointed(p: Pt): Item | undefined { const id = this.overlay.all ? this.view.tagAt(this.mouse.x, this.mouse.y) ?? this.view.objectAt(p) : this.view.objectAt(p); return id ? this.view.things.get(id) : undefined; }
+  /** What an attack on an object would be like, in a fight. */
+  private blow(o: Item, me: string) { const key = `${me}${this.aim?.key}${o.id}${o.hp}`; if (this.blowFor.state === this.game.state && this.blowFor.key === key) return this.blowFor.it; const id = targetOf(o.id), s = this.game.objects.stage(this.game.state, [id], me), a = typeof s === 'string' ? null : this.aim ? actionsFor(s, me).find(a => a.key === this.aim!.key) ?? null : mainAttack(s, me, id), p = a && typeof s !== 'string' ? plan(s, me, a, id) : null, it = typeof s === 'string' ? { why: s } : a && p ? { a, p } : { why: a ? 'Out of reach' : 'Nothing left to attack with this turn' }; this.blowFor = { state: this.game.state, key, it }; return it; }
+  private blowFor: { state: unknown; key: string; it: { why: string } | { a: Action; p: Plan } } = { state: null, key: '', it: { why: '' } };
+  private strike(o: Item) { const g = this.game; if (!g.fighting) return void g.smash(o.id); const me = g.mine; if (!me) return this.toast('Wait for your turn'); const b = this.blow(o, me); if ('why' in b) return this.toast(b.why); if (b.a.aim !== 'foe') return this.toast('Pick an enemy'); this.order(b.a, [targetOf(o.id)], undefined, b.p); }
+  private menuAt: { x: number; y: number; id: string; npc?: boolean } | null = null;
+  get aiming() { return !!this.aim || this.threat || !!this.carried; }
+  private lift(id: string, how: 'push' | 'throw') { this.cancel(); this.carried = { id, how }; this.toast(how === 'push' ? 'Click the side to push it to. Esc to stop' : 'Click where to throw it, or who at. Esc to stop'); }
+  /** Where something would end up, and why it can't if it can't. */
+  private aimed(o: Item, p: Pt): { at: Pt; why: string | null } { const g = this.game, x = Math.floor(p.x), y = Math.floor(p.y); if (this.carried!.how === 'throw') { const b = g.fighting && g.mine ? g.state.creatures[g.mine].pos : o.squares[0], far = Math.max(Math.abs(b.x - x), Math.abs(b.y - y)) * 5; return { at: { x, y }, why: far > 60 ? 'Too far to throw' : null }; } const by = heading(o, { x, y }), s = o.squares[0]; return { at: { x: s.x + by.x, y: s.y + by.y }, why: o.squares.some(s => s.x === x && s.y === y) ? 'Pick the side to push it to' : o.squares.every(s => { const t = { x: s.x + by.x, y: s.y + by.y }; return o.squares.some(q => q.x === t.x && q.y === t.y) || g.world.open(t.x, t.y); }) ? null : 'Something is in the way' }; }
+  get menuOpen() { return !!this.menuAt; }
+  shut() { if (!this.menuAt) return; this.menuAt = null; $('#menu').hidden = true; this.shown.delete('#menu'); }
+  /** Everything that can be done with what is at this place. Returns whether there is anything. */
+  menu(p: Pt): boolean {
+    const g = this.game; this.shut(); if (!this.started || g.scene || desk().held || g.over || this.page || this.talk.isOpen) return false;
+    const npc = g.fighting ? undefined : g.world.personAt(p.x, p.y), o = npc ? undefined : this.pointed(p) ?? this.standing(p); if (!npc && !o) return false;
+    this.menuAt = { ...this.mouse, id: npc ? npc.id : o!.id, npc: !!npc }; this.sound.play('click'); this.drawMenu(); return true;
+  }
+  /** What fills the square itself, for a click beside the picture. */
+  private standing(p: Pt) { const x = Math.floor(p.x), y = Math.floor(p.y), t = this.game.fighting ? undefined : this.game.thingAt(x, y); return t && [...this.view.things.values()].find(o => !o.kind.grime && o.squares.some(s => t.at.some(q => q.x === s.x && q.y === s.y))); }
+  private drawMenu() {
+    const at = this.menuAt; if (!at) return; const g = this.game, box = $('#menu'), does = (label: string, run: () => void, hint = '') => button(label, () => { this.shut(); run(); }, { hint });
+    if (at.npc) { const n = g.world.npcs.find(n => n.id === at.id); if (!n || g.fighting) return this.shut(); this.part('#menu', n.id, () => [make('b', {}, n.name), does('Talk', () => void g.world.talkTo(n, () => this.talk.open(n.id))), does('Attack', () => void g.town.assault(n.id), 'You are asked first')]); }
+    else {
+      const o = this.view.things.get(at.id); if (!o) return this.shut(); const me = g.mine, why = o.broken || o.fixed, use = g.fighting ? undefined : g.story.things.find(t => !t.plain && (t.show?.() ?? true) && t.at.some(p => o.squares.some(s => s.x === p.x && s.y === p.y)));
+      const b = g.fighting && !why ? me ? this.blow(o, me) : { why: 'Wait for your turn' } : null, chance = b && 'p' in b && b.p.chance !== null ? `${Math.round(b.p.chance * 100)}% to hit, about ${Math.round(b.p.damage!)} damage${b.p.cost ? `, after walking ${b.p.cost} ft` : ''}` : b && 'why' in b ? b.why : g.fighting ? '' : 'The leader hits it until it breaks';
+      this.part('#menu', `${o.id}${o.hp}${o.burning}${g.mine}${g.mine && g.state.creatures[g.mine].action}${chance}${use?.id}`, () => [make('b', {}, o.name), ...(o.kind.grime || o.broken ? [] : [make('p', {}, `${o.kind.of[0].toUpperCase()}${o.kind.of.slice(1)}${o.fixed ? '' : `. Armour class ${o.ac}, ${o.hp < o.max ? `${o.hp} of ${o.max}` : o.max} hit points`}`)]), ...(use ? [does(use.label, () => { if (!g.use(use)) this.toast('No way there'); })] : []), does('Look', () => void g.look(o.id)), ...this.handles(o, does), ...(why ? [] : [Object.assign(does('Smash', () => this.strike(o), chance), { disabled: !!b && 'why' in b })])]);
+    }
+    box.hidden = false; const w = box.offsetWidth, h = box.offsetHeight; box.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, at.x + 10))}px`; box.style.top = `${Math.max(8, Math.min(innerHeight - h - 8, at.y - 12))}px`;
+  }
+  /** What hands can do with it. Anything that never works with this object is left out. */
+  private handles(o: Item, does: (label: string, run: () => void, hint?: string) => HTMLButtonElement) {
+    const g = this.game, me = g.mine; if (o.broken || o.kind.grime || o.fixed) return []; const busy = g.fighting ? !me ? 'Wait for your turn' : !g.state.creatures[me].action ? 'Action already used' : null : null, one = (label: string, run: () => void, hint: string) => Object.assign(does(label, run, busy ?? hint), { disabled: !!busy }), cost = g.fighting ? 'Takes your action' : '';
+    return [...(g.objects.moored(o) ? [] : [one('Push', () => this.lift(o.id, 'push'), `${o.weight} pounds${cost ? `. ${cost}` : ''}`)]), ...(g.objects.moored(o, true) || unwieldy(o, g.state.creatures[me ?? g.leader.id].scores.str) ? [] : [one('Throw', () => this.lift(o.id, 'throw'), cost || (o.kind.holds ? `It is full of ${o.kind.holds}` : ''))]), ...(o.burning ? [one('Put out', () => g.hands.douse(o.id), cost)] : g.objects.damp(o) ? [] : [one('Set on fire', () => g.hands.burn(o.id), cost || 'It spreads to what stands close')])];
+  }
   /** A click in the world. */
   click(p: Pt) {
     const g = this.game, x = Math.floor(p.x), y = Math.floor(p.y); if (!this.started || g.scene || desk().held || g.over || this.page || this.talk.isOpen) return;
+    if (this.carried) { const o = this.view.things.get(this.carried.id), to = { x, y }, how = this.carried.how, w = o && this.aimed(o, p); if (w?.why) return this.toast(w.why); this.cancel(); if (o) { if (how === 'push') g.hands.push(o.id, to); else { const b = g.bodyAt(p.x, p.y); g.hands.toss(o.id, b && this.view.seen(b) ? { x: Math.floor(b.x), y: Math.floor(b.y) } : to); } } return; }
     const body = g.bodyAt(p.x, p.y), seen = body && this.view.seen(body) ? body : undefined;
     if (g.fighting) {
       const id = g.mine; if (!id) return; const a = this.aim;
       if (a?.aim === 'spot') return this.order(a, [], { x, y });
       if (seen && (a || seen.team !== 'party')) return this.target(seen.id);
+      const mark = a?.aim === 'foe' ? this.pointed(p) : undefined; if (mark) return this.strike(mark);
       if (a) return this.toast('Pick a target, or press Esc');
       const r = this.steps(id).find(r => r.at.x === x && r.at.y === y); if (r) { const why = g.command({ type: 'move', actor: id, path: r.path }); if (why) this.toast(why); } else if (g.world.open(x, y)) this.toast('Too far for this turn');
       return;
@@ -93,7 +133,8 @@ export class Ui {
     if (seen && seen.team !== 'party') return g.story.provoke(seen);
     if (this.threat) { const n = g.world.personAt(p.x, p.y); this.cancel(); if (n) g.town.assault(n.id); return; }
     const thing = g.thingAt(x, y), npc = g.world.personAt(p.x, p.y); if (npc && (!thing || (Math.floor(npc.x) === x && Math.floor(npc.y) === y))) { if (!g.world.talkTo(npc, () => this.talk.open(npc.id))) this.toast('No way there'); return; }
-    if (thing) { if (!g.use(thing)) this.toast('No way there'); return; }
+    const o = this.pointed(p), dirt = !o || o.broken || o.kind.grime || o.prop?.flat; if (thing && !thing.plain) { if (!g.use(thing)) this.toast('No way there'); return; }
+    if (o && !dirt || thing) { if (this.menu(p)) return; if (thing && !g.use(thing)) this.toast('No way there'); return; }
     if (seen && seen !== g.leader) return g.world.setLeader(g.party.indexOf(seen));
     if (this.view.lighting.known[y * g.story.map.w + x] && !g.world.go(x, y) && g.world.open(x, y)) this.toast('No way there');
   }
@@ -125,7 +166,7 @@ export class Ui {
     if (desk().held) { if (e.code === 'Backquote') { e.preventDefault(); this.open('admin'); } else if (e.key === 'Enter') { e.preventDefault(); $<HTMLInputElement>('#feed input').focus(); } return true; }
     if (g.scene) { const c = g.scene.choices[Number(e.key) - 1] ?? (g.scene.choices.length === 1 && [' ', 'Enter', 'Escape'].includes(e.key) ? g.scene.choices[0] : null); if (c) { e.preventDefault(); c.run(); } return true; }
     if (this.page) { if (e.key === 'Escape' && this.page !== 'lost') this.close(); return true; } if (!this.started) return true;
-    if (e.key === 'Escape') { if (this.aim || this.threat) this.cancel(); else if (this.told.length) this.skip(); else this.open('menu'); return true; }
+    if (e.key === 'Escape') { if (this.menuAt) this.shut(); else if (this.aiming) this.cancel(); else if (this.told.length) this.skip(); else this.open('menu'); return true; }
     const page = ({ KeyJ: 'journal', KeyI: 'bag', KeyM: 'map', KeyR: 'rest', KeyH: 'help', Backquote: 'admin' } as Record<string, Page>)[e.code]; if (page) { e.preventDefault(); this.open(page); return true; }
     if (e.key === 'Enter') { e.preventDefault(); $<HTMLInputElement>('#feed input').focus(); return true; }
     if (e.code === 'KeyF') { this.view.toggle(); return true; } if (e.key === '+' || e.key === '=' || e.key === '-') { this.view.zoomBy(e.key === '-' ? -1 : 1); write('zoom', this.view.zoomed); return true; }
@@ -155,7 +196,7 @@ export class Ui {
     const acts = hero && s.creatures[hero] ? actionsFor(s, hero) : [], wait = g.fighting && !id, done = !!me && !me.action && !me.bonus && movement(me) < 5;
     this.part('#turn', !g.fighting ? '' : `${g.turn}${id}${me?.action}${me?.bonus}${me && movement(me)}${me?.slots}${this.aim?.key}${this.darts.length}${g.options.auto.size}`, () => {
       if (!g.fighting) return []; if (!me) return [make('b', {}, g.turn ? `${g.find(g.turn)?.hidden && g.find(g.turn)?.team !== 'party' ? 'Something in the dark' : g.name(g.turn)}'s turn` : '…')];
-      if (this.aim) return [make('b', {}, this.aim.label), this.aim.aim === 'darts' ? `Pick a target for dart ${this.darts.length + 1} of 3` : this.aim.aim === 'spot' ? 'Pick the middle of the area' : this.aim.aim === 'foe' ? 'Pick an enemy' : 'Pick a friend, in the world or by portrait', button('Cancel', () => this.cancel())];
+      if (this.aim) return [make('b', {}, this.aim.label), this.aim.aim === 'darts' ? `Pick a target for dart ${this.darts.length + 1} of 3` : this.aim.aim === 'spot' ? 'Pick the middle of the area' : this.aim.aim === 'foe' ? 'Pick an enemy, or anything that can break' : 'Pick a friend, in the world or by portrait', button('Cancel', () => this.cancel())];
       return [make('b', {}, g.name(id!)), make('span', { className: `dot${me.action ? '' : ' spent'}` }, 'Action'), make('span', { className: `dot bonus${me.bonus ? '' : ' spent'}` }, 'Bonus'), make('span', {}, `Move ${movement(me)} ft`), ...(me.maxSlots ? [make('span', {}, `Spell slots ${me.slots}`)] : [])]; });
     this.part('#actions', `${hero}${wait}${g.fighting}${acts.map(a => `${a.key}${a.ok}${a.left}`)}${this.aim?.key}${g.flags.sneaking}${g.world.together}${done}${this.bagPick}${this.threat}${!g.fighting && g.world.npcs.some(n => g.roomAt(n) === g.room)}`, () => {
       this.tip(null);
@@ -172,6 +213,7 @@ export class Ui {
     if (g.scene) { const sc = g.scene; $('#cover').hidden = false; this.part('#card', `scene${g.time < 0}${sc.title}${sc.text}${sc.choices.length}`, () => { const card = $('#card'); card.className = ''; return [make('div', { className: 'top' }, sc.face !== undefined && face(sc.face, 'big'), make('div', {}, make('h2', {}, sc.title), make('p', { className: 'tale' }, ...rich(sc.text)))), make('div', { className: 'choices' }, ...sc.choices.map((c, i) => button(`${i + 1}. ${c.label}`, c.run, { hint: c.hint })))]; }); }
     else if (!this.page) { if (!$('#cover').hidden) { $('#cover').hidden = true; this.shown.delete('#card'); } }
     if (this.started) { if (g.over === 'lost' && this.page !== 'lost' && !g.acting) this.open('lost'); if (g.flags.finished && !g.flags.shownEnd && !busy && !g.scene) { g.flags.shownEnd = true; this.open('end'); }  }
+    if (this.menuAt) { if (g.scene || this.page || this.talk.isOpen || g.over) this.shut(); else this.drawMenu(); }
     this.look();
   }
   /** Hovering shows what an action does. So does a long press or a right click, which then doesn't use it. */
@@ -187,18 +229,22 @@ export class Ui {
   private place() { const t = $('#tip'), w = t.offsetWidth, h = t.offsetHeight; t.style.left = `${Math.min(innerWidth - w - 8, this.mouse.x + 16)}px`; t.style.top = `${this.mouse.y + h + 24 > innerHeight ? this.mouse.y - h - 14 : this.mouse.y + 18}px`; }
   /** What the pointer is over, and what a click there would do. */
   private look() {
-    const g = this.game, o = this.overlay, p = this.hover, id = g.mine, s = g.state; Object.assign(o, { hover: g.scene || this.page || this.talk.isOpen ? null : p, reach: null, path: [], area: null, ring: null, good: true });
+    const g = this.game, o = this.overlay, p = this.hover, id = g.mine, s = g.state; Object.assign(o, { hover: g.scene || this.page || this.talk.isOpen ? null : p, reach: null, path: [], area: null, ring: null, good: true, object: this.menuAt && !this.menuAt.npc ? this.menuAt.id : null }); if (this.menuAt) o.hover = null;
     if (id && !this.aim) o.reach = this.squares(id); let tip: (Node | string)[] | null = null;
     if (o.hover && p) {
-      const x = Math.floor(p.x), y = Math.floor(p.y), b = g.bodyAt(p.x, p.y), seen = b && this.view.seen(b) ? b : undefined;
-      if (id) {
+      const x = Math.floor(p.x), y = Math.floor(p.y), b = g.bodyAt(p.x, p.y), seen = b && this.view.seen(b) ? b : undefined, thing = seen || g.world.personAt(p.x, p.y) ? undefined : this.pointed(p);
+      if (thing && !thing.kind.grime && !(thing.broken && !o.all) && (!g.fighting || this.aim?.aim === 'foe')) o.object = thing.id;
+      const held = this.carried && this.view.things.get(this.carried.id);
+      if (held) { const w = this.aimed(held, p), foe = id && seen && seen.team !== 'party' && this.carried!.how === 'throw' ? tossChance(s, id, seen.id, held) : null; o.object = held.id; o.area = { ...centre(w.at.x, w.at.y), r: 0.6 }; o.good = !w.why; o.reach = null; tip = w.why ? [w.why] : [make('b', {}, `${this.carried!.how === 'push' ? 'Push' : 'Throw'} ${g.objects.the(held.id)}${seen ? ` at ${seen.name}` : ''}`), ...(foe ? [make('p', {}, `${Math.round(foe.hitChance * 100)}% to hit, about ${Math.round(foe.averageDamage)} damage`)] : [])]; }
+      else if (id) {
         if (this.aim?.aim === 'spot') { o.area = { ...centre(x, y), r: 4 }; o.good = this.canCast(this.aim, x, y); if (!o.good) tip = ['Out of range or behind a wall']; }
         else if (seen && (this.aim || seen.team !== 'party')) { o.ring = seen.id; const a = this.aim ?? mainAttack(s, id, seen.id), w = a && ((a.aim === 'foe' || a.aim === 'darts') === (seen.team !== 'party')) ? this.preview(id, a, seen.id) : null;
           if (a && w) { o.path = w.path; o.good = !w.provokes.length; tip = [make('b', {}, `${a.label} → ${seen.name}`), ...(w.chance !== null ? [make('p', {}, `${Math.round(w.chance * 100)}% to hit, about ${Math.round(w.damage!)} damage`)] : []), ...w.notes.map(n => make('p', { className: n[0] === '+' ? 'good' : 'bad' }, n)), ...(w.cost ? [make('p', {}, `Walks ${w.cost} ft first`)] : []), ...(w.provokes.length ? [make('p', { className: 'bad' }, `${w.provokes.map(i => g.name(i)).join(', ')} may strike as you leave`)] : [])]; }
           else if (a) tip = [make('b', {}, seen.name), 'Out of reach']; else tip = [make('b', {}, seen.name), `${seen.hp} of ${seen.maxHp} hit points. ${seen.conds.join(', ')}`]; }
+        else if (o.object && thing) { const b = this.blow(thing, id); if ('why' in b) tip = [make('b', {}, thing.name), b.why]; else { o.path = b.p.path; o.good = !b.p.provokes.length; tip = [make('b', {}, `${b.a.label} → ${thing.name}`), make('p', {}, `${Math.round((b.p.chance ?? 1) * 100)}% to hit, about ${Math.round(b.p.damage ?? 0)} damage. ${thing.hp} of ${thing.max} hit points`)]; } }
         else if (!this.aim) { const r = this.steps(id).find(r => r.at.x === x && r.at.y === y); if (r) { o.path = r.path; o.good = !r.provokes.length; tip = [`${r.cost} ft`, ...(r.provokes.length ? [make('p', { className: 'bad' }, `${r.provokes.map(i => g.name(i)).join(', ')} may strike as you leave`)] : [])]; } }
       } else if (seen && g.fighting) { o.ring = seen.id; tip = [make('b', {}, seen.name), `${seen.hp} of ${seen.maxHp} hit points. ${seen.conds.join(', ')}`]; }
-      if (!g.fighting) document.body.style.cursor = seen || g.world.personAt(p.x, p.y) || g.thingAt(x, y) ? 'pointer' : ''; else document.body.style.cursor = this.aim ? 'crosshair' : '';
+      if (!g.fighting) document.body.style.cursor = seen || g.world.personAt(p.x, p.y) || g.thingAt(x, y) || o.object && !thing?.prop?.flat ? 'pointer' : ''; else document.body.style.cursor = this.aim ? 'crosshair' : '';
     }
     if (!this.fixed) { const t = $('#tip'); t.hidden = !tip; if (tip) { t.replaceChildren(...tip); this.place(); } }
   }
@@ -240,8 +286,8 @@ export class Ui {
   private restPage() { const g = this.game, go = (long: boolean) => { const why = g.rest(long); this.close(); if (why) this.toast(why); }; const no = g.fighting ? 'Not during a fight' : g.story.danger();
     return [make('h2', {}, 'Rest'), ...(no ? [make('p', { className: 'tale' }, `${no}.`)] : [make('div', { className: 'choices' }, button('Short rest', () => go(false), { hint: `An hour. Heroes spend hit dice to heal, and ${g.the('wizard')} gets a spell slot back once a day. The unconscious wake up.` }), button('Long rest', () => go(true), { hint: 'Eight hours, once a day. Everyone is healed, and all spells return.' }))])]; }
   private helpPage() { const row = (k: string, t: string) => make('tr', {}, make('td', { style: 'white-space:nowrap' }, ...k.split(' ').map(x => make('kbd', {}, x))), make('td', {}, t));
-    return [make('h2', {}, 'How to play'), make('p', {}, 'Click the floor to walk, and click people or things to use them. Things you can use glint now and then. In a fight, click a blue square to move and an enemy to attack. Hold the pointer over anything first to see your chances. On a touch screen, press and hold an action to read about it. The green dot is your action, the orange dot your bonus action.'), make('p', {}, 'You can also type what you do in the box at the bottom left. The Dungeon Master decides what happens, and asks for a roll if it could fail. It may also push back. Then you can argue: a good point changes its mind, or earns you a roll.'), make('p', {}, 'When the picture turns grey, the Dungeon Master is holding the world to work out something big. Esc carries on without it. To give orders as the owner of the game, type /admin and anything at all, such as /admin make it rain frogs. That is always done, and /undo takes it back. /perf shows how smoothly the game runs.'),
-      make('table', {}, row('W A S D', 'Walk, or move the camera while it is free. The arrow keys do the same'), row('+ −', 'Zoom. The mouse wheel and pinching work too'), row('F', 'Free the camera, or make it follow the party again. Dragging the picture also frees it'), row('E', 'Use or talk to what is nearest'), row('1 2 3 4', 'Pick a hero. In a fight, 1 to 9 pick an action'), row('Space', 'End your turn, or skip the narration'), row('X', 'Attack somebody who isn\'t an enemy'), row('C', 'Sneak'), row('G', 'Keep the party together, or leave the others waiting'), row('L', 'Name everything you can use'), row('J I M R', 'Journal, bags, map, rest'), row('Enter', 'Tell the Dungeon Master what you do'), row('B', 'Report a problem or an idea'), row('`', 'Admin commands. You have full authority there')) ]; }
+    return [make('h2', {}, 'How to play'), make('p', {}, 'Click the floor to walk, and click people or things to use them. Things you can use glint now and then. In a fight, click a blue square to move and an enemy to attack. Hold the pointer over anything first to see your chances. Right click anything for everything you can do with it: every barrel, shelf and door can be looked at, and most can be smashed, pushed or set on fire. Small things can be thrown, and what is in a barrel runs out when it breaks. Oil burns, water puts fires out. On a touch screen, press and hold instead. The green dot is your action, the orange dot your bonus action.'), make('p', {}, 'You can also type what you do in the box at the bottom left. The Dungeon Master decides what happens, and asks for a roll if it could fail. It may also push back. Then you can argue: a good point changes its mind, or earns you a roll.'), make('p', {}, 'When the picture turns grey, the Dungeon Master is holding the world to work out something big. Esc carries on without it. To give orders as the owner of the game, type /admin and anything at all, such as /admin make it rain frogs. That is always done, and /undo takes it back. /perf shows how smoothly the game runs.'),
+      make('table', {}, row('W A S D', 'Walk, or move the camera while it is free. The arrow keys do the same'), row('+ −', 'Zoom. The mouse wheel and pinching work too'), row('F', 'Free the camera, or make it follow the party again. Dragging the picture also frees it'), row('E', 'Use or talk to what is nearest'), row('1 2 3 4', 'Pick a hero. In a fight, 1 to 9 pick an action'), row('Space', 'End your turn, or skip the narration'), row('X', 'Attack somebody who isn\'t an enemy'), row('C', 'Sneak'), row('G', 'Keep the party together, or leave the others waiting'), row('L', 'Name everything you can use'), row('Alt', 'Hold it to name every object in sight. Click a name to choose it'), row('J I M R', 'Journal, bags, map, rest'), row('Enter', 'Tell the Dungeon Master what you do'), row('B', 'Report a problem or an idea'), row('`', 'Admin commands. You have full authority there')) ]; }
 
   private adminPage() { const log = make('pre', {}, this.adminText()), box = make('input', { maxLength: 300, placeholder: 'heal all   or   put two giant rats in here', ariaLabel: 'Admin command', style: 'flex:1' }), form = make('form', { className: 'row' }, box, make('button', { type: 'submit' }, 'Do it')); setTimeout(() => { log.scrollTop = log.scrollHeight; });
     form.onsubmit = e => { e.preventDefault(); const t = box.value.trim(); if (t) { box.value = ''; this.wish(t); } }; return [make('h2', {}, 'Admin'), log, form]; }

@@ -11,7 +11,7 @@ export function workspace(root:string,reload:()=>void):NonNullable<Table['source
   const git=(args:string[])=>execFileSync('git',args,{cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe']})
   const pathFor=(file:string)=>{
     const path=resolve(root,file),scope=relative(root,path).split(sep)[0]
-    if(!['game','rules-engine','npc-scripts','.opencode'].includes(scope))throw Error('Expected a project source path')
+    if(!['game','rules-engine','npc-scripts','art','.opencode'].includes(scope))throw Error('Expected a project source path')
     let p=path
     while(!existsSync(p)){
       if(dirname(p)===p)throw Error('Missing root')
@@ -89,6 +89,13 @@ export function serve(table:Table, token:string) {
           table.listeners.add(write)
         }
         return
+      }
+      const picture=req.method==='GET'&&/^\/play\/art\/([a-z0-9_]+)\.png$/.exec(path)
+      if(picture){
+        const data=table.pictures?.read(picture[1])
+        if(!data)return finish(404,'No such picture')
+        res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'no-store'})
+        return res.end(data)
       }
       if(req.method!=='POST'||!['/dm/commands','/play/commands'].includes(path))return finish(404,'No route')
       if(req.headers['content-type']!=='application/json')return finish(415,'Use application/json')

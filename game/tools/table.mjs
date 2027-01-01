@@ -42,13 +42,41 @@ export async function* stream(since,signal){
   }
 }
 
+// The whole state is a command away. The news is enough here.
+export function brief(e){
+  if(e.kind!=='state')return e
+  const {goals,gold,turn,over,creatures}=e.data
+  return {...e,data:{goals,gold,turn,over,hp:Object.fromEntries(Object.values(creatures).map(c=>[c.id,c.hp+'/'+c.maxHp]))}}
+}
+
+const spot=p=>'@'+p.x.toFixed(1)+','+p.y.toFixed(1)
+/** What matters at a glance. The map, the rules' own numbers and the whole log are large, and seldom needed. `brisk` leaves out what the reader saw before. */
+export function glance({map,state,log,laws,places,npcs,party,things,objects,people,flags,v,keys,...rest},brisk=false){
+  const body=({id,name,hp,maxHp,down,dead,conds,...b})=>[id,name===id?'':name,spot(b),maxHp?hp+'/'+maxHp:'',dead?'dead':down?'down':'',...(conds??[])].filter(Boolean).join(' ')
+  const thing=o=>[o.id,o.name,spot(o.squares[0]),o.hp+'/'+o.max,o.holds?'holds '+o.holds:'',o.burning?'BURNING':'',o.broken?'broken':''].filter(Boolean).join(' ')
+  const foes=Object.values(state.creatures).filter(c=>c.type!=='hero').map(c=>[c.id,c.name,spot(c.pos),c.hp+'/'+c.maxHp,c.dead?'dead':''].filter(Boolean).join(' '))
+  const floor=Object.entries((flags.zones??[]).reduce((all,z)=>({...all,[z.kind]:[...(all[z.kind]??[]),z.x+','+z.y]}),{})).map(([kind,at])=>kind+' at '+at.join(' '))
+  const now={seq:rest.seq,room:rest.room,party:party.map(body),people:npcs.filter(n=>!n.room||n.room===rest.room).map(body),fighting:state.order.length>0,...(foes.length&&{foes}),...(floor.length&&{floor}),
+    goals:rest.goals,dialogue:rest.dialogue,scene:rest.scene,...(rest.owner?.length&&{owner:rest.owner}),...(rest.dispute&&{dispute:rest.dispute}),...(rest.held&&{held:rest.held})}
+  if(brisk)return {...now,objects:objects.filter(o=>o.burning||o.broken||o.hp<o.max).map(thing)}
+  return {...now,objects:objects.map(thing),things:things.map(o=>o.id+' '+o.label+' '+spot(o.at[0])),places:places?.map(p=>p.id),rooms:rest.rooms,facts:rest.facts,notes:rest.notes,laws:laws.map(l=>l.id),
+    log:log.slice(-15).map(l=>(l.who?l.who+': ':'')+l.text),more:'table.mjs state objects npcs prints those parts in full, and state all everything'}
+}
+
 if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const [, ,op,...args]=process.argv
   if(op==='state'){
     const state=await request('state')
-    console.log(JSON.stringify(args.length?Object.fromEntries(args.map(key=>[key,state[key]])):state))
+    console.log(JSON.stringify(args[0]==='all'?state:args.length?Object.fromEntries(args.map(key=>[key,state[key]])):glance(state)))
   }
   else if(op==='events'){
+    // Everything up to now, and then it ends. An agent that waits for its own command would never get its turn done.
+    const {seq}=await request('state'),from=Math.max(0,Number(args[0]??seq-60)||0)
+    if(from<seq)for await(const e of stream(from)){
+      if(e.kind!=='agent'||e.data.phase!=='heartbeat')console.log(JSON.stringify(brief(e)))
+      if(e.seq>=seq)break
+    }
+  }else if(op==='follow'){
     const cursor=args[0]??(await request('state')).seq
     for await(const e of stream(cursor))console.log(JSON.stringify(e))
   }else{

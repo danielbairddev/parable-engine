@@ -23,7 +23,8 @@ export class Life {
 
   constructor(private game: Game, readonly runner: Runner, save?: SavedLife) {
     this.chatty = game.life?.chatty ?? true; this.chatter = new Chatter(game);
-    this.routines = new Routines(runner, save?.routines, 7); this.base = { ...save?.base }; this.clock = save?.clock ?? 0; this.wishes = { ...save?.wishes };
+    // This clock starts at zero every time, so what they waited for by the old one is over.
+    this.routines = new Routines(runner, save && { ...save.routines, npcs: save.routines.npcs.map(n => ({ ...n, nextAt: 0 })) }, 7); this.base = { ...save?.base }; this.clock = save?.clock ?? 0; this.wishes = { ...save?.wishes };
     for (const n of game.world.npcs) this.refresh(n);
     game.world.driver = (c, dt) => this.drive(c, dt); game.life = this;
   }

@@ -18,7 +18,11 @@ export type SaveEffect = {ability:Ability, dc:number, dice:Dice, damage:Damage, 
 export type Tile = {wall?:boolean, door?:'open'|'closed', difficult?:boolean, cover?:2|5,
   light?:'bright'|'dim'|'dark', source?:number, trap?:SaveEffect & {repeat:boolean}, lair?:boolean,
   /** Furniture: nobody can stand here, but it can be seen and shot over. */
-  solid?:boolean}
+  solid?:boolean,
+  /** Flames, acid: hurts whoever steps in or ends a turn here, once a turn. */
+  hazard?:SaveEffect,
+  /** Oil, ice: slow going for as long as it lasts. */
+  slick?:boolean}
 /** Something standing on the line between two squares. A rail stops feet but not sight. */
 export type Edge = {kind:'wall'|'rail'}|{kind:'door',open:boolean}
 export type Board = {width:number,height:number, light:'bright'|'dim'|'dark', tiles:Record<string,Tile>,
@@ -65,6 +69,8 @@ export type Command =
   | {type:'rest',actor:string,long:boolean,dice?:number,recover?:boolean}
   | {type:'start',actor:string,surprised:string[],teams?:Record<string,string>}
   | {type:'wait',actor:string,seconds:number}
+  /** Anything the rules have no name for. It takes an action, and a check if it could fail. */
+  | {type:'improvise',actor:string,what:string,stat?:Check,dc?:number}
 export type Choice = {actor:string,kind:'decline'|'shield'|'opportunity'|'ready',command?:Command,at?:Point}
 export type Job = {kind:string,command:Command,index?:number,critical?:boolean,total?:number,natural?:number,responded?:string[],hit?:{dice:Dice,mods:Modifier[],sneak:boolean,w:Weapon}}
 export type State = {

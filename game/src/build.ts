@@ -6,6 +6,8 @@
 import { abilities, skills, type Board, type Edge, type Tile } from '../../rules-engine/src/index';
 import type { Game, Thing } from './game';
 import type { GameMap, Light, Prop } from './place';
+import { carry, footing, kindOf, stamp, wreck, type Item } from './objects';
+import { drawn, slug, type Wanted } from './pictures';
 import { readDeeds, type Deed } from './powers';
 import { centre, dist, square, type Pt } from './world';
 
@@ -24,8 +26,13 @@ export const FLOORS = ['boards', 'stone', 'tower', 'dirt', 'grass'] as const, LI
 /** What a check can test. */ export const TESTS = [...abilities, ...Object.keys(skills)];
 type Dir = 'n' | 'e' | 's' | 'w';
 interface Option { label: string; stat: string; dc: number; need: string; win: string; lose: string; then: Deed[]; or: Deed[] }
+/** An item that was made up: what it is like, and how it stands. */
+interface Own { like: NonNullable<Prop['like']>; flat?: boolean; wide?: number }
+/** How an item stands. Anything can be named. What the art doesn't have gets a stand-in. */
+const shape = (item: string, own?: Own): Kind => ITEMS[item] ?? { sprite: item, ...(own?.flat ? { flat: true } : { solid: true, wide: own?.wide ?? 1 }) };
+const own = (d: Record<string, unknown>): Own => ({ like: { ...(word(d.label, 40) ? { name: word(d.label, 40) } : {}), of: one(d.of, ['wood', 'metal', 'stone', 'glass', 'clay', 'cloth', 'straw'] as const, 'wood'), size: one(d.size, ['tiny', 'small', 'medium', 'large'] as const, 'medium'), about: word(d.about, 160) || 'Nothing special about it.' }, ...(d.flat === true ? { flat: true } : {}), wide: whole(d.wide, 1, 3, 1) });
 type Work = { make: 'room'; id: string; name: string; about: string; x: number; y: number; w: number; h: number; way: 'door' | 'gap' | 'passage'; key?: string; gate: Pt; mouth: Pt; floor: typeof FLOORS[number]; light: typeof LIGHTS[number]; enter: Deed[]; lock: number; level: string }
-  | { make: 'prop'; item: string; x: number; y: number; id?: string } | { make: 'clear'; x: number; y: number } | { make: 'edge'; key: string; as: 'wall' | 'gap' | 'door' }
+  | { make: 'prop'; item: string; x: number; y: number; id?: string; own?: Own } | { make: 'clear'; x: number; y: number } | { make: 'edge'; key: string; as: 'wall' | 'gap' | 'door' }
   | { make: 'thing'; id: string; label: string; about: string; at: Pt; text: string; options: Option[] } | { make: 'gone'; id: string; /** Its furniture goes too. */ whole?: boolean };
 
 const LONGEST = 90, MOST = 80, SPARE = 14;
@@ -42,14 +49,14 @@ export class Builder {
   constructor(private game: Game) {
     // Empty columns on the right, so there is somewhere to build to the east. The width never changes after this, because saves count squares by it.
     const M = game.story.map, wide = M.w + SPARE, spread = <T,>(l: T[], or: T) => Array.from({ length: M.h }, (_, y) => [...l.slice(y * M.w, (y + 1) * M.w), ...Array<T>(SPARE).fill(or)]).flat(), tiles = { ...M.board.tiles };
-    for (let y = 0; y < M.h; y++) for (let x = M.w; x < wide; x++) tiles[`${x},${y}`] = { wall: true }; M.rooms = spread(M.rooms, null); M.floors = spread(M.floors, ''); M.w = wide; M.board = { ...M.board, tiles, width: wide }; game.state.board = M.board;
+    for (let y = 0; y < M.h; y++) for (let x = M.w; x < wide; x++) tiles[`${x},${y}`] = { wall: true }; M.rooms = spread(M.rooms, null); M.floors = spread(M.floors, ''); M.w = wide; stamp(M.props); M.board = { ...M.board, tiles, width: wide }; game.state.board = M.board;
     const { wall, ...rest } = game.story.map, m = game.story.map; this.clean = structuredClone(rest); this.things = [...game.story.things]; this.board = () => game.state.board;
     m.wall = (room, x) => { const r = this.made.get(room); return r ? r.floor === 'boards' || r.floor === 'grass' || r.floor === 'stone' ? 'wall' : 'wall_cracked' : wall?.(room, x) ?? 'wall'; };
   }
   private get works(): Work[] { return (this.game.flags.built ?? []) as Work[]; }
   private get memo() { return (this.game.flags.places ??= { entered: [], locks: {}, done: {} }) as { entered: string[]; locks: Record<string, number>; done: Record<string, number[]> }; }
   /** What stands in a room, in plain words. */
-  furniture(room: string | null): string { const m = this.game.story.map, names = new Map(Object.entries(ITEMS).map(([k, v]) => [v.sprite, k])), n = new Map<string, number>(); for (const p of m.props) { const y = Math.floor(p.y - (p.wall ? -0.9 : 0.05)), w = names.get(p.sprite) ?? p.sprite.replace(/(_\d+|_closed|_front)+$/, ''); if (!p.hidden && m.rooms[y * m.w + Math.floor(p.x)] === room) n.set(w, (n.get(w) ?? 0) + 1); } return [...n].map(([k, c]) => `${c > 1 ? `${c} ` : ''}${k.replace(/_/g, ' ')}`).join(', '); }
+  furniture(room: string | null): string { const g = this.game, n = new Map<string, number>(); for (const o of g.objects.list(room)) { const w = o.name.toLowerCase(); n.set(w, (n.get(w) ?? 0) + 1); } return [...n].map(([k, c]) => `${c > 1 ? `${c} × ` : ''}${k}`).join(', '); }
   get rooms() { return [...this.made.keys()]; }
   about(room: string | null) { return room ? this.made.get(room)?.about : undefined; }
 
@@ -62,8 +69,8 @@ export class Builder {
     return !Number.isInteger(p.x) || !Number.isInteger(p.y) || p.x < 0 || p.x >= m.w || !r || (room && r !== room) ? `square ${d.x},${d.y} is not inside ${room ? `the room "${room}"` : 'any room'}` : p;
   }
   /** The nearest square of the same room where an item fits. */
-  private fit(item: string, p: Pt): Pt {
-    const g = this.game, m = g.story.map, k = ITEMS[item], room = m.rooms[p.y * m.w + p.x], kept = this.kept(), wide = k.wide ?? 1, E = this.board().edges ?? {};
+  private fit(item: string, p: Pt, own?: Own): Pt {
+    const g = this.game, m = g.story.map, k = shape(item, own), room = m.rooms[p.y * m.w + p.x], kept = this.kept(), wide = k.wide ?? 1, E = this.board().edges ?? {};
     const ok = (q: Pt) => wallItem(item) ? E[`h:${q.x},${q.y}`]?.kind === 'wall' && !m.props.some(o => o.wall && Math.abs(o.x - q.x - 0.5) < 0.8 && Math.abs(o.y - q.y) < 1) : !k.solid || Array.from({ length: wide }, (_, i) => ({ x: q.x + i, y: q.y })).every(s => m.rooms[s.y * m.w + s.x] === room && !kept.has(`${s.x},${s.y}`) && !this.stood(s) && g.world.open(s.x, s.y));
     if (ok(p)) return p; const near = m.rooms.flatMap((r, i) => r === room ? [{ x: i % m.w, y: Math.floor(i / m.w) }] : []).filter(q => dist(q, p) < (wallItem(item) ? 7 : 2.5) && ok(q)).sort((a, b) => dist(a, p) - dist(b, p)); return near[0] ?? p;
   }
@@ -107,10 +114,10 @@ export class Builder {
       }
       case 'thing': {
         const id = name(d.id), label = word(d.label, 40), p = this.at(d), text = word(d.text, 500); if (!id || !label || !text) return 'a thing needs an id, a label and a text'; if (typeof p === 'string') return p;
-        if (this.things.some(t => t.id === id) && !g.story.loose?.includes(id) && !this.force) return `"${id}" belongs to the story and can't be replaced`; const item = word(d.item, 20); if (item && !ITEMS[item]) return `there is no item "${item}"`;
-        const spot = item ? this.fit(item, p) : p; return [{ make: 'gone', id }, ...(item ? [{ make: 'prop' as const, item, ...spot, id: `thing:${id}` }] : []), { make: 'thing', id, label, about: word(d.about, 160), at: spot, text, options: this.options(d.options) }];
+        if (this.things.some(t => t.id === id) && !g.story.loose?.includes(id) && !this.force) return `"${id}" belongs to the story and can't be replaced`; const item = slug(d.item), mine = item && !ITEMS[item] ? { own: own({ ...d, about: d.about ?? label }) } : {};
+        const spot = item ? this.fit(item, p, mine.own) : p; return [{ make: 'gone', id }, ...(item ? [{ make: 'prop' as const, item, ...mine, ...spot, id: `thing:${id}` }] : []), { make: 'thing', id, label, about: word(d.about, 160), at: spot, text, options: this.options(d.options) }];
       }
-      case 'prop': { const p = this.at(d), item = word(d.item, 20); return typeof p === 'string' ? p : ITEMS[item] ? [{ make: 'prop', item, ...this.fit(item, p) }] : `there is no item "${item}"`; }
+      case 'prop': { const p = this.at(d), item = slug(d.item); if (typeof p === 'string') return p; if (!item) return 'a prop needs an item'; const mine = ITEMS[item] ? {} : { own: own(d) }; return [{ make: 'prop', item, ...mine, ...this.fit(item, p, mine.own) }]; }
       case 'remove': { const id = word(d.id, 30), t = g.story.things.find(t => t.id === id); if (!t) return `there is no thing "${id}"`; return !this.force && this.things.includes(t) && !g.story.loose?.includes(id) ? `"${id}" belongs to the story and can't be removed` : [{ make: 'gone', id, whole: true }]; }
       case 'clear': { const p = this.at(d); return typeof p === 'string' ? p : [{ make: 'clear', ...p }]; }
       case 'edge': { const p = this.at(d); if (typeof p === 'string') return p; const side = one(d.side, ['n', 'e', 's', 'w'] as const, 'n'), o = beyond(p, side), as = one(d.as, ['wall', 'gap', 'door'] as const, 'wall'); if (!m.rooms[o.y * m.w + o.x]) return 'there is nothing beyond that wall. Make a room there instead'; const key = between(p, side); return this.clean.board.edges?.[key]?.kind === 'door' && !this.force ? 'that door belongs to the story' : [{ make: 'edge', key, as }]; }
@@ -119,7 +126,7 @@ export class Builder {
   }
 
   // ---- Changing the map ----
-  private lay(w: Work, m: GameMap) {
+  private lay(w: Work, m: GameMap, n = 0) {
     const tiles = m.board.tiles as Record<string, Tile>, edges = m.board.edges as Record<string, Edge>, tile = (x: number, y: number, t: Tile) => { tiles[`${x},${y}`] = { ...tiles[`${x},${y}`], ...t }; };
     if (w.make === 'room') {
       const rows = w.y + w.h + 1; while (m.h < rows) { for (let x = 0; x < m.w; x++) { m.rooms.push(null); m.floors.push(''); tile(x, m.h, { wall: true }); } m.h++; } m.board = { ...m.board, width: m.w, height: m.h };
@@ -128,7 +135,7 @@ export class Builder {
       if (w.key) { if (w.way === 'gap') delete edges[w.key]; else edges[w.key] = { kind: 'door', open: false }; } else { m.floors[w.mouth.y * m.w + w.mouth.x] = 'tile_steps'; m.props.push({ sprite: 'hatch_open', x: w.gate.x + 0.5, y: w.gate.y + 1.02, flat: true, id: `way:${w.id}` }); }
       m.names[w.id] = w.name; (m.level ??= {})[w.id] = w.level; if (w.light === 'bright') m.bright.push(w.id); this.made.set(w.id, w);
     } else if (w.make === 'prop') {
-      const k = ITEMS[w.item], wide = k.wide ?? 1; m.props.push({ sprite: k.sprite, x: w.x + wide / 2, y: w.y + (k.wall !== undefined ? -k.wall : k.flat ? 0.9 : 0.92), ...(w.id ? { id: w.id } : {}), ...(k.flat ? { flat: true } : {}), ...(k.wall !== undefined ? { wall: true } : {}), ...(k.seat ? { seat: true } : {}) });
+      const k = shape(w.item, w.own), wide = k.wide ?? 1; m.props.push({ ...(w.own ? { like: w.own.like } : {}), key: `${w.item}@${w.x},${w.y}:${n}`, ...(k.solid ? { on: Array.from({ length: wide }, (_, i) => ({ x: w.x + i, y: w.y })) } : {}), sprite: k.sprite, x: w.x + wide / 2, y: w.y + (k.wall !== undefined ? -k.wall : k.flat ? 0.9 : 0.92), ...(w.id ? { id: w.id } : {}), ...(k.flat ? { flat: true } : {}), ...(k.wall !== undefined ? { wall: true } : {}), ...(k.seat ? { seat: true } : {}) });
       if (k.solid) for (let i = 0; i < wide; i++) tile(w.x + i, w.y, { solid: true, cover: 2 }); if (k.light) m.lights.push({ ...k.light, x: w.x + 0.5, y: w.y + (k.wall !== undefined ? 0.1 : 0.8), flame: [w.x + 0.5, w.y + (k.wall !== undefined ? -1.5 : -0.3)] });
     } else if (w.make === 'clear') {
       const near = (p: Prop) => !p.wall && Math.abs(p.x - w.x - 0.5) < 0.8 && Math.floor(p.y - 0.05) === w.y, hit = m.props.filter(p => near(p) && (!p.id || p.id.startsWith('thing:'))); m.props = m.props.filter(p => !hit.includes(p));
@@ -139,10 +146,38 @@ export class Builder {
   }
   /** Puts the campaign's map back, and every change since on top of it. Doors stay as they are now. */
   rebuild() {
-    const g = this.game, m = g.story.map, was = this.board().edges ?? {}; this.made.clear(); delete m.level; Object.assign(m, structuredClone(this.clean)); for (const w of this.works) this.lay(w, m);
+    const g = this.game, m = g.story.map, was = this.board().edges ?? {}, traps = Object.entries(this.board().tiles).filter(([, t]) => t.trap); this.made.clear(); delete m.level; Object.assign(m, structuredClone(this.clean)); this.works.forEach((w, n) => this.lay(w, m, n)); stamp(m.props);
     for (const [k, e] of Object.entries(m.board.edges!)) { const o = was[k]; if (e.kind === 'door' && o?.kind === 'door') m.board.edges![k] = { ...e, open: o.open }; }
-    g.state = { ...g.state, board: { ...m.board } }; const gone = new Set<string>(), own = new Map<string, Thing>(); for (const w of this.works) if (w.make === 'gone') { gone.add(w.id); own.delete(w.id); } else if (w.make === 'thing') own.set(w.id, this.thing(w));
-    g.story.things.splice(0, g.story.things.length, ...this.things.filter(t => !gone.has(t.id)), ...own.values(), ...[...this.made.values()].flatMap(r => this.ways(r))); this.version++;
+    for (const key of g.objects.moved) { const o = g.objects.marked(key); m.board = carry(m, m.board, key, o.away ? undefined : o.by); }
+    for (const key of g.objects.broken) m.board = wreck(m, m.board, key, g.objects.marked(key).burnt);
+    g.state = { ...g.state, board: { ...m.board, tiles: { ...m.board.tiles, ...Object.fromEntries(traps.map(([k, t]) => [k, { ...m.board.tiles[k], trap: t.trap }])) } } }; const gone = new Set<string>(), own = new Map<string, Thing>(); for (const w of this.works) if (w.make === 'gone') { gone.add(w.id); own.delete(w.id); } else if (w.make === 'thing') own.set(w.id, this.thing(w));
+    g.story.things.splice(0, g.story.things.length, ...this.things.filter(t => !gone.has(t.id)), ...own.values(), ...[...this.made.values()].flatMap(r => this.ways(r))); this.version++; g.hazards.paint();
+  }
+  /** Something just broke. Only that changes, so nothing else has to be worked out again. */
+  shatter(key: string) { const g = this.game, m = g.story.map; m.board = wreck(m, g.state.board, key, g.objects.marked(key).burnt); g.state = { ...g.state, board: m.board }; this.version++; }
+  /** Why an object can't go this many squares that way, or null. */
+  barred(o: Item, by: Pt): string | null {
+    const g = this.game, m = g.story.map, W = g.world, kept = this.kept(), own = (p: Pt) => o.squares.some(s => s.x === p.x && s.y === p.y), stands = m.props.filter(p => !p.flat && !p.wall && !p.hidden && !p.broken && p.key !== o.id);
+    for (const s of o.squares) { const p = { x: s.x + by.x, y: s.y + by.y }; if (!m.rooms[p.y * m.w + p.x] || (Math.abs(by.x) + Math.abs(by.y) === 1 && !W.crosses(s.x, s.y, p.x, p.y))) return 'There is a wall in the way'; if (own(p)) continue; if (this.stood(p)) return 'Somebody is standing there'; if (!W.open(p.x, p.y) || stands.some(q => { const f = footing(q); return f.x === p.x && f.y === p.y; })) return 'Something stands in the way'; if (kept.has(`${p.x},${p.y}`)) return 'People need that square'; }
+    return null;
+  }
+  /** Moves an object. Forced, only walls and people stop it. */
+  shift(key: string, by: Pt, force = false): string | null {
+    const g = this.game, o = g.objects.get(key); if (!o) return 'there is no such object'; if (force) { const m = g.story.map; if (o.squares.some(s => !m.rooms[(s.y + by.y) * m.w + s.x + by.x])) return 'there is no floor there'; if (o.prop?.on && o.squares.some(s => this.stood({ x: s.x + by.x, y: s.y + by.y }))) return 'somebody is standing there'; } else { const why = this.barred(o, by); if (why) return why; }
+    const was = g.objects.marked(key).by, to = { x: (was?.x ?? 0) + by.x, y: (was?.y ?? 0) + by.y }; g.objects.mark(key, { by: to.x || to.y || o.prop?.wall ? to : undefined }); this.rebuild(); g.hazards.settle(g.objects.get(key)?.squares ?? []); return null;
+  }
+  /** Puts something that was off the floor down on this square. */
+  drop(key: string, at: Pt) { const g = this.game, p = this.home(key); if (!p) return; const f = footing(p); g.objects.mark(key, { by: { x: at.x - f.x, y: at.y - f.y }, away: undefined }); this.rebuild(); this.game.hazards.settle(g.objects.get(key)?.squares ?? []); }
+  /** Where an object stood before anybody moved it. */
+  private home(key: string): Prop | undefined { const m = structuredClone(this.clean) as GameMap; this.works.forEach((w, n) => this.lay(w, m, n)); stamp(m.props); return m.props.find(p => p.key === key); }
+  /** The nearest square to this one where the object fits. */
+  vacant(o: Item, at: Pt): Pt {
+    if (!o.prop?.on) return at; const g = this.game, kept = this.kept(), seen = new Set([`${at.x},${at.y}`]), todo = [at]; for (let i = 0; i < todo.length && i < 60; i++) { const p = todo[i]; if (g.world.open(p.x, p.y) && !this.stood(p) && !kept.has(`${p.x},${p.y}`)) return p; for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) { const q = { x: p.x + dx, y: p.y + dy }, k = `${q.x},${q.y}`; if (!seen.has(k) && g.world.crosses(p.x, p.y, q.x, q.y) && g.roomAt(centre(q.x, q.y))) { seen.add(k); todo.push(q); } } } return at;
+  }
+  /** Puts broken things back as they were. Returns why not, if somebody is in the way. */
+  mend(keys: string[]): string | null {
+    const g = this.game, l = keys.flatMap(k => g.objects.get(k) ?? []); if (l.some(o => o.broken && o.prop?.on && o.squares.some(s => this.stood(s)))) return 'somebody is standing in the way';
+    for (const o of l) { g.objects.heal(o.id); g.observe('object', { id: o.id, name: o.kind.name, mended: true }); } if (l.some(o => o.broken)) this.rebuild(); return null;
   }
   /** How many separate stretches of floor there are, with every door open. */
   private pieces() {
@@ -151,25 +186,27 @@ export class Builder {
       while (todo.length) { const c = todo.pop()!, x = c % m.w, y = Math.floor(c / m.w); for (const [dx, dy, k] of [[0, -1, `h:${x},${y}`], [0, 1, `h:${x},${y + 1}`], [-1, 0, `v:${x},${y}`], [1, 0, `v:${x + 1},${y}`]] as const) { const e = b.edges![k], j = (y + dy) * m.w + x + dx; if (seen.has(j) || !W.open(x + dx, y + dy) || (e && e.kind !== 'door')) continue; seen.add(j); todo.push(j); } } }
     return n;
   }
-  private stood(p: Pt) { const g = this.game; return [...g.bodies, ...g.world.npcs].some(b => { const s = square(b); return s.x === p.x && s.y === p.y; }); }
+  stood(p: Pt) { const g = this.game; return [...g.bodies, ...g.world.npcs].some(b => { const s = square(b); return s.x === p.x && s.y === p.y; }); }
   /** Squares the story needs: where people work, come in, or wait. */
-  private kept() { const g = this.game, s = g.story; return new Set([...(s.places ?? []), ...(s.keep ?? []), ...s.things.flatMap(t => t.at), ...(s.door ? [s.door.at] : []), ...(s.hall ? [square(s.hall)] : []), ...[...this.made.values()].flatMap(r => [r.gate, r.mouth])].map(p => `${p.x},${p.y}`)); }
+  kept() { const g = this.game, s = g.story; return new Set([...(s.places ?? []), ...(s.keep ?? []), ...s.things.flatMap(t => t.at), ...(s.door ? [s.door.at] : []), ...(s.hall ? [square(s.hall)] : []), ...[...this.made.values()].flatMap(r => [r.gate, r.mouth])].map(p => `${p.x},${p.y}`)); }
   private reached() { const g = this.game, W = g.world; return new Set(this.things.concat(g.story.things).filter(t => t.at.some(p => W.open(p.x, p.y) || W.beside(p.x, p.y).length)).map(t => t.id)); }
   /** Makes one change, or says why it can't be. Nothing is left half done. */
   make(d: Record<string, unknown>): string | null {
     const g = this.game; if (g.fighting && !this.force) return 'nothing can be built during a fight';  const list = this.read(d); if (typeof list === 'string') return list;
-    const kept = this.kept(), n = this.works.length, pieces = this.pieces(), reached = this.reached(); for (const w of list) if (w.make === 'prop' && !list.some(l => l.make === 'room')) { const k = ITEMS[w.item]; if (k.solid) for (let i = 0; i < (k.wide ?? 1); i++) { const p = { x: w.x + i, y: w.y }; if ((!this.force && kept.has(`${p.x},${p.y}`)) || this.stood(p)) return 'somebody needs that square'; if (!g.world.open(p.x, p.y)) return 'something already stands there'; } if (k.wall !== undefined && this.board().edges?.[`h:${w.x},${w.y}`]?.kind !== 'wall') return `${w.item} needs a wall above it`; }
+    const kept = this.kept(), n = this.works.length, pieces = this.pieces(), reached = this.reached(); for (const w of list) if (w.make === 'prop' && !list.some(l => l.make === 'room')) { const k = shape(w.item, w.own); if (k.solid) for (let i = 0; i < (k.wide ?? 1); i++) { const p = { x: w.x + i, y: w.y }; if ((!this.force && kept.has(`${p.x},${p.y}`)) || this.stood(p)) return 'somebody needs that square'; if (!g.world.open(p.x, p.y)) return 'something already stands there'; } if (k.wall !== undefined && this.board().edges?.[`h:${w.x},${w.y}`]?.kind !== 'wall') return `${w.item} needs a wall above it`; }
     this.game.flags.built ??= []; const undo = (why: string) => { this.works.splice(n); this.rebuild(); return why; }; this.works.push(...list);
     try { this.rebuild(); } catch { return undo('it made no sense'); }
     const room = list.find(w => w.make === 'room') as Extract<Work, { make: 'room' }> | undefined; if (!this.force && this.pieces() > pieces + (room?.way === 'passage' ? 1 : 0)) return undo('it would cut part of the place off');
     const now = this.reached(), dropped = new Set(list.flatMap(w => w.make === 'gone' ? [w.id] : [])); for (const id of reached) if (!this.force && !now.has(id) && !dropped.has(id)) return undo(`nobody could reach "${id}" any more`);
-    if (room) { if (room.lock && room.way === 'door') this.memo.locks[room.id] = room.lock; const bad: string[] = []; for (const f of (Array.isArray(d.furniture) ? d.furniture as Record<string, unknown>[] : []).slice(0, 14)) { const why = this.make({ make: 'prop', item: f?.item, room: room.id, x: f?.x, y: f?.y }); if (why) bad.push(why); } }
+    if (room) { if (room.lock && room.way === 'door') this.memo.locks[room.id] = room.lock; const bad: string[] = []; for (const f of (Array.isArray(d.furniture) ? d.furniture as Record<string, unknown>[] : []).slice(0, 14)) { const why = this.make({ ...f, make: 'prop', room: room.id }); if (why) bad.push(why); } }
+    if (!this.trying) for (const w of list) if (w.make === 'prop' && !ITEMS[w.item] && !drawn(w.item)) g.observe('wanted', { name: w.item, kind: 'object', title: w.own?.like.name ?? kindOf(w.item).name, about: `${w.own?.like.about ?? ''} Made of ${w.own?.like.of ?? 'wood'}, ${w.own?.like.size ?? 'medium'}.`.trim(), ...(w.own?.flat ? { flat: true } : {}), ...((w.own?.wide ?? 1) > 1 ? { wide: w.own!.wide } : {}) } satisfies Wanted);
     return null;
   }
+  private trying = false;
   /** Tries a whole plan and takes it all back. Returns what would go wrong. */
   trial(list: Record<string, unknown>[]): string[] {
-    const flags = structuredClone(this.game.flags), wrong = list.flatMap(d => { if (d.make === 'person') return []; const why = this.make(d); return why ? [`${String(d.make)} "${word(d.id ?? d.item, 30)}": ${why}`] : []; });
-    this.game.flags = flags; this.rebuild(); return wrong;
+    this.trying = true; const flags = structuredClone(this.game.flags), wrong = list.flatMap(d => { if (d.make === 'person') return []; const why = this.make(d); return why ? [`${String(d.make)} "${word(d.id ?? d.item, 30)}": ${why}`] : []; });
+    this.trying = false; this.game.flags = flags; this.rebuild(); return wrong;
   }
 
   // ---- What can be done with it ----
@@ -184,7 +221,7 @@ export class Builder {
     return [{ id: `door:${r.id}`, label: 'Door', at: [r.gate], about: 'A closed door.', show: shut, use }, ...(shut() ? [] : [])];
   }
   private thing(w: Extract<Work, { make: 'thing' }>): Thing {
-    const g = this.game; return { id: w.id, label: w.label, at: [w.at], about: w.about, use: () => {
+    const g = this.game; return { id: w.id, label: w.label, at: [w.at], about: w.about, ...(w.options.length ? {} : { plain: true, show: () => !g.objects.gone([w.at]) }), use: () => {
       const done = this.memo.done[w.id] ?? [], left = w.options.map((o, i) => ({ o, i })).filter(({ i }) => !done.includes(i)); g.ask({ title: w.label, text: w.text, choices: [...left.map(({ o, i }) => { const lacks = !!o.need && !g.stash.some(s => s.toLowerCase().includes(o.need.toLowerCase()));
         return { label: o.label, ...(lacks ? { hint: `You need: ${o.need}` } : o.stat ? { hint: `${o.stat.length === 3 ? { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' }[o.stat as 'str'] : o.stat[0].toUpperCase() + o.stat.slice(1)}, ${o.dc} or more` } : {}), run: () => { if (lacks) return g.tell(`That needs something you don't have: ${o.need}.`); this.choose(w.id, i, o); } }; }), { label: left.length ? 'Leave it' : 'Close', run() {} }] }); } };
   }

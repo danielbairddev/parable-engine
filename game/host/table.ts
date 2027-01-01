@@ -1,14 +1,16 @@
-import { applyAdmin, type Creature } from '../../rules-engine/src/index'
+import type { Pictures } from './pictures'
+import type { Wanted } from '../src/pictures'
+import { applyAdmin, skills, type Check, type Creature } from '../../rules-engine/src/index'
 import { NodeScriptRunner } from '../../npc-scripts/src/node'
 import { Admin, helpText } from '../src/admin'
 import { Game, type Save } from '../src/game'
 import { Life } from '../src/life'
 import { readDeeds } from '../src/powers'
 import { ruleSkill, Talk } from '../src/talk'
-import { centre, dist } from '../src/world'
+import { centre, dist, square } from '../src/world'
 import { Desk, exact } from './desk'
 import { actions } from './extensions'
-import type { Behavior, Instruction, Maker, Message, Player, Request, Result, Snapshot, Source } from './protocol'
+import type { Behavior, Instruction, Maker, Message, Player, Request, Result, Seen, Snapshot, Source } from './protocol'
 import type { Pulse } from './patch'
 import { VERSION } from './version'
 
@@ -27,6 +29,12 @@ const QUIET=new Set(['report','snapshot','read','write','commit','revert','reloa
 type Law = Behavior & { due:number; cursor:number }
 type Question = Extract<Instruction,{op:'scene'}>
 type Checkpoint = ReturnType<Table['save']>
+
+/** A skill or ability however it was written: "Strength", "str" or "Sleight of Hand". */
+const ability=(s:unknown):Check=>{
+  const w=String(s??'').toLowerCase().replace(/[^a-z]/g,'').replace(/(check|save|savingthrow)$/,'')
+  return (/^(strength|dexterity|constitution|intelligence|wisdom|charisma)$/.test(w)?w.slice(0,3):Object.keys(skills).find(k=>k.toLowerCase()===w)??w) as Check
+}
 
 export class Table {
   game!:Game
@@ -61,6 +69,8 @@ export class Table {
   private narration:string[]=[]
   private autosave=false
   source?:(cmd:Source)=>unknown
+  /** Pictures the story asked for, kept on disk by the host. */
+  pictures?:Pictures
 
   constructor(private make:Maker, restore?:Checkpoint) {
     this.start(restore?.save)
@@ -89,7 +99,10 @@ export class Table {
   private start(save?:Save) {
     const g=this.game=new Game(this.make,undefined,save)
     new Life(g,this.runner,save?.life)
-    g.observe=(kind,data)=>this.emit(kind,data)
+    g.observe=(kind,data)=>{
+      if(kind==='wanted')this.pictures?.want(data as Wanted)
+      this.emit(kind,data)
+    }
     g.witness=(weight,text)=>this.emit('notice',{weight,text})
     g.heard=s=>this.sounds.push(s)
     g.spoke=t=>this.narration.push(t)
@@ -164,12 +177,22 @@ export class Table {
     const g=this.game
     return copy({v:VERSION,seq:this.seq,time:g.time,room:g.room,rooms:g.story.map.names,
       state:g.state,party:g.party,npcs:g.world.npcs,orders:g.town.saveOrders(),
-      goals:g.goals(),things:g.story.things.filter(t=>t.show?.()??true),scene:g.scene,
+      goals:g.goals(),things:g.story.things.filter(t=>t.show?.()??true),objects:this.objects(),scene:g.scene,
       owner:this.desk.wishes,dispute:this.desk.dispute,held:this.desk.held?.text,
       keys:this.keys,flags:g.flags,laws:[...this.laws.values()],map:g.story.map,places:g.story.places,
       facts:g.story.facts(),gold:g.gold,notes:g.notes,stash:g.stash,log:g.log,battle:g.battle,
       dialogue:this.dialogue(),people:Object.fromEntries(Object.entries(g.story.people).map(([id,p])=>
         [id,{role:p.role,nerve:p.nerve,story:p.voice.story,facts:p.voice.facts(p.voice.story)}]))})
+  }
+
+  private objects():Seen[]{
+    const g=this.game
+    return g.objects.list(g.room).filter(o=>!o.kind.grime).map(o=>{
+      const why=o.broken?null:g.objects.spared(o),stuck=o.broken||why?null:g.objects.moored(o,true)
+      return {id:o.id,name:o.name,material:o.kind.of,ac:o.ac,hp:o.hp,max:o.max,squares:o.squares,weight:o.weight,
+        ...(o.burning&&{burning:true as const}),...(!o.broken&&g.objects.pool(o)&&{holds:o.kind.holds}),...(stuck&&{stuck}),
+        ...(o.broken&&{broken:true as const}),...(why&&{fixed:why})}
+    })
   }
 
   private dialogue(){
@@ -189,7 +212,7 @@ export class Table {
       faces:Object.fromEntries(g.bodies.map(b=>[b.id,g.town.look(b.id)])),props:s.props(),marks:s.marks(),
       glows:s.glows(),people:Object.fromEntries(Object.entries(s.people).map(([id,p])=>[id,{face:p.face,murmur:p.murmur}])),
       things:s.things.filter(t=>t.show?.()??true),goals:s.goals(),danger:s.danger(),
-      desk:this.desk.view(),zones:g.powers.zones,fx:g.fx,shake:g.shake,auto:[...g.options.auto],log:g.log}
+      desk:this.desk.view(),zones:g.hazards.zones,art:this.pictures?.ready??{},fx:g.fx,shake:g.shake,auto:[...g.options.auto],log:g.log}
   }
 
   /** What happened once since the last call, such as sounds. */
@@ -357,8 +380,8 @@ export class Table {
         if(!g.party.some(b=>b.id===who))throw new Error('Unknown hero '+who)
         if(g.fighting)throw new Error('In a fight, use the rule op')
         if(!Number.isFinite(c.dc))throw new Error('Supply a number for dc')
-        const r=g.check(who,c.stat,c.dc,{advantage:c.advantage,save:c.save})
-        if(!r.die)throw new Error('Expected a skill or ability such as athletics or str')
+        const r=g.check(who,ability(c.stat),c.dc,{advantage:c.advantage,save:c.save})
+        if(!r.die)throw new Error('Expected a skill (athletics, perception) or an ability (str, dex, con, int, wis, cha)')
         for(const next of (r.ok?c.win:c.lose)??[])this.send(next,author)
         return {ok:true,value:r}
       }
@@ -410,6 +433,19 @@ export class Table {
       case 'use':{
         const t=g.story.things.find(t=>t.id===c.id && (t.show?.()??true))
         if(!t || !g.use(t))throw new Error('Out of reach')
+        break
+      }
+      case 'look':case 'smash':{
+        const why=c.op==='look'?g.look(c.id):g.smash(c.id)
+        if(why)throw new Error(why)
+        break
+      }
+      case 'burn':case 'douse':case 'push':case 'throw':{
+        const to='to' in c&&c.to
+        if((to||c.op==='throw')&&!(to&&Number.isFinite(to.x)&&Number.isFinite(to.y)))throw new Error('Give a square as x and y')
+        const at=to?{x:Math.floor(to.x),y:Math.floor(to.y)}:undefined
+        const why=c.op==='burn'?g.hands.burn(c.id):c.op==='douse'?g.hands.douse(c.id):c.op==='push'?g.hands.push(c.id,at):g.hands.toss(c.id,at!)
+        if(why)throw new Error(why)
         break
       }
       case 'talk':{
@@ -510,8 +546,24 @@ export class Table {
     const near=(p:{x:number;y:number})=>g.roomAt(p)===g.room&&dist(p,L)<9
     const who=g.world.npcs.find(n=>!n.down&&near(n)&&named(n.name))
     if(who&&/\b(attack|hit|punch|stab|kill|slap|shoot|strike|slash)\b/.test(low))return void g.town.assault(who.id)
+    const tell=(why:string|null)=>{if(why)g.say('info',why.replace(/\.?$/,'.'))}
+    const thrown=/\b(?:throw|toss|hurl|fling|chuck)\b(.*?)(?:\b(?:at|to|towards?|into|onto|on)\b(.*))?$/.exec(low)
+    if(thrown&&g.objects.find(thrown[1])){
+      const goal=thrown[2]??'',mark=goal?g.objects.find(goal):undefined,ahead={up:[0,-3],down:[0,3],left:[-3,0],right:[3,0]}[L.dir]
+      return tell(g.hands.toss(g.objects.find(thrown[1])!.id,who?square(who):mark?mark.squares[0]:square({x:L.x+ahead[0],y:L.y+ahead[1]})))
+    }
+    const object=who?undefined:g.objects.find(text)
+    if(object&&/\b(push|shove|move|slide|roll|drag|pull)\b/.test(low))return tell(g.hands.push(object.id))
+    if(object&&/\b(douse|extinguish|put out|stamp out|quench)\b/.test(low))return tell(g.hands.douse(object.id))
+    if(object&&/\b(burn|light|ignite|torch|kindle|set (?:\w+ )*(?:on )?fire)\b/.test(low)&&!object.kind.light)return tell(g.hands.burn(object.id))
+    if(object&&/\b(smash|break|destroy|wreck|shatter|attack|hit|kick|chop|bash|hack|strike)\b/.test(low)){
+      const why=g.smash(object.id)
+      if(why)g.say('info',why.replace(/\.?$/,'.'))
+      return
+    }
     const thing=who?undefined:g.story.things.find(t=>(t.show?.()??true)&&t.at.some(p=>near(centre(p.x,p.y)))&&named(t.label))
     if(thing?g.use(thing):who&&g.world.talkTo(who,()=>this.open(who.id)))return
+    if(object&&/\b(look|examine|inspect|study|search|check|read)\b/.test(low))return void g.look(object.id)
     g.say('info','The Dungeon Master isn\'t here. Click on things to use them.')
   }
 

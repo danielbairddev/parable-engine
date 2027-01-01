@@ -43,6 +43,11 @@ export function monster(kind:string|MonsterData,id:string,pos:Point,team='monste
   if(has(c,'Lair Stealth')) {c.type='monstrosity';c.training.stealth=2}
   return c
 }
+/** Something without a mind that can be broken: a barrel, a door. It never acts, and nothing walks around it. */
+export function thing(id:string,name:string,pos:Point,ac:number,hp:number,maxHp=hp):Creature {
+  return {...baseCreature(id,pos,'objects'),name,type:'object',naturalAC:ac,hp,maxHp,
+    speed:0,action:0,bonus:0,reaction:0,interaction:0,immune:['poison','psychic']}
+}
 export function bind(ctx:Context,c:Creature,t:Creature,web:NonNullable<Weapon['web']>) {
   if(effect(t,'web')) return
   const id='web:'+t.id

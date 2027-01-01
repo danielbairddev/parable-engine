@@ -83,6 +83,11 @@ function validate(input:unknown):asserts input is Command {
       }
       requireRule(Array.isArray(cmd.surprised)&&Array.from(cmd.surprised).every(id=>typeof id==='string'),'SURPRISE','Invalid surprise list')
       break
+    case 'improvise':
+      fields(['what','stat','dc'])
+      requireRule(typeof cmd.what==='string'&&cmd.what.trim(),'WHAT','Say what is being done')
+      requireRule('stat' in cmd?isCheck(cmd.stat)&&integer(cmd.dc):!('dc' in cmd),'CHECK','Invalid DC or statistic')
+      break
     case 'attack': fields(['target','attack','offhand','twoHands','throw','sneak']); break
     case 'shove':case 'grapple':case 'stabilize':case 'help':case 'wake': fields(cmd.type==='shove'?['target','push']:['target']); break
     case 'rest':
@@ -108,7 +113,9 @@ function execute(ctx:Context,cmd:Command) {
     if(cmd.type==='end') {end(ctx,c);return}
     requireRule(!c.surprised,'SURPRISE','Surprised on first turn')
   } else {
-    requireRule(!['ready','attack','end','dash','disengage','dodge','grapple','shove','help'].includes(cmd.type),'ENCOUNTER','Start an encounter first')
+    // Breaking furniture needs no encounter. Breaking people does.
+    const idle=cmd.type==='attack'&&Object.hasOwn(s.creatures,cmd.target)&&s.creatures[cmd.target]!.type==='object'
+    requireRule(idle||!['ready','attack','end','dash','disengage','dodge','grapple','shove','help','improvise'].includes(cmd.type),'ENCOUNTER','Start an encounter first')
     requireRule(c.type!=='object','OBJECT','Objects cannot act')
     for(const name of ['dual','thrownFirst','bonusSpell','leveled']) remove(c,name)
     c.action=c.bonus=c.interaction=1
@@ -139,6 +146,11 @@ function execute(ctx:Context,cmd:Command) {
       break
     case 'ready':ready(ctx,c,cmd);break
     case 'attack':attack(ctx,cmd);trigger(ctx,cmd);break
+    case 'improvise':
+      spend(c)
+      change(ctx,c,'improvise',cmd.what)
+      if(cmd.stat) check(ctx,c,cmd.stat,cmd.dc!)
+      break
     case 'rest':rest(ctx,c,cmd.long,cmd.dice,cmd.recover);break
     case 'wait':advance(ctx,cmd.seconds);change(ctx,c,'wait',cmd.seconds);break
     case 'move': walk(ctx,c,cmd); break

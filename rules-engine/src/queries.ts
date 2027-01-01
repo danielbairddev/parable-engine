@@ -1,20 +1,21 @@
 import {active,all,condition,current,effect,get,copy,mod,has} from './model'
 import type {Creature,State,Point,Command,Weapon} from './model'
-import {budget,stepCost,neighbors,occupied,key,sees,visibleTo,distance,cells,feet,inside,tile} from './grid'
+import {budget,stepCost,neighbors,occupied,key,sees,visibleTo,distance,cells,feet,inside,perilous,tile} from './grid'
 import {opportunities} from './reactions'
 import {attackInfo,ac} from './attack'
 import {adjusted} from './health'
 import {sum} from './dice'
 import {apply} from './engine'
 
-export type Route={at:Point,cost:number,path:Point[],provokes:string[]}
+export type Route={at:Point,cost:number,path:Point[],provokes:string[],
+  /** How many squares of the way would hurt. */ perils:number}
 function canAct(s:State,c:Creature) {
   return !s.pending&&active(c)&&!c.surprised&&(!s.order.length||current(s)===c.id)
 }
 export function reachableTiles(s:State,id:string) {
   const c=get(s,id),limit=s.order.length?budget(c):budget({...c,moved:0,dash:0})
   if(!canAct(s,c)||limit<5||c.type==='object') return []
-  const origin:Route={at:c.pos,cost:0,path:[],provokes:[]}
+  const origin:Route={at:c.pos,cost:0,path:[],provokes:[],perils:0}
   const best=new Map([[key(c.pos),origin]]),queue=[origin]
   while(queue.length) {
     queue.sort((a,b)=>b.cost-a.cost)
@@ -26,8 +27,9 @@ export function reachableTiles(s:State,id:string) {
       if(cost>limit||old&&old.cost<cost) continue
       const ids=opportunities(s,{...c,pos:prev.at},prev.at,at).map(o=>o.actor)
       const provokes=[...new Set([...prev.provokes,...ids])]
-      if(old&&old.cost===cost&&old.provokes.length<=provokes.length) continue
-      const route={at,cost,path:[...prev.path,at],provokes}
+      const perils=prev.perils+Number(perilous(s,c,at))
+      if(old&&old.cost===cost&&old.provokes.length+old.perils<=provokes.length+perils) continue
+      const route={at,cost,path:[...prev.path,at],provokes,perils}
       best.set(key(at),route)
       queue.push(route)
     }

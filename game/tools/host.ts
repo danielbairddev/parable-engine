@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { Table } from '../host/table'
 import { serve,workspace } from '../host/http'
+import { Pictures } from '../host/pictures'
 import { taproom } from '../host/taproom'
 import type { Maker } from '../host/protocol'
 
@@ -12,9 +13,13 @@ mkdirSync(local,{recursive:true,mode:0o700})
 const found=import.meta.glob('../src/campaign/story.ts',{eager:true}) as Record<string,Record<string,Maker>>
 const campaign=Object.values(Object.values(found)[0]??{}).find(x=>typeof x==='function')
 const make=process.env.PARABLE_SAMPLE==='1'||!campaign?taproom:campaign
+const pictures=new Pictures(process.env.PARABLE_PICTURES??join(process.cwd(),'../art/wanted'))
 const save=join(local,make===taproom?'sample.json':'campaign.json')
 const checkpoint=()=>JSON.parse(readFileSync(save,'utf8'))
 const table=new Table(make,existsSync(save)?checkpoint():undefined)
+table.pictures=pictures
+table.game.town.unseen.forEach(w=>pictures.want(w))
+const looking=setInterval(()=>{try{pictures.scan()}catch(e){console.error(e)}},2000)
 // Index whole sealed segments. Reload can replay to a lagging subscriber or a long-running law.
 const directory=save+'.events'
 mkdirSync(directory,{recursive:true,mode:0o700})
@@ -52,6 +57,7 @@ async function stop(code:number){
   stopping=true
   clearInterval(ticks)
   clearInterval(saves)
+  clearInterval(looking)
   http.close()
   persist()
   await table.dispose()

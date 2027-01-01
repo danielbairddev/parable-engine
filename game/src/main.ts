@@ -8,7 +8,8 @@ import { type Game, pretty, type Save, type Story } from './game';
 import { desk, stream, mirror, send } from './client';
 import { measure, resume, timed } from './perf';
 
-import { loadArt, View } from './render';
+import { loadArt } from './art';
+import { View } from './render';
 import { Sound } from './sound';
 import { loadSettings, read, readSave, Ui, write } from './ui';
 /** These walk the party. While the camera is free, or in a fight, they move the camera instead. */
@@ -63,7 +64,9 @@ async function start() {
     if (feedback.isOpen) return;
     if (e.code === 'KeyB' && !e.repeat && !e.altKey && (e.metaKey || e.ctrlKey || !(e.target instanceof HTMLInputElement && e.target.type !== 'checkbox' && e.target.type !== 'range'))) { e.preventDefault(); keys.clear(); void feedback.open(); return; }
     if ($('#title').hidden) { sound.wake(); if (ui.key(e)) { if (!(e.code in MOVE) || ui.page || ui.talk.isOpen || game.scene || e.target instanceof HTMLInputElement) return; } if (e.code in MOVE && !(e.target instanceof HTMLInputElement) && !ui.page && !ui.talk.isOpen && !game.scene) { keys.add(e.code); e.preventDefault(); } } });
-  addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+  const naming = (on: boolean) => { ui.overlay.all = on && ui.started && !ui.page && !ui.talk.isOpen && !game.scene; };
+  addEventListener('keydown', e => { if (e.key === 'Alt') { e.preventDefault(); naming(true); } });
+  addEventListener('keyup', e => { keys.delete(e.code); if (e.key === 'Alt') naming(false); }); addEventListener('blur', () => { keys.clear(); naming(false); });
   addEventListener('pointermove', e => { ui.mouse = { x: e.clientX, y: e.clientY }; ui.hover = e.target === canvas ? view.toWorld(e.clientX, e.clientY) : null; });
   // One finger or the mouse: a click acts, a drag moves the camera. Two fingers pinch.
   const down = new Map<number, { x: number; y: number }>(); let from = { x: 0, y: 0 }, dragged = false, gap = 0, size = 0;
@@ -73,7 +76,9 @@ async function start() {
     const p = down.get(e.pointerId); if (!p) return; down.set(e.pointerId, { x: e.clientX, y: e.clientY }); const m = middle(); if (!ui.started) return;
     if (!dragged && Math.hypot(m.x - from.x, m.y - from.y) < 8) return; dragged = true; view.pan(m.x - from.x, m.y - from.y); from = m; if (down.size === 2 && gap > 0) { view.zoomTo(size * spread() / gap, m); keepZoom(); }
   });
-  const lift = (e: PointerEvent, click: boolean) => { if (!down.delete(e.pointerId)) return; if (down.size) { from = middle(); return; } if (dragged || !click) return; if (e.button === 2) ui.cancel(); else if (e.button === 0) ui.click(view.toWorld(e.clientX, e.clientY)); };
+  let press = 0;
+  canvas.addEventListener('pointerdown', e => { clearTimeout(press); if (e.pointerType === 'touch' && down.size === 1) press = window.setTimeout(() => { if (!dragged && down.size === 1 && ui.menu(view.toWorld(from.x, from.y))) dragged = true; }, 420); });
+  const lift = (e: PointerEvent, click: boolean) => { if (!down.delete(e.pointerId)) return; if (down.size) { from = middle(); return; } clearTimeout(press); if (dragged || !click) return; if (e.button === 2) { if (ui.aiming || ui.menuOpen) ui.cancel(); else ui.menu(view.toWorld(e.clientX, e.clientY)); } else if (ui.menuOpen) ui.shut(); else if (e.button === 0) ui.click(view.toWorld(e.clientX, e.clientY)); };
   canvas.addEventListener('pointerup', e => { lift(e, true); if (e.pointerType === 'touch') ui.hover = null; }); canvas.addEventListener('pointercancel', e => lift(e, false));
   const keepZoom = () => write('zoom', view.zoomed); let rolled = 0;
   canvas.addEventListener('wheel', e => {

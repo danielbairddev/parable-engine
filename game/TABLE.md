@@ -25,7 +25,7 @@ The ` key opens the admin page.
 
 ## Commands
 
-`node tools/table.mjs state [keys]` prints the state. `node tools/table.mjs events [since]` follows the feed. `node tools/table.mjs send '<json>'` sends one command or a list, and prints a result for each: `{"ok":true}` or `{"ok":false,"error":{…}}`. From the repository root, use `node game/tools/table.mjs`. Large JSON can go in on standard input: `node game/tools/table.mjs send < file.json`.
+`node tools/table.mjs state [keys]` prints the state in short, `state objects npcs` only those parts in full, and `state all` everything. `node tools/table.mjs events [since]` prints what happened up to now and stops. `node tools/table.mjs follow [since]` keeps printing and never ends, so don't wait for it. `node tools/table.mjs send '<json>'` sends one command or a list, and prints a result for each: `{"ok":true}` or `{"ok":false,"error":{…}}`. From the repository root, use `node game/tools/table.mjs`. JSON on standard input is safest, because an apostrophe ends a quoted argument: `node game/tools/table.mjs send <<'EOF'`, the JSON, then `EOF`.
 
 Types are in `host/protocol.ts`. The ones a DM needs most:
 
@@ -45,6 +45,8 @@ Types are in `host/protocol.ts`. The ones a DM needs most:
 | `{"op":"scene","title":"…","text":"…","choices":[{"label":"…","actions":[…]}]}` | Ask the party to choose. Each choice runs commands |
 | `{"op":"routine","id":"tobin","source":"…"}` | How one person spends the day. See `../npc-scripts/` |
 | `{"op":"law","law":{"id":"frogs","every":2,"source":"function tick(world){…}"}}`, `{"op":"drop","id":"frogs"}` | A rule that runs by itself. It gets the state, its `memory` and the events since last time, and returns `{commands, memory}` or a list of commands |
+| `{"op":"smash","id":"barrel@27,9"}`, `{"op":"look","id":"…"}` | The leader walks up to an object and hits it until it breaks, or takes a look. In a fight a smash is one attack by the hero whose turn it is |
+| `{"op":"burn","id":"…"}`, `{"op":"douse","id":"…"}`, `{"op":"push","id":"…","to":{"x":10,"y":7}}`, `{"op":"throw","id":"…","to":{"x":12,"y":7}}` | The leader walks up and does it, if it can be done. A push is one square. In a fight each takes the action of the hero whose turn it is, and throwing at somebody is an attack |
 | `{"op":"option","id":"…"}` | Pick a prepared line in the open conversation, when the player's own words come down to it. Prepared lines take the job and pay the reward |
 | `{"op":"read"}`, `write`, `commit`, `revert`, `reload` | Work on the source |
 
@@ -56,26 +58,57 @@ To answer somebody in a conversation, use the `say` deed with the person the `in
 
 - `tell`: text that everyone sees or hears. `say`: who, text. `show`: who, one or two words that float above them.
 - `go`: who, to a place id, a person or `"x,y"`; n 1 to run. `leave`: who. `enter`: who, a listed visitor. `feel`: who, text `afraid`, `angry` or `calm`.
-- `create`: who a new id, to a look, text `Name | who they are | first words`. Looks are in `src/powers.ts`.
+- `create`: who a new id, to a look, text `Name | who they are | first words`. Looks with a picture are warden, farmer, carter, pedlar, worker_a to worker_d, rat, giant_rat, giant_centipede and fire_spider. Any other look works too, such as `dog`: see New pictures.
 - `attack`: who (several with commas) turns on the heroes. `monsters`: to `rat`, `giantRat`, `centipede` or `spider`, n how many.
-- `zone`: to, text `fire`, `smoke`, `water`, `frost` or `glow`, n seconds. `clear`: to, or `all`. `danger`: to, text an ability, n the difficulty. Heroes nearby save or are hurt.
+- `zone`: to, text `fire`, `smoke`, `frost`, `glow`, or a liquid, n seconds. `clear`: to, or `all`. `danger`: to, text an ability, n the difficulty. Heroes nearby save or are hurt.
 - `door`: to `open` or `closed`. `note`: text for the journal. `goal`: to a short id, text; the text `done` ticks it off.
+- `break`: to an object's id or plain words such as `barrel`. It goes to pieces at once, whatever it is, and frees its squares. `mend`: to an object, or `all`.
+- `burn`: to an object or a place, and it is on fire. `douse`: to an object, a place or `all`. `spill`: to an object or a place, text `water`, `ale`, `wine`, `oil`, `acid` or `blood`, n squares. Without text it is what the object holds.
+- `tip`: knocks something over, and is the one to use when a brazier is kicked or a barrel is pushed over: `{"do":"tip","to":"<brazier id>","text":"36,12"}`. To an object, text a place or `"x,y"` it falls toward. A brazier throws its coals up to three squares that way and goes out, and they find oil close to that spot. A barrel empties itself.
+- `move`: who an object, to a place or `"x,y"`. Only missing floor and people stop it. `throw`: who a person or hero, text an object, to a place or somebody. Whoever stands there makes a Dexterity save against n, 12 if left out, or takes a hit.
 - `find`: text, something the heroes now carry. `lose`: who, text, n.
 - `command`: text, one of the short admin commands.
 - `build`: see below.
 
+## Objects
+
+Everything that stands, lies or hangs in a room is an object: barrels, tables, windows, doors, torches, even the vats. The state lists those in the current room under `objects`, each with `id`, `name`, `material`, `ac`, `hp`, `max` and the `squares` it fills. `broken` means it lies in pieces. `fixed` says why the heroes can't break it. That doesn't stop you.
+
+Nothing is written for one barrel in particular. Armour class comes from the material and hit points from the size, by the rules for objects. Poison and psychic damage do nothing to them. What breaks leaves pieces on its squares, which are difficult ground from then on, and opens the way. A broken torch or brazier goes dark. Attacks and damage in a fight can target an object as `obj:` and its id.
+
+`weight` is in pounds. `holds` is what runs out when it breaks: ale from barrels, water from buckets, lamp oil from pots. `stuck` says why the heroes can't move it. `burning` means it is on fire.
+
+Fire and spills move in rounds of six seconds and follow the same rules for everybody. Wood, cloth and straw burn, lose 1d6 hit points a round and end as charcoal. Fire may spread to what stands right next to it, up to eight things at a time, and runs through spilled oil at once. An open flame standing in oil lights it. Water, ale and wine put it out. Flames and acid hurt whoever steps in, people walk around them, and oil and frost are slow going. Fire gives light. What lies on the floor is in `flags.zones`, each with a square, a kind and the time by the rules' clock when it is gone. A thrown or knocked over brazier or torch lights what it lands on.
+
+A new picture works at once as something small and wooden. Give it a name, material and size of its own in `KINDS` in `src/objects.ts`.
+
 ## Building
 
-A `build` deed takes one of these as `form`. x and y are 5 foot squares. With `room` set they count from that room's top left corner. What items, floors and lights there are is listed at the top of `src/build.ts`.
+A `build` deed takes one of these as `form`. x and y are 5 foot squares. With `room` set to a room id they count from that room's top left corner. Floors are boards, stone, tower, dirt and grass. Everything needed is on this page: there is no need to read the source first. A piano, and a dog that is already in the room:
+
+```
+[{"op":"deed","action":{"do":"build","form":{"make":"prop","item":"grand_piano","label":"Grand piano","of":"wood","size":"large","wide":2,"about":"Black, glossy and badly out of tune.","room":"","x":39,"y":15}}},
+ {"op":"deed","action":{"do":"build","form":{"make":"person","id":"rex","name":"Rex","look":"dog","role":"a shaggy brown dog with one white ear","hello":"Woof!","room":"","x":35,"y":9}}}]
+```
+
+With `room` empty, x and y are the same squares as in the state. If a square is taken, the nearest free one is used.
 
 - `{"make":"room","id","name","about","from","side","way","w","h","floor","light","lock","furniture","enter"}`: a new place. `from` is the thing, place or `"x,y"` it opens from. `side` is n, e, s, w or `""`. `way` is `door`, `gap` or `passage`. `furniture` is `[{"item","x","y"}]`. `enter` is a list of deeds for the first visit.
 - `{"make":"thing","id","label","room","x","y","item","text","about","options"}`: something to use. `options` is `[{"label","stat","dc","need","win","lose","then","or"}]`.
 - `{"make":"prop","item","room","x","y"}`, `{"make":"clear","room","x","y"}`, `{"make":"edge","room","x","y","side","as"}` with as `wall`, `gap` or `door`, and `{"make":"remove","id"}`.
 - `{"make":"person","id","name","look","role","hello","room","x","y"}`: somebody who was already there.
 
+Items with a picture: barrel, crate, crates, sacks, kegs, shelf, bookcase, table, bench, counter, desk, chest, open_chest, well, weapon_rack, rubble_heap, wood_pile, brazier, stool, chair, pot, bucket, sack, straw, rubble, scrap, rug, blood, ash, scorch, cobweb, bottle, broken_glass, hammer, pick, dust, torch, banner, window, chains, slate, bottles, door.
+
+## New pictures
+
+**Nothing has to wait for a picture.** Any other item or look can be named, such as `grand_piano` or `dog`. It is real at once: people walk round it, and it can be hit, pushed and burnt. On the screen it is a paper stand-in with its name, and its picture is requested in `../art/wanted/list.local.json`. So describe it well: that is all the artist gets. A made-up item can also have `label`, `of` (wood, metal, stone, glass, clay, cloth or straw), `size` (tiny, small, medium or large), `wide` (1 to 3 squares), `flat` (true if people walk over it) and `about`. For a person or animal, `role` says what it looks like: `"a shaggy brown dog with one white ear"`.
+
+A PNG saved as `../art/wanted/<name>.png` appears in the running game within seconds, without a restart or a refresh. `../art/wanted/README.md` has the rules for drawing one.
+
 ## Events
 
-Every event is `{v, seq, at, kind, data}`. Nothing is left out, and a reader that falls behind continues from its last `seq`. Common kinds: `intent` (typed by a player, with `to` in a conversation and `about` when it answers an objection), `owner`, `released` (a pause ended), `assault`, `fight`, `rules`, `room`, `move`, `speech`, `log`, `scene`, `dialogue`, `notice`, `state`, `input` and `result` (every command and how it went), `agent` (the DM's own reports). Countdowns alone never cause a `state` event.
+Every event is `{v, seq, at, kind, data}`. Nothing is left out, and a reader that falls behind continues from its last `seq`. Common kinds: `intent` (typed by a player, with `to` in a conversation and `about` when it answers an objection), `owner`, `released` (a pause ended), `assault`, `fight`, `rules`, `room`, `move`, `speech`, `log`, `scene`, `dialogue`, `notice`, `object` (looked at, hit, broken, moved, thrown, mended, set on fire or put out), `state`, `input` and `result` (every command and how it went), `agent` (the DM's own reports). Countdowns alone never cause a `state` event.
 
 ## Changing the code
 

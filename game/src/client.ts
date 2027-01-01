@@ -1,6 +1,8 @@
 import type { Table } from '../host/table'
 import type { Player } from '../host/protocol'
+import { gather } from './art'
 import { Game } from './game'
+import { Objects } from './objects'
 import { World } from './world'
 import { $, button, face, make, rich } from './dom'
 import { skillName } from './talk'
@@ -21,7 +23,7 @@ export function send(cmd:Player){
     if(why)throw Error(why)
   }).catch(e=>{
     const toast=$('#toast')
-    toast.textContent=String(e)
+    toast.textContent=e instanceof Error?e.message:String(e)
     toast.hidden=false
     setTimeout(()=>toast.hidden=true,2000)
   })
@@ -45,6 +47,7 @@ export function stream(){
         playing.save ||= p.autosave
         net.host=p.host??net.host
       }
+      gather(latest.art)
       first(latest)
     }
     connection.onerror=()=>{
@@ -75,7 +78,10 @@ export function mirror(f:Frame){
   Object.assign(g,{
     options:{pace:1,autoReact:true,auto:new Set(f.auto)},saved:()=>{},spoke:()=>{},heard:()=>{},
     witness:()=>{},town:{look:(id:string)=>current.faces[id],assault:(id:string)=>send({op:'attack',id})},
-    use:(t:{id:string})=>{send({op:'use',id:t.id});return true},
+    use:(t:{id:string})=>{send({op:'use',id:t.id});return true},objects:new Objects(g),
+    look:(id:string)=>{send({op:'look',id});return null},smash:(id:string)=>{send({op:'smash',id});return null},
+    hands:{burn:(id:string)=>send({op:'burn',id}),douse:(id:string)=>send({op:'douse',id}),
+      push:(id:string,to?:{x:number;y:number})=>send({op:'push',id,to}),toss:(id:string,to:{x:number;y:number})=>send({op:'throw',id,to})},
     command:(command:GameCommand,then?:GameCommand[])=>{
       send({op:'play',command,then})
       return null
@@ -110,7 +116,7 @@ function project(g:Game,f:Frame,now:number){
   smooth.begin(now)
   
   Object.assign(g,{...s,canRetry:f.canRetry,foes:smooth.people(f.foes),acting:f.acting,mine:f.mine,turn:f.turn,over:f.over,
-    focus:f.focus,time:f.time,log:f.log,fx:smooth.fx(f.fx),shake:f.shake,built:{version:f.version},powers:{zones:f.zones},
+    focus:f.focus,time:f.time,log:f.log,fx:smooth.fx(f.fx),shake:f.shake,built:{version:f.version},hazards:{zones:f.zones},
     scene:f.scene && {...f.scene,choices:f.scene.choices.map((o,index)=>({...o,run:()=>send({op:'choice',index,title:f.scene!.title})}))},
     story:{title:f.title,tagline:f.tagline,words:f.words,map:f.map,people:f.people,
       props:()=>f.props,marks:()=>f.marks,glows:()=>f.glows,danger:()=>f.danger,things:f.things}})

@@ -1,5 +1,5 @@
 import {saveEffect} from './health'
-import {all,active,has,condition,effect,get,change,requireRule,mod} from './model'
+import {all,active,add,has,condition,effect,get,change,requireRule,mod} from './model'
 import type {State,Creature,Point,Board,Context,Tile,Edge} from './model'
 
 export const key=(p:Point)=>p.x+','+p.y
@@ -83,8 +83,39 @@ export function stepCost(s:State,c:Creature,from:Point,to:Point,stop:boolean) {
     const source=get(s,e.source)
     if(distance(c,source,to)<distance(c,source,from)) return Infinity
   }
-  const difficult=others.length || cells(c,to).some(q=>tile(s.board,q).difficult)
+  const difficult=others.length || cells(c,to).some(q=>tile(s.board,q).difficult||tile(s.board,q).slick)
   return 5+(difficult?5:0)+(condition(c,'prone')?5:0)
+}
+/** Would standing here hurt this creature? */
+export const perilous=(s:State,c:Creature,p=c.pos)=>cells(c,p).some(q=>{
+  const h=tile(s.board,q).hazard
+  return !!h&&!c.immune.includes(h.damage)
+})
+/** Flames and acid hurt whoever steps in or ends a turn there, once a turn. */
+export function sear(ctx:Context,c:Creature) {
+  if(c.dead||effect(c,'seared')||!perilous(ctx.s,c)) return
+  const h=cells(c).flatMap(q=>tile(ctx.s.board,q).hazard??[]).find(h=>!c.immune.includes(h.damage))!
+  add(c,'seared',c.id)
+  saveEffect(ctx,c,h)
+}
+/** Springs whatever waits in the squares a creature has just come into. */
+function spring(ctx:Context,c:Creature,previous:Point[]) {
+  for(const q of cells(c)) {
+    const t=tile(ctx.s.board,q)
+    if(!t.trap||previous.some(a=>feet(a,q)===0)) continue
+    change(ctx,c,'trap',key(q))
+    saveEffect(ctx,c,t.trap)
+    if(!t.trap.repeat) delete t.trap
+    if(!active(c)) return
+  }
+}
+/** Something forces a creature into another square. */
+export function thrust(ctx:Context,c:Creature,to:Point) {
+  const previous=cells(c)
+  c.pos={...to}
+  change(ctx,c,'move',key(to))
+  spring(ctx,c,previous)
+  sear(ctx,c)
 }
 export function move(ctx:Context,c:Creature,path:Point[],stop=true) {
   for(const [i,p] of path.entries()) {
@@ -105,19 +136,16 @@ export function move(ctx:Context,c:Creature,path:Point[],stop=true) {
       t.pos={...origin}
       change(ctx,t,'dragged',key(t.pos))
     }
-    for(const q of cells(c)) {
-      const t=tile(ctx.s.board,q)
-      if(t.trap&&!previous.some(a=>feet(a,q)===0)) {
-        change(ctx,c,'trap',key(q))
-        saveEffect(ctx,c,t.trap)
-        if(!t.trap.repeat) delete t.trap
-        if(!active(c)) {
-          if(occupied(ctx.s,c,c.pos).length) c.pos=origin
-          return
-        }
-      }
+    const falls=()=>{
+      if(active(c)) return false
+      if(occupied(ctx.s,c,c.pos).length) c.pos=origin
+      return true
     }
+    spring(ctx,c,previous)
+    if(falls()) return
     change(ctx,c,'move',key(p))
+    sear(ctx,c)
+    if(falls()) return
   }
 }
 export function door(ctx:Context,c:Creature,at:Point,side?:'top'|'left') {
@@ -143,7 +171,7 @@ export function door(ctx:Context,c:Creature,at:Point,side?:'top'|'left') {
   change(ctx,c,'door '+key(at),t.door)
 }
 // Trace between tile centers. At an exact vertex both adjacent walls together obscure sight.
-function ray(s:State,a:Point,b:Point,cover:boolean) {
+function ray(s:State,a:Point,b:Point,cover:boolean,into=false) {
   const board=s.board,wall=(p:Point,q:Point)=>shut(between(board,p,q))
   const dx=Math.abs(b.x-a.x),dy=Math.abs(b.y-a.y)
   const sx=Math.sign(b.x-a.x),sy=Math.sign(b.y-a.y)
@@ -161,9 +189,10 @@ function ray(s:State,a:Point,b:Point,cover:boolean) {
     if(delta>=0) {y+=sy;j++}
     const p={x,y}
     if(delta&&wall(last,p)) return Infinity
-    if(blocked(s.board,p)) return Infinity
+    if(blocked(s.board,p)&&!(into&&!feet(p,b))) return Infinity
     if(cover) {
-      value=Math.max(value,tile(s.board,p).cover??0)
+      // Furniture hides what is behind it, never itself.
+      if(!into||feet(p,b)>0) value=Math.max(value,tile(s.board,p).cover??0)
       if(feet(p,b)>0 && all(s).some(c=>!c.dead && cells(c).some(q=>feet(q,p)===0)
         && !cells(c).some(q=>!feet(q,a)||!feet(q,b)))) value=Math.max(value,2)
     }
@@ -171,7 +200,7 @@ function ray(s:State,a:Point,b:Point,cover:boolean) {
   return value
 }
 export function cover(s:State,c:Creature,t:Creature) {
-  return Math.min(...cells(c).flatMap(p=>cells(t).map(q=>ray(s,p,q,true))))
+  return Math.min(...cells(c).flatMap(p=>cells(t).map(q=>ray(s,p,q,true,t.type==='object'))))
 }
 /** Close enough to touch, with no wall in between. */
 export const touches=(s:State,c:Creature,t:Creature)=>c===t||distance(c,t)<=5&&isFinite(cover(s,c,t))
@@ -185,14 +214,16 @@ export function light(s:State,p:Point) {
     return feet(p,q)<=r
   }
   for(const c of all(s)) if((effect(c,'torch')||effect(c,'light'))&&shines(c.pos,20)) return 'bright'
-  for(const [k,t] of Object.entries(s.board.tiles)) if(t.source) {
+  for(const [k,t] of Object.entries(s.board.tiles)) {
+    const r=t.source??(t.hazard?.damage==='fire'?10:0)
+    if(!r) continue
     const [x,y]=k.split(',').map(Number)
-    if(shines({x:x!,y:y!},t.source)) return 'bright'
+    if(shines({x:x!,y:y!},r)) return 'bright'
   }
   return dim?'dim':'dark'
 }
-export function sight(s:State,c:Creature,p:Point) {
-  if(!inside(s.board,p)||!cells(c).some(q=>isFinite(ray(s,q,p,false)))) return 'none'
+export function sight(s:State,c:Creature,p:Point,into=false) {
+  if(!inside(s.board,p)||!cells(c).some(q=>isFinite(ray(s,q,p,false,into)))) return 'none'
   const dist=Math.min(...cells(c).map(q=>feet(q,p)))
   if(c.dead||condition(c,'unconscious')) return 'none'
   if(c.blindsight && dist<=c.blindsight) return 'clear'
@@ -206,7 +237,7 @@ export function sees(s:State,c:Creature,t:Creature) {
   if(c.id===t.id) return true
   if(c.dead || condition(c,'unconscious') || t.hidden && t.team!==c.team) return false
   if(condition(t,'invisible') && !(c.blindsight && distance(c,t)<=c.blindsight)) return false
-  return cells(t).some(q=>sight(s,c,q)!=='none')
+  return cells(t).some(q=>sight(s,c,q,t.type==='object')!=='none')
 }
 export function visibleTo(s:State,id:string) {
   const c=get(s,id),tiles:Point[]=[]

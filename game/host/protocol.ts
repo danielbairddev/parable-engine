@@ -13,6 +13,14 @@ export type Player =
   | { op:'walk'; x:number; y:number }
   | { op:'lead'; index:number }
   | { op:'use'|'talk'|'attack'|'option'; id:string }
+  /** Looks at any object, or hits it until it breaks. In a fight a smash is one attack. */
+  | { op:'look'|'smash'; id:string }
+  /** Holds a flame to an object, or beats out the fire on one. */
+  | { op:'burn'|'douse'; id:string }
+  /** Moves an object one square, toward `to` or away from the leader. */
+  | { op:'push'; id:string; to?:Pt }
+  /** Throws something small at a square, or at whoever stands on it. In a fight all four take an action. */
+  | { op:'throw'; id:string; to:Pt }
   | { op:'leave'|'retry'|'halt' }
   | { op:'choice'; index:number; title:string }
   | { op:'say'; text:string }
@@ -71,10 +79,13 @@ export type Result = {ok:true; value?:unknown} | {ok:false; error:{code:string; 
 export type Message = {v:typeof VERSION; seq:number; at:number; kind:string; data:unknown}
 export type Maker = (g:Game)=>Story
 export type Extension = (game:Game,data:unknown,send:(cmd:Instruction)=>Result)=>unknown
+/** One object in the room the party is in. Its id works in look, smash, burn, douse, push and throw, and in the deeds for objects. */
+export interface Seen { id:string; name:string; material:string; ac:number; hp:number; max:number; squares:Pt[]; /** Pounds. */ weight:number;
+  /** On fire. */ burning?:true; /** What runs out when it breaks. */ holds?:string; /** Why the heroes can't move it. */ stuck?:string; broken?:true; /** Why it can't be broken. */ fixed?:string }
 export interface Snapshot {
   v:typeof VERSION; seq:number; room:string|null; rooms:Story['map']['names']; state:State
   party:Game['party']; npcs:Story['npcs']; orders:ReturnType<Game['town']['saveOrders']>
-  goals:string[]; things:Omit<Story['things'][number],'use'|'show'>[]
+  goals:string[]; objects:Seen[]; things:Omit<Story['things'][number],'use'|'show'>[]
   scene:Omit<NonNullable<Game['scene']>,'choices'> & {choices:{label:string;hint?:string}[]} | null
   owner:Wish[]; dispute?:Desk['dispute']; held?:string
   keys:Pt; flags:Game['flags']; laws:Behavior[]; time:number

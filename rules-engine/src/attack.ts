@@ -30,7 +30,8 @@ export function attackInfo(s:State,c:Creature,t:Creature,cmd:Attack) {
   const protection=cover(s,c,t)
   requireRule(isFinite(protection),'COVER','Total cover')
   const adv:string[]=[],dis:string[]=[]
-  if(!sees(s,t,c)) adv.push('Unseen attacker')
+  // A table has no eyes to be surprised with.
+  if(t.type!=='object'&&!sees(s,t,c)) adv.push('Unseen attacker')
   if(condition(c,'blinded')&&!(c.blindsight&&dist<=c.blindsight)) dis.push('Blinded')
   if(!sees(s,c,t)) dis.push('Unseen target')
   if(has(c,'Pack Tactics')&&allyNear(s,c,t)) adv.push('Pack Tactics')

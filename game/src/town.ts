@@ -2,6 +2,7 @@
  * What happens when the party turns on ordinary people, and who comes and goes. Fights with residents use the same rules as any other.
  * The dungeon master may decide how people react. Without it, each person acts by their own nerve. Everything lives in `flags.town`, so it is saved.
  */
+import { slug, standing, type Face, type Wanted } from './pictures';
 import { applyAdmin, resident, type MonsterData, type Point } from '../../rules-engine/src/index';
 import type { Voice, Game } from './game';
 import { stranger } from './stranger';
@@ -11,14 +12,14 @@ export type Order = { do: 'go'; to: Pt | string; near?: number; run?: boolean } 
 export type Nerve = 'bold' | 'steady' | 'timid';
 export interface Reaction { who: string; do: 'flee' | 'fight' | 'cower'; say?: string }
 /** Somebody who isn't always here. */
-export interface Guest { name: string; sprite: string; face: number; role: string; nerve: Nerve; voice: Voice; /** What they say as they come in. */ hello: string; stats?: MonsterData; /** The law. They only come when they are needed. */ law?: boolean }
+export interface Guest { name: string; sprite: string; face: Face; role: string; nerve: Nerve; voice: Voice; /** What they say as they come in. */ hello: string; stats?: MonsterData; /** The law. They only come when they are needed. */ law?: boolean }
 /** Somebody the dungeon master made up. */
-export interface Made { name: string; role: string; hello: string; look: string; stats?: MonsterData; sheet?: import('../../rules-engine/src/index').Sheet; team?: string; face?: number; /** Where they live, if they don't come in by the door. */ at?: Pt; deal?: Voice['story'] }
+export interface Made { name: string; role: string; hello: string; look: string; stats?: MonsterData; sheet?: import('../../rules-engine/src/index').Sheet; team?: string; face?: Face; /** Where they live, if they don't come in by the door. */ at?: Pt; deal?: Voice['story'] }
 interface Harm { hurt: string[]; killed: string[]; wait: number; here?: boolean }
 interface Memo {
   /** Who is fighting now, and whether the party means to spare them. */ brawl?: { ids: string[]; mercy: boolean; law?: boolean; /** They started it. */ foe?: boolean };
   /** Seconds until somebody wakes up, or comes back. Below zero means never. */ downed: Record<string, number>; away: Record<string, number>;
-  dead: string[]; guests: Record<string, number>; harm?: Harm; feud?: boolean; next: number; made?: Record<string, Made>; faces: Record<string, { sprite: string; face: number }>;
+  dead: string[]; guests: Record<string, number>; harm?: Harm; feud?: boolean; next: number; made?: Record<string, Made>; faces: Record<string, { sprite: string; face: Face }>;
 }
 /** The SRD's Commoner. Beating them teaches nobody anything, so they give no experience. */
 const COMMONER: MonsterData = { name: 'Commoner', size: 'medium', naturalAC: 10, hp: 4, speed: 30, darkvision: 0, blindsight: 0, xp: 0, scores: [10, 10, 10, 10, 10, 10], features: [], attacks: { club: { name: 'Club', hit: 2, dice: { n: 1, sides: 4, bonus: 0 }, damage: 'bludgeoning' } } };
@@ -83,10 +84,13 @@ export class Town {
   }
   /** Puts somebody new into the world for good, with a voice of their own. Returns why not, or null. */
   create(id: string, made: Made): string | null {
-    const g = this.game, m = this.memo; if (!made.at && (!this.door || !g.story.hall)) made.at = { ...g.leader }; if (g.story.people[id] || this.def(id)) return `there is already somebody called "${id}"`;
+    const g = this.game, m = this.memo; if (!made.at && (!this.door || !g.story.hall)) made.at = { ...g.leader }; if (g.story.people[id] || this.def(id)) return `there is already somebody called "${id}"`; made.look = slug(made.look) || 'farmer';
+    if (!standing(made.look)) g.observe('wanted', { name: made.look, kind: 'person', title: made.name, about: made.role } satisfies Wanted);
     (m.made ??= {})[id] = made; this.introduce(id); if (made.at) { m.guests[id] = 1e8; const n = this.guest(id); if (n) g.world.npcs.push(n); return null; }
     m.guests[id] = 900; const hall = g.story.hall!, k = Object.keys(m.guests).length; this.enter(id, { do: 'wait', time: k * 0.5 }, { do: 'go', to: { x: hall.x - 1 + k * 0.8, y: hall.y }, near: 0.9 }, ...(made.hello ? [{ do: 'say', text: made.hello, loud: true } as Order] : []), { do: 'wait', time: 3 }); return null;
   }
+  /** Newcomers from an older save whose picture nobody asked for yet. */
+  get unseen(): Wanted[] { return Object.values(this.memo.made ?? {}).filter(m => !standing(m.look)).map(m => ({ name: m.look, kind: 'person', title: m.name, about: m.role })); }
   private introduce(id: string) { const made = this.memo.made![id], s = stranger(id, made); made.deal ??= s.voice.story; s.voice.story = made.deal; this.game.story.people[id] = { face: s.face, voice: s.voice, role: s.role, nerve: s.nerve }; }
   /** Brings a listed visitor in now. The wardens only stay a while. */
   summon(id: string): boolean {

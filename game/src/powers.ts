@@ -2,12 +2,12 @@ import { abilities } from '../../rules-engine/src/index';
 import type { Admin } from './admin';
 import { itemName } from './combat';
 import type { Game } from './game';
+import { ZONES } from './hazards';
+import { LIQUIDS } from './objects';
 import { centre, dist, square, type Pt } from './world';
 
 export interface Deed { do: string; who: string; to: string; text: string; n: number; /** What to build. */ form?: Record<string, unknown> }
 export const LOOKS = ['warden', 'farmer', 'carter', 'pedlar', 'worker_a', 'worker_b', 'worker_c', 'worker_d'] as const;
-export const ZONES = ['fire', 'smoke', 'water', 'frost', 'glow'] as const;
-export interface Zone { x: number; y: number; kind: typeof ZONES[number]; left: number }
 
 export function readDeeds(raw: unknown): Deed[] {
   return (Array.isArray(raw) ? raw : [raw]).flatMap(d => d && typeof d.do === 'string'
@@ -16,10 +16,10 @@ export function readDeeds(raw: unknown): Deed[] {
 
 export class Powers {
 
-  routine: (who: string, wish: string) => void = () => {}; admin: Admin | null = null; private burnt = 0;
+  routine: (who: string, wish: string) => void = () => {}; admin: Admin | null = null;
   extend: (d: Deed) => string | null = d => 'Unknown action ' + d.do;
   constructor(private game: Game) {}
-  get zones(): Zone[] { return (this.game.flags.zones ??= []) as Zone[]; }
+  get zones() { return this.game.hazards.zones; }
   private person(id: string) { return this.game.world.npcs.find(n => n.id === id || n.name.toLowerCase() === id.toLowerCase()); }
   /** A place, a person, a hero or "x,y", as a spot on the floor. */
   spot(to: string): Pt | null {
@@ -40,14 +40,29 @@ export class Powers {
       case 'attack': { const l = d.who.split(',').map(w => this.person(w.trim())).filter(p => !!p); return l.length ? T.turn(l) : `nobody called "${d.who}" is here`; }
       case 'monsters': return this.admin ? this.admin.order('spawn ' + d.to + ' ' + (d.n || 1)) : 'No admin attached';
       case 'zone': {
-        const p = this.spot(d.to), kind = ZONES.find(z => z === d.text.toLowerCase()); if (!p) return `"${d.to}" is not a place`; if (!kind) return `zones are ${ZONES.join(', ')}`; const s = square(p), old = this.zones.find(z => z.x === s.x && z.y === s.y), left = d.n || 60;
-        if (old) Object.assign(old, { kind, left }); else { this.zones.push({ ...s, kind, left }); } return null;
+        const p = this.spot(d.to), kind = ZONES.find(z => z === d.text.toLowerCase()); if (!p) return `"${d.to}" is not a place`; if (!kind) return `zones are ${ZONES.join(', ')}`; g.hazards.put(square(p), kind, d.n || undefined); return null;
       }
-      case 'clear': { if (d.to === 'all' || !d.to) { this.zones.length = 0; return null; } const p = this.spot(d.to); if (!p) return `"${d.to}" is not a place`; g.flags.zones = this.zones.filter(z => dist(centre(z.x, z.y), p) > 1.6); return null; }
+      case 'clear': { if (d.to === 'all' || !d.to) { g.hazards.clear(); return null; } const p = this.spot(d.to); if (!p) return `"${d.to}" is not a place`; g.hazards.clear(p); return null; }
       case 'danger': { if (g.fighting) return 'not during a fight'; const p = this.spot(d.to) ?? { ...g.leader }, stat = abilities.find(a => a === d.text.toLowerCase().slice(0, 3) || a === d.text.toLowerCase()) ?? abilities[1]; this.hurt(p, 2, stat, d.n || 12, 1, 'the danger'); return null; }
       case 'feel': { const s = n && g.story.people[n.id]?.voice.story; if (!s) return `nobody called "${d.who}" is here`; if (d.text === 'calm') delete s.grudge; else if (d.text === 'afraid' || d.text === 'angry') { s.grudge = d.text; delete s.tried.apologise; } else return 'feel is afraid, angry or calm'; return null; }
       case 'door': if (!g.story.door?.key) return 'there is no such door'; g.door(g.story.door.key, d.to === 'open'); return null;
       case 'show': { const who = n ?? g.party.find(b => b.id === d.who); if (!who || !d.text) return `nobody called "${d.who}" is here`; g.float(who, d.text, '#d9c9a3', 1.8); return null; }
+      case 'break': { const o = g.objects.find(d.to || d.text || d.who); if (!o) return `there is no object "${d.to || d.text || d.who}" here`; if (o.broken) return `${o.id} is broken already`; if (o.fixed) return `${o.id} can't be broken: ${o.fixed}`; g.wreck(o.id); return null; }
+      case 'mend': { const w = d.to || d.text || d.who, all = /^all$/i.test(w), o = all ? undefined : g.objects.find(w); if (!all && !o) return `there is no object "${w}" here`; return g.built.mend(all ? Object.keys((g.flags.objects ?? {}) as object) : [o!.id]); }
+      case 'burn': { const w = d.to || d.text || d.who, o = g.objects.find(w); if (o) { const why = g.hazards.ignite(o.id); return why && o.kind.light ? `${o.id} is a flame already. Use tip to knock it over, or burn the "x,y" it should reach` : why; } const p = this.spot(w); if (!p) return `there is no object or place "${w}" here`; g.hazards.put(square(p), 'fire', d.n || undefined); return null; }
+      case 'douse': { const w = d.to || d.text || d.who; if (!w || /^all$/i.test(w)) { g.hazards.calm(); return null; } const o = g.objects.find(w), p = this.spot(w); if (p) g.hazards.calm(p); else if (o) g.hazards.douse(o.id); else return `there is no object or place "${w}" here`; return null; }
+      case 'spill': { const o = g.objects.find(d.to), p = o ? null : this.spot(d.to), of = LIQUIDS.find(l => l === d.text.toLowerCase()) ?? (o && g.objects.pool(o)?.of); if (!o && !p) return `there is no object or place "${d.to}" here`; if (!of) return `liquids are ${LIQUIDS.join(', ')}`; g.hazards.spill(o ? o.squares : [square(p!)], of, Math.max(1, Math.min(20, d.n || (o && g.objects.pool(o)?.n) || 4))); return null; }
+      case 'tip': {
+        const o = g.objects.find(d.to || d.who); let p = d.text ? this.spot(d.text) : null; if (!o) return `there is no object "${d.to || d.who}" here`; if (d.text && !p) return `"${d.text}" is not a place`; if (o.broken || o.edge || o.kind.grime || o.kind.stays || o.kind.rooted || o.fixed) return `${o.id} can't be knocked over`;
+        // Coals skitter on toward oil close to where they were aimed, or close by if nobody aimed.
+        const hot = !!o.kind.light || !!o.burning, mid = p ?? centre(o.squares[0].x, o.squares[0].y), oil = hot ? g.hazards.zones.filter(z => z.kind === 'oil').map(z => centre(z.x, z.y)).filter(z => dist(z, mid) <= (p ? 2 : 3.2)).sort((a, b) => dist(a, mid) - dist(b, mid))[0] : undefined; p = oil ?? p;
+        const pool = g.objects.pool(o), near = o.squares.flatMap(s => [[0, 1], [1, 0], [-1, 0], [0, -1]].map(([x, y]) => ({ x: s.x + x, y: s.y + y })).filter(q => g.world.crosses(s.x, s.y, q.x, q.y) && !o.squares.some(s => s.x === q.x && s.y === q.y)));
+        const to = near.sort((a, b) => p ? Math.hypot(a.x + 0.5 - p.x, a.y + 0.5 - p.y) - Math.hypot(b.x + 0.5 - p.x, b.y + 0.5 - p.y) : 0)[0] ?? o.squares[0];
+        if (pool) { g.objects.mark(o.id, { spent: true }); g.hazards.spill([to], pool.of, pool.n); } if (o.kind.light || o.burning) { if (o.kind.light) g.wreck(o.id); g.hazards.put(to, 'fire', 18); for (let at = to, n = 0; p && n < 2; n++) { const goal = square(p), dx = goal.x - at.x, dy = goal.y - at.y, next = Math.abs(dx) > Math.abs(dy) ? { x: at.x + Math.sign(dx), y: at.y } : { x: at.x, y: at.y + Math.sign(dy) }; if (!dx && !dy || !g.world.crosses(at.x, at.y, next.x, next.y)) break; g.hazards.put(next, 'fire', 18); at = next; } }
+        g.heard('drag'); g.observe('object', { id: o.id, name: o.kind.name, tipped: to }); g.story.loud?.(centre(to.x, to.y)); return null;
+      }
+      case 'move': { const o = g.objects.find(d.who || d.text), p = this.spot(d.to); if (!o) return `there is no object "${d.who || d.text}" here`; if (!p) return `"${d.to}" is not a place`; if (o.broken || o.edge || o.kind.grime || o.kind.stays) return `${o.id} can't be moved`; const to = square(p), s = o.squares[0], why = g.built.shift(o.id, { x: to.x - s.x, y: to.y - s.y }, true); if (!why) g.heard('drag'); return why; }
+      case 'throw': { const o = g.objects.find(d.text), from = this.person(d.who) ?? g.party.find(b => b.id === d.who), p = this.spot(d.to); if (!from) return `nobody called "${d.who}" is here`; if (!p) return `"${d.to}" is not a place`; if (!o || o.broken || o.edge || o.kind.grime) return `there is no object "${d.text}" to throw here`; g.hands.fly(o.id, from, square(p)); if (!g.fighting) g.later(0, () => this.hurt(p, 0.6, abilities[1], d.n || 12, 1, 'bludgeoning')); return null; }
       case 'note': if (!d.text) return 'note needs text'; g.note(d.text); return null;
       case 'routine': if (!n || !d.text) return 'Expected a resident and script'; this.routine(n.id, d.text); return null;
       case 'goal': { const l = (g.flags.goals ??= []) as { id: string; text: string; done: boolean }[], id = d.to || d.text, old = l.find(t => t.id === id); if (/^done$/i.test(d.text)) { if (!old) return `there is no goal "${id}"`; old.done = true; } else if (old) old.text = d.text; else if (!d.text) return 'goal needs text'; else l.push({ id, text: d.text, done: false }); g.heard('note'); return null; }
@@ -64,10 +79,5 @@ export class Powers {
   /** Everyone near a spot saves for half damage. A blow from the story never kills outright on its own. */
   private hurt(at: Pt, reach: number, stat: typeof abilities[number], dc: number, dice: number, by: string) {
     const g = this.game; for (const b of g.party) { if (b.down || g.over || dist(b, at) > reach) continue; const ok = g.check(b.id, stat, dc, { save: true }).ok; let n = 0; for (let i = 0; i < dice; i++) n += 1 + Math.floor(g.random() * 6); g.hurt(b.id, Math.max(1, ok ? Math.floor(n / 2) : n), by); }
-  }
-  /** Burning floor. Once a round, whoever stands in it saves or burns. */
-  tick(dt: number) {
-    const g = this.game, l = this.zones; if (!l.length) return; for (const z of l) z.left -= dt; if (l.some(z => z.left <= 0)) g.flags.zones = l.filter(z => z.left > 0);
-    if (g.fighting || (this.burnt -= dt) > 0) return; this.burnt = 3; for (const b of g.party) { const s = square(b); if (!b.down && !g.over && l.some(z => z.kind === 'fire' && z.x === s.x && z.y === s.y)) this.hurt(b, 0.1, abilities[1], 12, 1, 'fire'); }
   }
 }

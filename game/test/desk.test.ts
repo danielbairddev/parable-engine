@@ -75,6 +75,8 @@ test('the DM pushes back, the player argues, and the DM sees the whole discussio
   player(t,{op:'say',text:'I order a beer'})
   expect(last(t,'intent').about).toBeUndefined()
   expect(dm(t,{op:'check',stat:'juggling' as never,dc:10})[0].ok).toBe(false)
+  // Agents write these out in full.
+  for(const stat of ['strength','Sleight of Hand','DEX','wisdom save'])expect(dm(t,{op:'check',stat:stat as never,dc:1})[0].ok,stat).toBe(true)
 })
 test('a pause stops the world, and ends by itself or when the player says so',()=>{
   const t=start()

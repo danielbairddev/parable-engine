@@ -1,7 +1,7 @@
 import {all,active,add,get,mod,current,remove,change,condition,requireRule,effect} from './model'
 import type {Context,Creature,Command} from './model'
 import {roll,d20,check,contest,passive,sources} from './dice'
-import {speed,distance,sees,sizeRank,stepCost,touches} from './grid'
+import {speed,distance,sear,sees,sizeRank,stepCost,thrust,touches} from './grid'
 import {advance,deathSave,stabilize,stopConcentration} from './health'
 export function cleanup(ctx:Context) {
   const s=ctx.s
@@ -86,7 +86,7 @@ function begin(ctx:Context) {
   c.moved=c.dash=0
   if(c.concentration==='ready') stopConcentration(ctx,c)
   delete c.ready
-  for(const k of ['leveled','bonusSpell','shield','dodge','dual','thrownFirst','disengage','help']) remove(c,k)
+  for(const k of ['leveled','bonusSpell','shield','dodge','dual','thrownFirst','disengage','help','seared']) remove(c,k)
   for(const t of all(s)) if(effect(t,'assisted')?.source===c.id) remove(t,'assisted')
   change(ctx,c,'turn',s.round)
   webTurn(ctx,c)
@@ -100,6 +100,7 @@ export function end(ctx:Context,c:Creature) {
     c.reaction=1
   }
   for(const t of all(s)) if(effect(t,'guided')?.source===c.id) remove(t,'guided')
+  sear(ctx,c)
   cleanup(ctx)
   if(!s.order.length) return
   do {
@@ -188,7 +189,7 @@ export function maneuvers(ctx:Context,c:Creature,cmd:Command) {
           if(cmd.type==='grapple') {
             add(t,'grapple',c.id,'grappled')
             add(c,'holding',t.id)
-          } else if(cmd.push) t.pos=to
+          } else if(cmd.push) thrust(ctx,t,to)
           else add(t,'prone',c.id,'prone')
         }
       }
