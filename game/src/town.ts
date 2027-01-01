@@ -3,19 +3,21 @@
  * The dungeon master may decide how people react. Without it, each person acts by their own nerve. Everything lives in `flags.town`, so it is saved.
  */
 import { slug, standing, type Face, type Wanted } from './pictures';
+import { list } from './goods';
 import { applyAdmin, resident, type MonsterData, type Point } from '../../rules-engine/src/index';
 import type { Voice, Game } from './game';
+import type { Deed } from './powers';
 import { stranger } from './stranger';
 import { centre, dist, square, unit, type Npc, type Pt } from './world';
 
-export type Order = { do: 'go'; to: Pt | string; near?: number; run?: boolean } | { do: 'say'; text: string; loud?: boolean } | { do: 'face'; who: string } | { do: 'show'; text: string } | { do: 'wait'; time: number } | { do: 'exit' };
+export type Order = { do: 'go'; to: Pt | string; near?: number; run?: boolean } | { do: 'say'; text: string; loud?: boolean } | { do: 'face'; who: string } | { do: 'show'; text: string } | { do: 'wait'; time: number } | { do: 'exit' } | { /** Something the dungeon master could do too, done by hand. */ do: 'deed'; deed: Deed };
 export type Nerve = 'bold' | 'steady' | 'timid';
 export interface Reaction { who: string; do: 'flee' | 'fight' | 'cower'; say?: string }
 /** Somebody who isn't always here. */
 export interface Guest { name: string; sprite: string; face: Face; role: string; nerve: Nerve; voice: Voice; /** What they say as they come in. */ hello: string; stats?: MonsterData; /** The law. They only come when they are needed. */ law?: boolean }
 /** Somebody the dungeon master made up. */
 export interface Made { name: string; role: string; hello: string; look: string; stats?: MonsterData; sheet?: import('../../rules-engine/src/index').Sheet; team?: string; face?: Face; /** Where they live, if they don't come in by the door. */ at?: Pt; deal?: Voice['story'] }
-interface Harm { hurt: string[]; killed: string[]; wait: number; here?: boolean; /** They looked, and found nobody. */ gone?: boolean }
+interface Harm { hurt: string[]; killed: string[]; wait: number; here?: boolean; /** They looked, and found nobody. */ gone?: boolean; /** Nobody is hurt. It is about things: what the party did, in words. */ goods?: string }
 interface Memo {
   /** Who is fighting now, and whether the party means to spare them. */ brawl?: { ids: string[]; mercy: boolean; law?: boolean; /** They started it. */ foe?: boolean };
   /** Seconds until somebody wakes up, or comes back. Below zero means never. */ downed: Record<string, number>; away: Record<string, number>;
@@ -30,7 +32,7 @@ export class Town {
   constructor(private game: Game) { this.all = [...game.world.npcs]; }
 
   private get memo(): Memo { return (this.game.flags.town ??= { downed: {}, away: {}, dead: [], guests: {}, next: 100, faces: {} } satisfies Memo) as Memo; }
-  private get door() { return this.game.story.door; }
+  get door() { return this.game.story.door; }
   get feud() { return !!this.memo.feud; }
   /** They will never be back. */
   gone(id: string) { const m = this.memo; return m.dead.includes(id) || (m.away[id] ?? 0) < 0; }
@@ -44,6 +46,11 @@ export class Town {
   back(id: string) { const g = this.game, m = this.memo, n = this.known(id); if (!n) return; m.dead = m.dead.filter(d => d !== id); delete m.away[id]; delete m.downed[id]; n.down = false; if (g.world.npcs.includes(n)) return; if (!this.all.includes(n)) m.guests[id] = 600; const at = square(g.leader), p = g.world.beside(at.x, at.y).find(p => !g.bodies.some(b => { const s = square(b); return s.x === p.x && s.y === p.y; })) ?? at; Object.assign(n, { ...centre(p.x, p.y), path: [], wait: 1 }); g.world.npcs.push(n); }
   look(id: string) { return this.memo.faces[id]; }
   busy(id: string) { return this.orders.has(id); }
+  /** On the way out. */ leaving(id: string) { return !!this.orders.get(id)?.list.some(o => o.do === 'exit'); }
+  /** Somebody tells the wardens what the party did to a room. False if nobody will come. */
+  report(goods: string) { const m = this.memo; if (m.harm || m.feud || !this.door || !this.wardens().length) return false; m.harm = { hurt: [], killed: [], wait: 14, goods }; return true; }
+  /** The wardens have no business here any more. */
+  dismiss() { const m = this.memo; if (!m.harm) return false; delete m.harm; for (const id of this.wardens()) if (this.person(id)) this.order(id, { do: 'exit' }); return true; }
   order(id: string, ...list: Order[]) { this.orders.set(id, { list, age: 0 }); const n = this.person(id); if (n) n.path = []; }
   private person(id: string) { return this.game.world.npcs.find(n => n.id === id); }
   private pick<T>(l: T[]) { return l[Math.floor(this.game.random() * l.length)]; }
@@ -62,6 +69,7 @@ export class Town {
       case 'show': g.float(n, now.text, '#d9c9a3', 1.6); next(); break;
       case 'face': { const to = g.find(now.who) ?? this.person(now.who); if (to) W.face(n, to.x - n.x, to.y - n.y); next(); break; }
       case 'wait': if (o.age >= now.time) next(); break;
+      case 'deed': next(); g.powers.run(now.deed); break;
     }
     return true;
   }
@@ -212,14 +220,14 @@ export class Town {
     if ((this.meeting += dt) > 9 || two.some(id => { const n = this.person(id); return n && dist(n, L) < 2.3; })) this.hearing(h);
   }
   private hearing(h: Harm) {
-    const g = this.game, two = this.wardens(), first = g.story.guests![two[0]], fine = g.story.fine?.(), done = (words: string) => () => { delete this.memo.harm; for (const id of Object.keys(this.memo.away)) if (this.memo.away[id] > 0) this.memo.away[id] = 8 + g.random() * 12; g.tell(words); for (const id of two) { this.memo.guests[id] = 30; this.order(id, { do: 'go', to: g.story.hall ?? { ...g.leader }, near: 1.5 }); } g.checkpoint(); };
+    const g = this.game, two = this.wardens(), first = g.story.guests![two[0]], fine = g.story.fine?.(), done = (words: string, back = true) => () => { delete this.memo.harm; g.manners.settle(back); for (const id of Object.keys(this.memo.away)) if (this.memo.away[id] > 0) this.memo.away[id] = 8 + g.random() * 12; g.tell(words); for (const id of two) { this.memo.guests[id] = 30; this.order(id, { do: 'go', to: g.story.hall ?? { ...g.leader }, near: 1.5 }); } g.checkpoint(); };
     const fight = { label: 'Draw your weapons on the wardens', hint: 'There is no way back from this', run: () => this.defy() };
     if (h.killed.length) return g.ask({ title: 'The wardens', face: first.face, text: `${first.name} looks at the floor, and at what is lying on it, for a long time. "${this.names(h.killed)} never hurt a soul," the warden says quietly. "Put down your weapons. You are coming with us, all of you."`, choices: [
       { label: 'Give yourselves up', hint: 'The adventure ends here', run: () => { g.flags.lostWords = 'The cell has one window and a view of a hill. Now and then, when the wind is right, it smells of hops.'; g.defeat('You unbuckle your belts and hold out your hands. Nobody says a word as they lead you down the hill.'); } }, fight] });
-    const can = g.passive(g.leader.id, 'persuasion') - 10;
-    g.ask({ title: 'The wardens', face: first.face, text: `"Weapons away. Now." ${first.name} steps between you and the others. "${h.hurt.length ? `${this.names(h.hurt)} got hurt` : 'You frightened these people half to death'}, and you are the ones holding the steel. So. Tell me why I shouldn't march you all down the hill."`, choices: [
-      ...(fine ? [{ label: fine.label, hint: fine.hint, run: () => { fine.pay(); done('The warden writes it down, slowly, and makes you sign. "We will stay a little while. Behave."')(); } }] : []),
-      { label: 'Explain yourselves', hint: `Persuasion ${can < 0 ? '−' : '+'}${Math.abs(can)}, 15 or more`, run: () => { if (g.check(g.leader.id, 'persuasion', 15).ok) done('It takes a while, but the warden\'s hand comes off the sword. "Nerves. Fine. Everyone is on edge with those rats. Once. You get this once."')(); else if (fine) { fine.pay(); done(`"I have heard better stories from my goat," says ${first.name}. You pay for the damage after all: ${fine.hint.toLowerCase()}.`)(); } else done('"I have heard better stories from my goat. You have nothing worth taking, so take a warning. Next time it is the cells."')(); } },
+    const owed = g.manners.owed, can = g.passive(g.leader.id, 'persuasion') - 10;
+    g.ask({ title: 'The wardens', face: first.face, text: `"Weapons away. Now." ${first.name} steps between you and the others. "${h.goods ? `They tell me you ${h.goods}` : h.hurt.length ? `${this.names(h.hurt)} got hurt` : 'You frightened these people half to death'}, and you are the ones holding the steel. So. Tell me why I shouldn't march you all down the hill."`, choices: [
+      ...(fine ? [{ label: fine.label, hint: fine.hint, run: () => { fine.pay(); done('The warden writes it down, slowly, and makes you sign. "We will stay a little while. Behave."', false)(); } }] : []), ...(h.goods && owed.length && g.manners.thief ? [{ label: 'Give back what you took', hint: list(owed), run: done(`${first.name} counts it twice and nods. "Back where it came from. That was the easy way. Keep to it."`) }] : []),
+      { label: 'Explain yourselves', hint: `Persuasion ${can < 0 ? '−' : '+'}${Math.abs(can)}, 15 or more`, run: () => { if (g.check(g.leader.id, 'persuasion', 15).ok) done('It takes a while, but the warden\'s hand comes off the sword. "Nerves. Fine. Everyone is on edge with those rats. Once. You get this once."')(); else if (fine) { fine.pay(); done(`"I have heard better stories from my goat," says ${first.name}. You pay for the damage after all: ${fine.hint.toLowerCase()}.`, false)(); } else done('"I have heard better stories from my goat. You have nothing worth taking, so take a warning. Next time it is the cells."')(); } },
       fight] });
   }
   private defy() {

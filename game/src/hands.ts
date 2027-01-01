@@ -46,10 +46,10 @@ export class Hands {
     const r = [...reach(g.state, me)].filter(r => ok(r.at)).sort((a, b) => a.provokes.length + a.perils - b.provokes.length - b.perils || a.cost - b.cost)[0]; return r ? r.path : 'Out of reach';
   }
 
-  burn(id: string): string | null { const g = this.game, o = g.objects.get(id); if (!o) return 'There is nothing like that here'; const why = g.objects.damp(o); if (why) return why; return this.try(o, `holds a flame to ${g.objects.the(id)}`, () => { g.hazards.ignite(id); }); }
+  burn(id: string): string | null { const g = this.game, o = g.objects.get(id); if (!o) return 'There is nothing like that here'; const why = g.objects.damp(o); if (why) return why; return this.try(o, `holds a flame to ${g.objects.the(id)}`, () => { g.hazards.ignite(id); g.manners.saw('burn', o); }); }
   douse(id: string): string | null {
     const g = this.game, o = g.objects.get(id); if (!o) return 'There is nothing like that here'; if (!o.burning) return 'It isn\'t burning';
-    return this.try(o, `beats at the flames on ${g.objects.the(id)}`, ok => { if (ok) { g.hazards.douse(id); g.say('good', 'The fire is out.'); } else g.say('bad', 'The flames leap back up.'); }, { stat: 'dex', dc: 10 });
+    return this.try(o, `beats at the flames on ${g.objects.the(id)}`, ok => { if (ok) { g.hazards.douse(id); g.say('good', 'The fire is out.'); g.manners.saw('help', o); } else g.say('bad', 'The flames leap back up.'); }, { stat: 'dex', dc: 10 });
   }
 
   heading(o: Item, to?: Pt) { return heading(o, to ?? null, this.game.leader); }
@@ -58,7 +58,7 @@ export class Hands {
     // By the rules someone can push thirty pounds for every point of Strength. Outside a fight a friend lends a shoulder.
     const who = g.fighting ? g.mine ?? '' : this.strong.id; if (!g.state.creatures[who]) return 'Wait for your turn'; const able = g.state.creatures[who].scores.str * 30 * (!g.fighting && g.party.filter(b => !b.down).length > 1 ? 2 : 1); if (o.weight > able * 2) return 'It is far too heavy to move';
     const all = g.sides(o).filter(p => !o.squares.some(s => s.x + by.x === p.x && s.y + by.y === p.y)), behind = all.filter(p => o.squares.some(s => s.x === p.x + by.x && s.y === p.y + by.y)), test = o.weight > able ? { stat: 'athletics' as const, dc: 15, by: who } : undefined, the = g.objects.the(id);
-    const run = (ok: boolean, who: string) => { if (!ok) return g.say('bad', g.objects.says(id, "doesn't move an inch.", "don't move an inch.")); const why = g.built.shift(id, by); if (why) return g.say('info', `${why}.`); g.heard('drag'); g.observe('object', { id, name: o.kind.name, moved: by, by: who }); g.witness(2, `${g.name(who)} pushes ${the} across the floor.`); g.story.loud?.({ x: g.leader.x, y: g.leader.y }); };
+    const run = (ok: boolean, who: string) => { if (!ok) return g.say('bad', g.objects.says(id, "doesn't move an inch.", "don't move an inch.")); const why = g.built.shift(id, by); if (why) return g.say('info', `${why}.`); g.heard('drag'); g.observe('object', { id, name: o.kind.name, moved: by, by: who }); g.witness(2, `${g.name(who)} pushes ${the} across the floor.`); g.manners.saw('push', o); g.story.loud?.({ x: g.leader.x, y: g.leader.y }); };
     const first = behind.length ? this.try(o, `puts a shoulder to ${the}`, run, test, behind) : 'x'; return first && all.length > behind.length ? this.try(o, `takes hold of ${the} and pulls`, run, test, all.filter(p => !behind.includes(p))) : first === 'x' ? 'There is no way to get at it' : first;
   }
 
@@ -71,7 +71,7 @@ export class Hands {
     const g = this.game, me = g.fighting ? g.mine : g.leader.id, mine = !!me && g.bags.carried[me]?.id === id, o = mine ? g.bags.held(me!) : g.objects.get(id); if (!me) return 'Wait for your turn'; if (!o) return 'There is nothing like that here';
     const sides = mine ? [g.fighting ? g.state.creatures[me].pos : square(g.leader)] : g.sides(o), why = (mine ? null : g.objects.moored(o, true)) ?? unwieldy(o, g.state.creatures[me].scores.str); if (why) return why; if (!g.roomAt(centre(to.x, to.y))) return 'There is nothing but wall there'; const the = `the ${o.kind.name.toLowerCase()}`, does = mine || o.loose && sides[0] && o.squares.some(s => s.x === sides[0].x && s.y === sides[0].y) ? `throws ${the}` : `picks up ${the} and throws it`;
     if (!g.fighting) {
-      if (this.bystander(to)) return null;      const off = this.far(mine ? g.leader : o.at, to); if (off) return off; return this.try(o, does, () => { const off = this.far(g.leader, to); if (off) return g.say('info', `${off}.`); this.fly(id, g.leader, to); g.witness(3, `${g.name(me)} throws ${the} across the room.`); }, undefined, sides);
+      if (this.bystander(to)) return null;      const off = this.far(mine ? g.leader : o.at, to); if (off) return off; return this.try(o, does, () => { const off = this.far(g.leader, to); if (off) return g.say('info', `${off}.`); this.fly(id, g.leader, to); g.witness(3, `${g.name(me)} throws ${the} across the room.`); g.manners.saw('throw', o); }, undefined, sides);
     }
     const t = Object.values(g.state.creatures).find(c => !c.dead && c.id !== me && !c.hidden && cells(c).some(p => p.x === to.x && p.y === to.y)), go = this.walk(me, sides); if (typeof go === 'string') return go; if (!g.state.creatures[me].action) return 'Action already used'; const at = go.at(-1) ?? g.state.creatures[me].pos;
     if (!t) { const off = this.far(centre(at.x, at.y), to); return off ?? this.try(o, does, () => this.fly(id, g.find(me)!, to), undefined, sides); }

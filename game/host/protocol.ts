@@ -8,6 +8,7 @@ import { VERSION } from './version'
 
 import type { Hidden } from '../src/hiding'
 import type { Load } from '../src/objects'
+import type { Memo } from '../src/manners'
 export type Player =
   | {op:'gentle'}
   | {op:'give'; from:string; to:string; item:string}
@@ -104,6 +105,7 @@ export interface Snapshot {
   v:typeof VERSION; seq:number; room:string|null; rooms:Story['map']['names']; state:State
   party:Game['party']; npcs:Story['npcs']; orders:ReturnType<Game['town']['saveOrders']>
   /** Where the party hides outside a fight, and how well. */ hidden?:Hidden; /** What heroes carry in both hands. */ carrying?:Record<string,Load>
+  /** What people saw the heroes do with their things, and how angry they are about it. */ manners?:Memo
   goals:string[]; objects:Seen[]; things:Omit<Story['things'][number],'use'|'show'>[]
   scene:Omit<NonNullable<Game['scene']>,'choices'> & {choices:{label:string;hint?:string}[]} | null
   owner:Wish[]; dispute?:Desk['dispute']; held?:string

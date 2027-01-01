@@ -22,9 +22,13 @@ const fight=()=>{
   return me
 }
 
+/** Nobody is there to fetch water. What people do about a fire is in manners.test.ts. */
+const alone=()=>{t.game.world.npcs.splice(0)}
+
 describe('fire',()=>{
   it('burns what can burn until nothing is left, and says why other things do not',()=>{
     const [crate]=make(['crate',9,8])
+    alone()
     expect(t.game.hazards.ignite(crate)).toBeNull()
     expect(item(crate).burning).toBe(true)
     expect(t.snapshot().objects.find(o=>o.id===crate)).toMatchObject({burning:true})
@@ -66,6 +70,7 @@ describe('fire',()=>{
   })
   it('spreads to what stands close but never takes the whole house',()=>{
     const ids=make(...Array.from({length:12},(_,i)=>['sacks',2+i%10,i<10?9:10] as [string,number,number]))
+    alone()
     t.game.random=()=>.05
     t.game.hazards.ignite(ids[0])
     run(13)

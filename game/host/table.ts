@@ -180,6 +180,7 @@ export class Table {
       state:g.state,party:g.party,npcs:g.world.npcs,orders:g.town.saveOrders(),
       goals:g.goals(),things:g.story.things.filter(t=>t.show?.()??true),objects:this.objects(),scene:g.scene,
       ...(g.hiding.now&&{hidden:g.hiding.now}),...(Object.keys(g.bags.carried).length&&{carrying:g.bags.carried}),
+      ...(g.manners.state&&{manners:g.manners.state}),
       owner:this.desk.wishes,dispute:this.desk.dispute,held:this.desk.held?.text,
       keys:this.keys,flags:g.flags,laws:[...this.laws.values()],map:g.story.map,places:g.story.places,
       facts:g.story.facts(),gold:g.gold,notes:g.notes,stash:g.stash,log:g.log,battle:g.battle,

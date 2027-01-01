@@ -20,6 +20,7 @@ export function taproom(g: import('../src/game').Game): Story {
       }
     },
     restore(){},tick(){},gate:()=>true,provoke(){},danger:()=>null, facts:()=> 'An inn at the pass.',
+    keeper:()=>'host',
     ready:()=>false,reward(){},goals:()=>[],marks:()=>[],glows:()=>[]
   }
 }

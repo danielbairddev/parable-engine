@@ -16,6 +16,7 @@ import { Powers } from './powers';
 import { Bags } from './bags';
 import { armed, Hands } from './hands';
 import { Hiding } from './hiding';
+import { Manners } from './manners';
 import { Hazards } from './hazards';
 import { Town, type Guest, type Nerve } from './town';
 import { centre, dist, square, unit, World, type Npc, type Pt, type Unit } from './world';
@@ -42,6 +43,7 @@ export interface Story {
   /** What residents may talk about among themselves now. */ chats?(): Dialogue[];
   /** People who come and go, where they come in, and where they head first. */ guests?: Record<string, Guest>; door?: { at: Pt; key?: string }; hall?: Pt;
   /** Why this object can't be broken now, if the story has a reason. */ spare?(key: string): string | null; /** An object just broke. */ smashed?(key: string): void; /** The party makes a racket here. */ loud?(at: Pt): void;
+  /** Who a room and what is in it belongs to. */ keeper?(room: string): string | undefined;
   /** How the party can make up for hurting somebody, if they have the means. */ fine?(): { label: string; hint: string; pay(): void } | null;
   /** Where residents can go, and the script each of them follows at this point of the story. */ places?: Place[]; routine?(id: string): Routine | null;
   /** Things the dungeon master may replace. The story needs all the others. */ loose?: string[]; /** Squares that must stay free. */ keep?: Pt[];
@@ -70,7 +72,7 @@ export class Game {
   turn: string | null = null;
   known: number[] = [];
   /** What the residents do all day. Missing in tests, where they just wander. */
-  life: Life | null = null; readonly town: Town; readonly powers = new Powers(this); readonly objects = new Objects(this); readonly hazards = new Hazards(this); readonly hands = new Hands(this); readonly bags = new Bags(this); readonly hiding = new Hiding(this); readonly built: Builder;
+  life: Life | null = null; readonly town: Town; readonly powers = new Powers(this); readonly objects = new Objects(this); readonly hazards = new Hazards(this); readonly hands = new Hands(this); readonly bags = new Bags(this); readonly hiding = new Hiding(this); readonly manners = new Manners(this); readonly built: Builder;
   /** Set by the page: something people nearby would notice, from 1 (a small thing) to 5 (blood on the floor). */
   observe: (kind: string, data: unknown) => void = () => {};
   witness: (weight: number, what: string) => void = () => {};
@@ -276,10 +278,10 @@ export class Game {
   private smashTick(dt: number) {
     const job = this.smashing, L = this.leader; if (!job || this.acting || (job.wait -= dt) > 0) return; const o = this.objects.get(job.id), c = this.state.creatures[L.id];
     if (!o || this.objects.spared(o) || L.down || !c) { this.smashing = null; return; } const best = this.club(c); if (!best) { this.smashing = null; return; }
-    if (!job.blows++) { this.observe('object', { id: o.id, name: o.kind.name, by: L.id, attacked: true }); this.witness(2, `${this.name(L.id)} starts hacking at ${this.objects.the(o.id)}.`); }
+    if (!job.blows++) { this.observe('object', { id: o.id, name: o.kind.name, by: L.id, attacked: true }); this.witness(2, `${this.name(L.id)} starts hacking at ${this.objects.the(o.id)}.`); this.manners.saw('hack', o); }
     const why = this.command({ type: 'attack', actor: L.id, target: targetOf(o.id), attack: best[0], ...(best[1].versatile && !c.shield ? { twoHands: true } : {}) }); if (why) { this.smashing = null; this.say('info', why.endsWith('.') ? why : `${why}.`); return; }
     job.wait = 0.25; if (job.blows > 40) this.smashing = null;
-    if (this.objects.get(job.id)?.broken) this.witness(3, `${this.name(L.id)} smashes ${this.objects.the(o.id)} to pieces.`);
+    if (this.objects.get(job.id)?.broken) { this.witness(3, `${this.name(L.id)} smashes ${this.objects.the(o.id)} to pieces.`); this.manners.saw('break', o); }
     this.story.loud?.({ x: L.x, y: L.y });
   }
   get busy() { return !!this.smashing; }
@@ -374,11 +376,11 @@ export class Game {
         const n = Number(v), left = Math.max(0, health(id) - Math.max(0, n - (before.creatures[id]?.temp ?? 0))), kind = l.replace(' damage', ''); hp.set(id, left);
         const object = (before.creatures[id] ?? s.creatures[id])?.type === 'object', target = object ? (before.creatures[id] ?? s.creatures[id])!.webTarget ?? id : id, chips = isObject(id) ? CHIPS[this.objects.get(id)!.kind.of] : null;
         this.beat({ time: 0.34, start: () => { const b = this.find(id), p = at(target); if (b && !object) b.hp = left; this.float(p, `−${n}`, kind === 'fire' ? '#ffac5a' : kind === 'poison' ? '#a8e06a' : kind === 'cold' ? '#a5e0ff' : '#ff7a66'); this.fx.push({ kind: 'burst', x: p.x, y: p.y - 0.6, color: kind === 'fire' ? '#ff9a40' : kind === 'cold' ? '#a5e0ff' : kind === 'radiant' ? '#ffe08a' : kind === 'force' ? '#c890ff' : kind === 'poison' ? '#a8e06a' : chips?.[0] ?? '#d8403c', age: 0, life: 0.35 }); this.heard(hero ? 'hurt' : chips?.[1] ?? 'hit'); if (hero) this.shake = Math.max(this.shake, 0.2); } });
-        line(hero ? 'bad' : 'good', `${who} takes ${n} ${kind} damage.`); if (kind === 'fire' && isObject(id)) this.beat({ time: 0, start: () => { if (this.objects.marked(id.slice(4)).hp) this.hazards.ignite(id.slice(4)); else this.objects.mark(id.slice(4), { burnt: true }); } });
+        line(hero ? 'bad' : 'good', isObject(id) ? this.objects.says(id.slice(4), `takes ${n} ${kind} damage.`, `take ${n} ${kind} damage.`) : `${who} takes ${n} ${kind} damage.`); if (kind === 'fire' && isObject(id)) this.beat({ time: 0, start: () => { if (this.objects.marked(id.slice(4)).hp) this.hazards.ignite(id.slice(4)); else this.objects.mark(id.slice(4), { burnt: true }); } });
       } else if (l === 'healed') {
         if (Number(v) > 0) { hp.set(id, health(id) + Number(v)); this.beat({ time: 0.5, start: () => { const b = this.find(id); if (b) { b.hp = health(id); b.down = false; } this.float(at(id), `+${v}`, '#8df08a'); this.fx.push({ kind: 'ring', x: at(id).x, y: at(id).y, tx: 0.9, color: '#8df08a', age: 0, life: 0.6 }); this.heard('heal'); } }); line('good', `${who} regains ${v} hit points.`); }
       } else if (l === 'died' && isObject(id)) {
-        this.beat({ time: 0.2, start: () => { this.heard('smash'); this.crumble(id.slice(4)); } }); line('good', `${who} breaks apart.`);
+        this.beat({ time: 0.2, start: () => { this.heard('smash'); this.crumble(id.slice(4)); } }); line('good', this.objects.says(id.slice(4), 'breaks apart.', 'break apart.'));
       } else if (l === 'died') {
         this.beat({ time: 0.45, start: () => { const b = this.find(id); if (b) { b.dead = true; b.down = true; } this.heard(hero ? 'fall' : 'die'); } }); line(hero ? 'bad' : 'good', hero ? `${who} is dead.` : this.town.spares(id, far) ? `${who} goes down, out cold.` : `${who} dies.`);
       } else if (l === 'fled') {
@@ -553,7 +555,7 @@ export class Game {
     if ((this.acting && !this.smashing) || this.scene || this.over) return;
     if (this.fighting || this.state.outcome) { this.town.fightTick(dt); this.hazards.tick(); this.bags.tick(); if (this.acting) return; if (this.fighting || this.state.outcome) this.fightTick(dt); return; }
     if (this.talking) { if (this.hiding.now) this.hiding.leave('You step out of hiding.'); this.world.step(dt); return; }
-    this.focus = null; this.town.tick(dt); this.hazards.tick(); this.bags.tick(); this.hiding.tick(dt); this.built.tick(); this.life?.tick(dt); this.world.step(dt, keys); this.smashTick(dt); this.story.tick(dt);
+    this.focus = null; this.town.tick(dt); this.hazards.tick(); this.bags.tick(); this.hiding.tick(dt); this.manners.tick(dt); this.built.tick(); this.life?.tick(dt); this.world.step(dt, keys); this.smashTick(dt); this.story.tick(dt);
     for (const f of this.fx) if (f.kind === 'bubble' && !f.got) { const n = this.world.npcs.find(n => n.id === f.look); if (n && this.hears(n) >= 1) { f.got = true; this.say('say', f.text!, n.name); } }
     if ((this.clock += dt) >= 6) { this.clock -= 6; const a = this.party.find(b => !b.down); if (a && !this.fighting) { const r = apply(this.state, { type: 'wait', actor: a.id, seconds: 6 }); if (r.ok) { this.state = r.state; for (const b of this.party) this.show(b, this.state.creatures[b.id]); } } }
   }

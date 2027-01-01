@@ -71,6 +71,8 @@ To answer somebody in a conversation, use the `say` deed with the person the `in
 - `tip`: knocks something over, and is the one to use when a brazier is kicked or a barrel is pushed over: `{"do":"tip","to":"<brazier id>","text":"36,12"}`. To an object, text a place or `"x,y"` it falls toward. A brazier throws its coals up to three squares that way and goes out, and they find oil close to that spot. A barrel empties itself.
 - `move`: who an object, to a place or `"x,y"`. Only missing floor and people stop it. `throw`: who a person or hero, text an object, to a place or somebody. Whoever stands there makes a Dexterity save against n, 12 if left out, or takes a hit.
 - `open`, `close`: to an object. `put`: text one or more things with commas, to an object that opens, or to a place to lay them on the floor. Anything can be put somewhere, also things the game has never heard of. `take`: to an object, text the thing. Without text it is everything.
+- `mood`: n from 0 to 9, how angry people are about their things. 0 settles it, from 3 somebody warns, from 5 somebody runs for the wardens. `own`: to an object, who it belongs to: a person, `party` or `nobody`.
+- `wardens`: somebody sends for them, text what the heroes did, such as `broke the best barrel`. To `off` sends them home. `quiet`: text `on`, and people do nothing by themselves about things and fires, so you play it all. `off` gives it back to them.
 - `drop`: who a hero, whose hands are empty from then on. `reveal`: who finds the party where it hides.
 - `find`: text, something the heroes now carry. `lose`: who, text, n.
 - `command`: text, one of the short admin commands.
@@ -87,6 +89,8 @@ Nothing is written for one barrel in particular. Armour class comes from the mat
 Barrels, crates, chests, sacks, shelves and the like open. `inside` lists what is in them: you see it always, the heroes once it is `open`. What breaks or is thrown scatters what was in it. Small things on the floor are objects too. `carrying` in the state says which hero has what in both hands. Anything with `opens` can be searched, so decide what is in it before they look, or add it with `put` when they do. In the adventure's own rooms a container is empty unless the adventure says otherwise.
 
 `hidden` in the state means the party is out of sight: `at` which object, `inside` or behind it, and `scores` with everybody's Stealth. Somebody who searches must beat the middle one: half the group carries the other half, as in any group check. People who walk round to where they can see find them without a roll. Wardens look around, leave when they find nobody, and come back.
+
+People mind their things. Whoever can see or hear it notices when the heroes take, pour out, break or burn something that isn't theirs, and says so. `manners` in the state holds `anger`, what was `seen`, the `loot` they know about, what the heroes took in `secret`, what is `missed` without a culprit, and `owners` you set yourself. Anger fades by one in three minutes, and helping or putting things back lowers it. At 3 the owner warns them and won't bargain until they apologise. After that warning, 5 brings the wardens, who take money, the loot or a good excuse. Nobody minds what you do with a deed. `people` events say who saw what, and which `step` they took: `remark`, `warning`, `wardens` or `none`. When something burns, the brave fetch water or ale and the timid keep back. Somebody mops up old puddles.
 
 In a fight, opening, taking and putting away share one free interaction a turn. The next one takes the action.
 

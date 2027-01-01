@@ -58,7 +58,7 @@ describe('containers',()=>{
   })
   it('spill their contents when they break, and fire leaves only what cannot burn',()=>{
     const [a,c]=make(['crate',9,8,'Coil of rope, Iron key'],['crate',12,8,'Coil of rope, Iron key'])
-    t.game.wreck(a);expect(loose().map(o=>o.loose).sort()).toEqual(['Coil of rope','Iron key'])
+    empty();t.game.wreck(a);expect(loose().map(o=>o.loose).sort()).toEqual(['Coil of rope','Iron key'])
     t.game.hazards.ignite(c);run(200,()=>item(c).broken);expect(loose().map(o=>o.loose).sort()).toEqual(['Coil of rope','Iron key','Iron key'])
   })
   it('stay as they were through a save, and cost nothing until touched',()=>{

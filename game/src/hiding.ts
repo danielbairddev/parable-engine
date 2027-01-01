@@ -23,7 +23,7 @@ export class Hiding {
   /** The Stealth somebody has to beat to find them: at least half the party does as well as this. */
   get score() { const l = Object.values(this.now?.scores ?? {}).sort((a, b) => b - a); return l[Math.ceil(l.length / 2) - 1] ?? 0; }
   /** Whether somebody awake looks this way with nothing in between. They see what is up to 60 degrees to either side, and whoever stands right next to them. */
-  private looks(n: Npc, p: Pt, behind?: Item) { const g = this.game, way = AHEAD[n.dir], dx = p.x - n.x, dy = p.y - n.y; if (n.down || g.roomAt(n) !== g.roomAt(p)) return false; return (dist(n, p) < 1.2 || dx * way.x + dy * way.y > dist(n, p) / 2) && clearLine(g.state.board, n.x, n.y, p.x, p.y) && !(behind && through(behind.squares, n, p)); }
+  looks(n: Npc, p: Pt, behind?: Item) { const g = this.game, way = AHEAD[n.dir], dx = p.x - n.x, dy = p.y - n.y; if (n.down || g.roomAt(n) !== g.roomAt(p)) return false; return (dist(n, p) < 1.2 || dx * way.x + dy * way.y > dist(n, p) / 2) && clearLine(g.state.board, n.x, n.y, p.x, p.y) && !(behind && through(behind.squares, n, p)); }
   private watcher(p: Pt, behind?: Item) { return this.game.world.npcs.find(n => this.looks(n, p, behind)); }
 
   /** Why this is no place to hide, or null. */
