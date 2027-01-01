@@ -1,0 +1,109 @@
+{
+ "id": "roadside_inn",
+ "name": "The roadside inn",
+ "kind": "road",
+ "about": "A lone inn at a crossroads, and a guest who never leaves",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The roadside inn",
+   "kind": "road",
+   "about": "A crooked signpost, a horse trough, and one lit window. The smell of onions comes a long way to meet you.",
+   "roads": [
+    {
+     "side": "e",
+     "to": "The crossroads",
+     "kind": "road",
+     "about": "Four roads, and a gallows nobody uses."
+    },
+    {
+     "side": "s",
+     "to": "The marsh",
+     "kind": "forest"
+    }
+   ],
+   "houses": [
+    {
+     "id": "inn",
+     "name": "The Last Candle Inn",
+     "about": "Every table has a candle. One corner table has a guest, and no chair facing it."
+    },
+    {
+     "id": "stable",
+     "name": "The stable",
+     "about": "Warm straw, and one horse that is far too good for this place."
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_host",
+   "name": "Hanne",
+   "look": "worker_b",
+   "role": "the innkeeper, cheerful by decision",
+   "hello": "Beds are upstairs, stew is on the fire, and the gentleman in the corner is none of our business.",
+   "room": "@_inn",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_guest",
+   "name": "The guest in the corner",
+   "look": "pedlar",
+   "role": "a traveller who has waited eleven years for a letter",
+   "hello": "Has it come? No. No, of course. Tomorrow, then.",
+   "room": "@_inn",
+   "x": 7,
+   "y": 5
+  },
+  {
+   "make": "person",
+   "id": "@_groom",
+   "name": "Tam",
+   "look": "farmer",
+   "role": "a stable hand who talks mostly to horses",
+   "hello": "She likes you. She does not like most.",
+   "room": "@_stable",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "thing",
+   "id": "@_letter",
+   "label": "A loose brick by the fire",
+   "item": "brick_wall",
+   "room": "@_inn",
+   "x": 5,
+   "y": 1,
+   "about": "One brick has no mortar around it.",
+   "options": [
+    {
+     "label": "Pull it out",
+     "stat": "sleightOfHand",
+     "dc": 11,
+     "win": "Behind it lies a sealed letter, eleven years old. Somebody never delivered it.",
+     "lose": "It scrapes, and the whole room turns to look at you.",
+     "then": [
+      {
+       "do": "find",
+       "text": "a sealed letter, eleven years old"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "make": "prop",
+   "item": "horse_trough",
+   "label": "Horse trough",
+   "room": "@",
+   "x": 12,
+   "y": 10,
+   "about": "Clear water with a leaf in it.",
+   "of": "stone",
+   "holds": "water"
+  }
+ ]
+}

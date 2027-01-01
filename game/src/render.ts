@@ -2,10 +2,13 @@
 import { levelOf } from './build';
 import { audible } from './chatter';
 import atlas from '../../art/game/atlas.json';
-import { canvasOf, figure, gallery, pending, sheets, sprites, tile, walking } from './art';
+import { desk } from './client';
+import { building, EAVES } from './outdoors';
+import { canvasOf, country, figure, gallery, pending, sheets, sprites, tile, walking, lay, painted, woods } from './art';
+import { paint, turf, type Ground } from './ground';
 import type { Body, Game } from './game';
 import { footing, keyOf, kindOf, type Item as Thingy } from './objects';
-import type { Prop } from './place';
+import type { LandMark, Mark, Prop } from './place';
 import { flicker, Lighting, PER_TILE, type Face } from './light';
 import type { Pt, Unit } from './world';
 
@@ -36,12 +39,12 @@ export class View {
   constructor(private canvas: HTMLCanvasElement, private over: HTMLCanvasElement, private game: Game) {
     this.g = canvas.getContext('2d')!; this.top = over.getContext('2d')!; const map = game.story.map;
     this.lighting = new Lighting(map, () => game.state.board); [this.lit, this.lg] = canvasOf(this.lighting.w, this.lighting.h); this.litData = this.lg.createImageData(this.lighting.w, this.lighting.h);
-    this.ground = this.paintGround(); this.findWalls(); this.resize(); this.reload(); this.built = game.built.version;
+    this.ground = canvasOf(1, 1)[0]; this.findWalls(); this.resize(); this.reload(); this.built = game.built.version;
   }
   /** The dungeon master changed the map: draw it again, and keep what the party has seen. */
   private remap() {
     const game = this.game, map = game.story.map, old = this.lighting; this.built = game.built.version; this.lighting = new Lighting(map, () => game.state.board); this.lighting.known.set(old.known.subarray(0, this.lighting.known.length)); this.lighting.fog.set(old.fog.subarray(0, this.lighting.fog.length));
-    [this.lit, this.lg] = canvasOf(this.lighting.w, this.lighting.h); this.litData = this.lg.createImageData(this.lighting.w, this.lighting.h); const tall = new Map(this.runs.map(r => [`${r.x0},${r.y},${r.front}`, r.t])); this.runs = []; this.sides = []; this.levels.clear(); this.heaps.clear(); for (const k of this.pixels.keys()) if (typeof k !== 'string') this.pixels.delete(k); this.ground = this.paintGround(); this.findWalls(); for (const r of this.runs) r.t = tall.get(`${r.x0},${r.y},${r.front}`) ?? r.t;
+    [this.lit, this.lg] = canvasOf(this.lighting.w, this.lighting.h); this.litData = this.lg.createImageData(this.lighting.w, this.lighting.h); const tall = new Map(this.runs.map(r => [`${r.x0},${r.y},${r.front}`, r.t])); this.runs = []; this.sides = []; this.levels.clear(); this.heaps.clear(); for (const k of this.pixels.keys()) if (typeof k !== 'string') this.pixels.delete(k); this.paved = ''; this.findWalls(); for (const r of this.runs) r.t = tall.get(`${r.x0},${r.y},${r.front}`) ?? r.t;
   }
   /** Sizes at which every art pixel covers a whole number of screen pixels. */
   private get notch() { return devicePixelRatio >= 2 ? 0.5 : 1; }
@@ -129,15 +132,23 @@ export class View {
     if (!e) { e = { x0: m.w, y0: m.h, x1: 0, y1: 0 }; for (let i = 0; i < m.rooms.length; i++) { const r = m.rooms[i]; if (!r || levelOf(m, r) !== up) continue; const x = i % m.w, y = Math.floor(i / m.w); e.x0 = Math.min(e.x0, x); e.x1 = Math.max(e.x1, x + 1); e.y0 = Math.min(e.y0, y); e.y1 = Math.max(e.y1, y + 1); } this.levels.set(up, e); }
     return e;
   }
-  private paintGround() {
-    const m = this.game.story.map, [c, g] = canvasOf(m.w * T, m.h * T); g.fillStyle = VOID; g.fillRect(0, 0, c.width, c.height);
-    m.floors.forEach((name, i) => {
-      if (!name) return; const grass = name.startsWith('grass:'); if (grass) name = name.slice(6); const x = i % m.w, y = Math.floor(i / m.w), s = sprites[name];
+  /** The ground of a place outdoors, with so many squares more on each side, where whatever lies along the edge goes on. */
+  private terrain(l: LandMark, more: number) {
+    const m = this.game.story.map, lie = (x: number, y: number): Ground | null => { x = Math.max(l.x, Math.min(l.x + l.w - 1, x)); y = Math.max(l.y, Math.min(l.y + l.h - 1, y)); if (!m.lands?.[this.room(x, y) ?? '']) return null; const f = m.floors[y * m.w + x] ?? ''; return f === 'paved' || f === 'crops' ? f : f.startsWith('grass:') ? 'grass' : 'road'; };
+    const w = l.w + more * 2, h = l.h + more * 2, [c, g] = canvasOf(w * T, h * T); g.putImageData(new ImageData(paint(l.x - more, l.y - more, w, h, lie, lay), w * T, h * T), 0, 0); return c;
+  }
+  /** Only the floor the party is on gets painted, so the world can grow without end. */
+  private paved = ''; private low = 0;
+  private paintGround(y0: number, y1: number) {
+    const m = this.game.story.map, [c, g] = canvasOf(m.w * T, (y1 - y0) * T); this.low = y0; g.translate(0, -y0 * T); g.fillStyle = VOID; g.fillRect(0, y0 * T, c.width, c.height);
+    for (let i = y0 * m.w; i < y1 * m.w; i++) { const floor = m.floors[i];
+      if (!floor || m.lands?.[m.rooms[i] ?? '']) continue; const x = i % m.w, y = Math.floor(i / m.w), { grass, tile: name } = turf(floor), s = sprites[name];
+      if (grass) { const [bit, b] = canvasOf(T, T); b.putImageData(new ImageData(paint(x, y, 1, 1, () => 'grass', lay), T, T), 0, 0); g.drawImage(bit, x * T, y * T); continue; }
       if (s) g.drawImage(sheets[s.sheet], s.x, s.y, T, T, x * T, y * T, T, T); else { const b = tiles[name]; g.drawImage(sheets[b.sheet], b.x + (x % 4) * T, b.y + (y % 4) * T, T, T, x * T, y * T, T, T); }
-      if (grass) { g.fillStyle = 'rgba(62,96,44,.82)'; g.fillRect(x * T, y * T, T, T); for (let k = 0; k < 16; k++) { const n = (x * 73 + y * 151 + k * 37) * 2654435761 >>> 0; g.fillStyle = ['#4f7a34', '#5f8d3e', '#2f5226', '#6d9a48'][n % 4]; g.fillRect(x * T + (n >>> 4) % (T - 1), y * T + (n >>> 12) % (T - 2), 1, 2 + (n >>> 20) % 2); } }
-    });
+    }
+    for (const l of Object.values(m.lands ?? {})) if (l.y < y1 && l.y + l.h > y0) g.drawImage(this.terrain(l, 0), l.x * T, l.y * T);
     // Soft shadows where the floor meets a wall.
-    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) { const r = this.room(x, y); if (!r) continue; g.fillStyle = 'rgba(14,12,26,.26)';
+    for (let y = y0; y < y1; y++) for (let x = 0; x < m.w; x++) { const r = this.room(x, y); if (!r || m.lands?.[r]) continue; g.fillStyle = 'rgba(14,12,26,.26)';
       if (this.room(x, y - 1) !== r) { g.fillRect(x * T, y * T, T, 6); g.fillRect(x * T, y * T, T, 3); } if (this.room(x - 1, y) !== r) g.fillRect(x * T, y * T, 6, T); if (this.room(x + 1, y) !== r) g.fillRect(x * T + T - 6, y * T, 6, T); }
     return c;
   }
@@ -175,44 +186,58 @@ export class View {
     else { g.fillStyle = mid; g.fillRect(x + 1, y, w - 2, h); g.fillStyle = hi; g.fillRect(x + 1, y, 1, h); g.fillStyle = low; g.fillRect(x + w - 2, y, 1, h); const o = (Math.round(this.atY) % 12 + 12) % 12; for (let k = y + (12 - ((y + o) % 12)) % 12; k < y + h; k += 12) g.fillRect(x + 1, k, w - 2, 1); }
   }
 
+  /** How far each roof is lifted: 0 closed, 1 away. */
+  private lifted = new Map<string, number>();
+  /** Houses in town keep their roofs on until somebody goes in. */
+  private roofs(items: Item[], faces: Face[], dt: number) {
+    const game = this.game, houses = game.story.map.houses; if (!houses) return; const [lo, hi] = this.lighting.span, inside = new Set(game.party.map(b => game.roomAt(b))); inside.add(game.room);
+    for (const [id, m] of Object.entries(houses)) {
+      if (m.y > hi || m.y + m.h < lo) { this.lifted.delete(id); continue; } const was = this.lifted.get(id) ?? (inside.has(id) ? 1 : 0), now = Math.max(0, Math.min(1, was + Math.max(-dt * 5, Math.min(dt * 5, (inside.has(id) ? 1 : 0) - was)))); this.lifted.set(id, now); if (now >= 1) continue;
+      const low = m.y + m.h, edge = /(\d+),(\d+)/.exec(m.door)!, off = m.face === 'n' || m.face === 's' ? Number(edge[1]) - m.x : Number(edge[2]) - m.y; if (now < 0.5) for (let x = m.x; x < m.x + m.w; x++) faces.push({ x0: x, x1: x + 1, line: low, height: m.h + 0.4 });
+      items.push({ y: low - 0.02, draw: () => { const g = this.g, pic = building(m, off, painted, gallery.version); g.globalAlpha = 1 - now; g.drawImage(pic, m.x * T - this.at - EAVES, m.y * T - this.atY - EAVES);
+        if (m.face === 's') { const e = game.state.board.edges![m.door], open = e?.kind === 'door' && e.open, art = open ? 'door_front_open' : this.hung('door_front', m.door), x = (m.x + off + 0.5) * T; this.sprite(art, x, low * T - 1, { alpha: 1 - now }); if (!now) this.note(`door:${m.door}`, art, x, low * T - 1); } g.globalAlpha = 1; } });
+    }
+  }
+  private roofed(room: string | null) { const m: Mark | undefined = this.game.story.map.houses?.[room ?? '']; return !!m && (this.lifted.get(room!) ?? 0) <= 0; }
+
   private walls(items: Item[], faces: Face[], dt: number) {
     const game = this.game, L = game.leader, home = game.room, g = this.g, crowd = game.bodies.filter(b => this.seen(b)), people: Pt[] = [...crowd, ...game.world.npcs.filter(n => game.roomAt(n) === home)];
-    const tallAt = new Map<string, number>(), hang = new Map<Run, Prop[]>();
-    for (const r of this.runs) {
+    const houses = game.story.map.houses ?? {}, tallAt = new Map<string, number>(), hang = new Map<Run, Prop[]>();
+    const [lo, hi] = this.lighting.span; for (const r of this.runs) { if (r.y < lo || r.y > hi) continue; if (this.roofed(r.front) || this.roofed(r.behind)) { r.t = 0; continue; }
       let want = 1;
       if (!r.front) want = 0;
       else if (r.behind) {
         let known = false; for (let x = r.x0; x < r.x1; x++) known ||= this.knows(x, r.y);
         const near = (p: Pt) => p.x > r.x0 - 0.5 && p.x < r.x1 + 0.5 && p.y < r.y && p.y > r.y - 3.2;
         let mine = false; for (let y = r.y - 3; y < r.y && !mine; y++) for (let x = r.x0; x < r.x1; x++) if (home && home !== r.front && this.room(x, y) === home) { mine = true; break; }
-        if (!known || mine || people.some(near) || (L.y < r.y && home !== r.front && near(L))) want = 0;
+        if (!known || mine || houses[r.behind] || people.some(near) || (L.y < r.y && home !== r.front && near(L))) want = 0;
       }
       r.t += Math.max(-dt * 5, Math.min(dt * 5, want - r.t));
       for (let x = r.x0; x <= r.x1; x++) { const k = `${x},${r.y}`; tallAt.set(k, Math.max(tallAt.get(k) ?? 0, r.t)); }
       if (r.t > 0.05 && r.front) for (let x = r.x0; x < r.x1; x++) if (this.knows(x, r.y)) faces.push({ x0: x, x1: x + 1, line: r.y, height: (r.t * TALL + CAP) / T });
     }
     for (const p of game.story.props()) if (p.wall) { const line = Math.ceil(p.y - 0.001), x = Math.floor(p.x), r = this.runs.find(r => r.y === line && x >= r.x0 && x < r.x1); if (r) hang.set(r, [...(hang.get(r) ?? []), p]); }
-    const known = (r: Run, x: number) => this.knows(x, r.y) || this.knows(x, r.y - 1);
-    for (const r of this.runs) items.push({ y: r.y, draw: () => {
-      const line = r.y * T - this.atY, h = Math.round(r.t * TALL), wall = tiles[game.story.map.wall?.(r.front ?? '', r.x0) ?? 'wall'];
+    const lands = game.story.map.lands ?? {}, under = (room: string | null) => !!room && game.story.map.walls?.[room] === 'open', known = (r: Run, x: number) => this.knows(x, r.y) || this.knows(x, r.y - 1);
+    for (const r of this.runs) if (r.y >= lo && r.y <= hi && !(r.behind && !r.front && lands[r.behind]) && !this.roofed(r.front) && !this.roofed(r.behind)) items.push({ y: r.y, draw: () => {
+      const line = r.y * T - this.atY, h = Math.round(r.t * TALL), look = game.story.map.walls?.[r.front ?? ''] ?? 'wall', open = (look === 'open' || look === 'woods') && !r.behind, wall = tiles[look] ?? tiles.wall, fence = !r.front && under(r.behind);
       for (let x = r.x0; x < r.x1; x++) {
         if (!known(r, x)) continue; const X = x * T - this.at, edge = r.skip.has(x);
-        if (h) { g.drawImage(sheets[wall.sheet], wall.x + (x % 4) * T, wall.y, T, h, X, line - h, T, h); g.fillStyle = 'rgba(14,12,26,.3)'; g.fillRect(X, line - 3, T, 3); }
-        if (!edge || h) this.cap(X, h ? line - h - CAP : line - 4, T, h ? CAP : 8, 'x');
+        if (h && open) g.drawImage(look === 'woods' ? woods() : country(!lands[r.front!]), (x % 4) * T, 0, T, h, X, line - h, T, h); else if (h) { g.drawImage(sheets[wall.sheet], wall.x + (x % 4) * T, wall.y, T, h, X, line - h, T, h); g.fillStyle = 'rgba(14,12,26,.3)'; g.fillRect(X, line - 3, T, 3); }
+        if (!(open && h) && (!edge || h)) this.cap(X, h ? line - h - CAP : line - 4, T, h ? CAP : 8, 'x', fence);
         const key = `h:${x},${r.y}`; if (r.door === key) { const e = game.state.board.edges![key], open = e.kind === 'door' && e.open;
           if (r.t > 0.6) { const pic = open ? 'door_front_open' : this.hung('door_front', key); this.sprite(pic, (x + 0.5) * T, r.y * T - 1); this.note(`door:${key}`, pic, (x + 0.5) * T, r.y * T - 1); } else if (open) { g.fillStyle = '#151019'; g.fillRect(X + 3, line - 4, T - 6, 8); } else this.sprite('door_low_closed', (x + 0.5) * T, r.y * T + 3); if (r.t <= 0.6) this.note(`door:${key}`, 'door_low_closed', (x + 0.5) * T, r.y * T + 3); }
       }
       if (r.t > 0.85) for (const p of hang.get(r) ?? []) if (known(r, Math.floor(p.x))) this.object(p);
     } });
-    for (const s of this.sides) {
+    for (const s of this.sides) { const west = this.room(s.west, s.y), east = this.room(s.east, s.y); if (s.y < lo || s.y > hi || lands[west ?? ''] && !east || lands[east ?? ''] && !west || this.roofed(west) || this.roofed(east)) continue;
       if (!this.knows(s.west, s.y) && !this.knows(s.east, s.y)) continue;
-      const up = Math.round((tallAt.get(`${s.x},${s.y}`) ?? 0) * TALL);
+      const a = this.room(s.west, s.y), b = this.room(s.east, s.y), fence = !a && under(b) || !b && under(a), up = fence ? 0 : Math.round((tallAt.get(`${s.x},${s.y}`) ?? 0) * TALL);
       items.push({ y: s.y + 0.01, draw: () => {
         const X = s.x * T - this.at - 4, Y = s.y * T - this.atY, from = up ? Y - up - CAP : Y - 4;
         if (s.door) { const e = game.state.board.edges![s.door], open = e.kind === 'door' && e.open;
           if (up) this.cap(X, from, 8, Y - from, 'y'); this.cap(X, Y - 2, 8, 4, 'y'); this.cap(X, Y + T - 2, 8, 4, 'y');
           const pic = open ? 'door_side_open' : this.hung('door_side', s.door), low = (s.y + 1) * T - (open ? 1 : 0); this.sprite(pic, s.x * T, low); this.note(`door:${s.door}`, pic, s.x * T, low);
-        } else { const start = up || !this.sides.some(o => o.x === s.x && o.y === s.y - 1) ? from : Y; this.cap(X, start, 8, Y + T + (this.sides.some(o => o.x === s.x && o.y === s.y + 1) ? 0 : 4) - start, 'y'); }
+        } else { const start = up || !this.sides.some(o => o.x === s.x && o.y === s.y - 1) ? from : Y; this.cap(X, start, 8, Y + T + (this.sides.some(o => o.x === s.x && o.y === s.y + 1) ? 0 : 4) - start, 'y', fence); }
       } });
     }
   }
@@ -238,7 +263,7 @@ export class View {
     if (this.built !== this.game.built.version) this.remap();
     if (this.pictures !== gallery.version) { this.pictures = gallery.version; this.pixels.clear(); this.heaps.clear(); }
     const game = this.game, map = game.story.map, g = this.g, L = game.leader, focus = (game.focus && game.fighting ? game.find(game.focus) : null) ?? L; this.clock = time; const foot = this.foot / this.scale;
-    const e = this.level(this.room(Math.floor(focus.x), Math.floor(focus.y))), fit = (at: number, size: number, lo: number, hi: number) => hi - lo <= size ? (lo + hi - size) / 2 : Math.max(lo, Math.min(hi - size, at));
+    const here = this.room(Math.floor(focus.x), Math.floor(focus.y)), e = this.level(here), land = map.lands?.[here ?? ''] ?? map.lands?.[map.houses?.[here ?? '']?.land ?? '']; this.lighting.span = [Math.max(0, e.y0 - 4), Math.min(map.h, e.y1 + 3)]; const floor = `${this.built}:${this.lighting.span}`; if (floor !== this.paved) { this.paved = floor; this.ground = this.paintGround(...this.lighting.span); } const fit = (at: number, size: number, lo: number, hi: number) => hi - lo <= size ? (lo + hi - size) / 2 : Math.max(lo, Math.min(hi - size, at));
     const tx = fit(focus.x * T - this.vw / 2, this.vw, e.x0 * T - 130, e.x1 * T + 130), ty = fit(focus.y * T - (this.vh - foot * 0.6) / 2 - 6, this.vh, e.y0 * T - 105, e.y1 * T + Math.max(62, foot + 14));
     // Somebody else's turn, or another leader, brings the camera back.
     const who = `${game.fighting}${focus.id}`; if (who !== this.lastFocus) { this.lastFocus = who; this.free = null; }
@@ -251,25 +276,38 @@ export class View {
     for (const f of this.fires) if (lamps.length < 10 && !lamps.some(l => Math.hypot(l.x - f.x - 0.5, l.y - f.y - 0.5) < 2.5)) lamps.push({ x: f.x + 0.5, y: f.y + 0.5, radius: 4 });
     if (this.lighting.look(eyes.length ? eyes : game.party.map(b => ({ x: b.x, y: b.y, dark: 1 })), lamps, !!game.flags.everything)) game.known = Array.from(this.lighting.known.keys()).filter(i => this.lighting.known[i]);
 
-    g.imageSmoothingEnabled = false; g.fillStyle = '#000'; g.fillRect(0, 0, this.vw, this.vh); g.drawImage(this.ground, -this.at, -this.atY);
+    g.imageSmoothingEnabled = false; g.fillStyle = '#000'; g.fillRect(0, 0, this.vw, this.vh); g.drawImage(this.ground, -this.at, this.low * T - this.atY);
     for (const p of game.story.marks()) { g.strokeStyle = 'rgba(255,222,110,.55)'; g.strokeRect(p.x * T - this.at + 1.5, p.y * T - this.atY + 1.5, T - 3, T - 3); }
     this.pools(); this.drawn = []; const items: Item[] = [], faces: Face[] = [], props = game.story.props(); this.seats = props.filter(p => p.seat); for (const p of props) tile(p.sprite, p.flat, p.on?.length);
     for (const p of props) if (p.flat && this.knows(Math.floor(p.x), Math.floor(p.y - 0.05))) this.object(p);
     for (const p of props) if (p.cracked && this.knows(footing(p).x, footing(p).y)) this.sprite('shards_0', p.x * T, (footing(p).y + 0.75) * T);
     for (const [i, c] of ((game.flags.corpses as { sprite: string; x: number; y: number; big?: boolean; person?: boolean }[] | undefined) ?? []).entries()) if (this.knows(Math.floor(c.x), Math.floor(c.y)) && (figure(c.sprite.replace(/_(up|down|left|right)$/, '')), true)) items.push({ y: c.y - 0.6, draw: () => { this.shadow(c.x * T, c.y * T + (c.big ? 12 : 5), c.big ? 18 : 9); this.sprite(c.sprite, c.x * T, c.y * T + (c.big ? 6 : -1), { turn: c.person ? Math.PI / 2 : Math.PI, alpha: 0.8 }); this.note(`corpse@${i}`, c.sprite, c.x * T, c.y * T + sprites[c.sprite].size[1] / 2); } });
-    this.walls(items, faces, dt);
-    for (const p of props) if (!p.flat && !p.wall && !p.hidden && this.knows(Math.floor(Math.min(p.x, map.w - 1)), Math.floor(p.y - 0.05)))
+    this.roofs(items, faces, dt); this.walls(items, faces, dt);
+    for (const p of props) if (!p.flat && !p.wall && !p.hidden && !this.roofed(this.room(Math.floor(p.x), Math.floor(p.y - 0.05))) && this.knows(Math.floor(Math.min(p.x, map.w - 1)), Math.floor(p.y - 0.05)))
       items.push({ y: p.seat ? Math.floor(p.y - 0.05) : p.y - 0.12, draw: () => { if (p.shadow !== false) this.shadow(p.x * T, p.y * T, sprites[p.sprite].size[0] * 0.47); this.object(p); } });
     for (const b of game.bodies) if (this.seen(b)) this.unit(b, items);
     for (const n of game.world.npcs) if (this.lighting.visible(n.x, n.y)) this.unit(n, items);
     items.sort((a, b) => a.y - b.y).forEach(i => i.draw());
 
-    this.lighting.paint(this.litData.data, time, dt, faces); this.lg.putImageData(this.litData, 0, 0);
+    this.lighting.paint(this.litData.data, time, dt, faces); this.lg.putImageData(this.litData, 0, 0, 0, this.lighting.span[0] * PER_TILE, this.lighting.w, (this.lighting.span[1] - this.lighting.span[0]) * PER_TILE);
     g.globalCompositeOperation = 'multiply'; g.imageSmoothingEnabled = true; g.drawImage(this.lit, -this.at, -this.atY, this.lit.width * T / PER_TILE, this.lit.height * T / PER_TILE);
-    g.globalCompositeOperation = 'lighter'; this.glows(time, o); g.globalCompositeOperation = 'source-over'; g.imageSmoothingEnabled = false;
+    g.globalCompositeOperation = 'source-over'; if (land) { g.imageSmoothingEnabled = false; this.haze(land, time); } g.globalCompositeOperation = 'lighter'; this.glows(time, o); g.globalCompositeOperation = 'source-over'; g.imageSmoothingEnabled = false;
     this.zones(time); this.marks(o, time); this.effects(time); this.writing(o);
   }
 
+  private rim = new Map<string, HTMLCanvasElement>();
+  /** Around a place under the open sky the country goes on a little, and then fades into haze. Mist lies where a road leads somewhere nobody has written yet. */
+  private haze(l: LandMark, time: number) {
+    const g = this.g, m = this.game.story.map, B = 7, sky = '#c3dce6', far = '#aebfc0', X = l.x * T - this.at, Y = l.y * T - this.atY, W = l.w * T, H = l.h * T, top = Y - TALL, key = `${this.built}:${l.x},${l.y}`;
+    let c = this.rim.get(key); if (!c) { this.rim.clear(); const [made, q] = canvasOf((l.w + B * 2) * T, (l.h + B) * T); c = made; q.drawImage(this.terrain(l, B), 0, -B * T);
+      const fade = (x0: number, y0: number, x1: number, y1: number, x: number, y: number, w: number, h: number) => { const f = q.createLinearGradient(x0, y0, x1, y1); f.addColorStop(0, 'rgba(174,191,192,0)'); f.addColorStop(0.75, far); f.addColorStop(1, far); q.fillStyle = f; q.fillRect(x, y, w, h); }, b = B * T;
+      fade(b, 0, 0, 0, 0, 0, b, c.height); fade(b + W, 0, b * 2 + W, 0, b + W, 0, b, c.height); fade(0, H, 0, H + b, 0, H, c.width, b); this.rim.set(key, c); }
+    const b = B * T, part = (sx: number, sy: number, w: number, h: number) => g.drawImage(c!, sx, sy, w, h, X - b + sx, Y + sy, w, h); part(0, 0, b, H + b); part(b + W, 0, b, H + b); part(b, H, W, b);
+    // Beyond that there is only sky above, and haze on the other sides.
+    g.fillStyle = far; g.fillRect(0, Y + H + b, this.vw, this.vh); g.fillRect(0, Y, X - b, this.vh); g.fillRect(X + W + b, Y, this.vw, this.vh); g.fillStyle = sky; g.fillRect(0, 0, this.vw, top); const view = m.walls?.[this.room(l.x, l.y) ?? ''] === 'woods' ? woods() : country(false);
+    for (let x = X - T; x > -T; x -= T) g.drawImage(view, ((Math.round((x + this.at) / T) % 4 + 4) % 4) * T, 0, T, TALL, x, top, T, TALL); for (let x = X + W; x < this.vw; x += T) g.drawImage(view, (Math.round((x + this.at) / T) % 4) * T, 0, T, TALL, x, top, T, TALL);
+    for (const w of l.roads) if (!w.open) for (const p of w.at) for (let k = 0; k < 7; k++) { const [dx, dy] = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[w.side], along = k * 0.45 - 0.9, sway = Math.sin(time * 0.6 + k * 1.7 + p.x + p.y) * 7, r = 15 + Math.sin(time * 0.9 + k * 2.3 + p.y) * 3, a = (p.x + 0.5 + dx * along) * T - this.at + (dy ? sway : 0), q = (p.y + 0.5 + dy * along) * T - this.atY + (dx ? sway : 0), f = g.createRadialGradient(a, q, 0, a, q, r); f.addColorStop(0, `rgba(226,236,238,${0.2 + k * 0.05})`); f.addColorStop(1, 'rgba(226,236,238,0)'); g.fillStyle = f; g.fillRect(a - r, q - r, r * 2, r * 2); }
+  }
   private glow(x: number, y: number, r: number, color: string, a: number) { const g = this.g, X = x * T - this.at, Y = y * T - this.atY, q = g.createRadialGradient(X, Y, 0, X, Y, r); q.addColorStop(0, `rgba(${color},${a})`); q.addColorStop(1, `rgba(${color},0)`); g.fillStyle = q; g.fillRect(X - r, Y - r, r * 2, r * 2); }
   private glows(time: number, _: Overlay) {
     const game = this.game, map = game.story.map;
@@ -390,12 +428,22 @@ export class View {
       t.fillStyle = 'rgba(16,14,26,.86)'; t.beginPath(); t.roundRect(x, y, w, h, 3); t.fill(); t.strokeStyle = useful ? '#c9a24a' : '#4c4c62'; t.lineWidth = 1; t.stroke(); t.fillStyle = useful ? '#ffe6a8' : '#dfe3ee'; t.fillText(o.name, p.x, y + 13); this.wear(o, p.x, y + h - 2); }
     for (const n of game.world.npcs) if (this.lighting.visible(n.x, n.y)) { const p = this.toScreen({ x: n.x, y: n.y - 1.5 }); t.lineWidth = 4; t.strokeStyle = 'rgba(12,10,20,.9)'; t.strokeText(n.name, p.x, p.y); t.fillStyle = '#ffe6a8'; t.fillText(n.name, p.x, p.y); }
   }
+  /** A sign at the end of every road: where it goes, and whether somebody is still writing it. */
+  private signs(text: (str: string, x: number, y: number, size: number, color: string, a?: number) => void, time: number) {
+    const game = this.game, map = game.story.map, room = this.room(Math.floor(game.leader.x), Math.floor(game.leader.y)), l = map.lands?.[room ?? '']; if (!l || game.fighting || game.scene) return; const job = desk().job;
+    for (const w of l.roads) { const p = w.at[Math.floor(w.at.length / 2)]; if (!p) continue; const far = Math.hypot(p.x - game.leader.x, p.y - game.leader.y); if (far > 13) continue; const a = Math.min(1, (13 - far) / 4), q = this.toScreen({ x: p.x + 0.5 + (w.side === 'e' ? -1.6 : w.side === 'w' ? 1.6 : 0), y: p.y + (w.side === 'n' ? 1.2 : w.side === 's' ? -0.6 : -1.4) }), busy = job?.road === `road:${room}:${w.side}`, arrow = { n: '↑', s: '↓', e: '→', w: '←' }[w.side];
+      text(`${arrow} ${w.to}`, q.x, q.y, 15, '#ffe6a8', a); if (!w.open) text(busy ? `being written${'.'.repeat(1 + Math.floor(time * 2) % 3)}` : 'in the mist', q.x, q.y + 17, 12, busy ? '#ffd678' : '#dfe9ee', a); }
+  }
   private writing(o: Overlay) {
     const t = this.top, game = this.game, s = this.scale; t.clearRect(0, 0, innerWidth, innerHeight); t.textAlign = 'center'; t.lineJoin = 'round';
     const text = (str: string, x: number, y: number, size: number, color: string, a = 1) => { t.globalAlpha = a; t.font = `700 ${size}px "Trebuchet MS", system-ui, sans-serif`; t.strokeStyle = 'rgba(12,10,20,.9)'; t.lineWidth = 4; t.strokeText(str, x, y); t.fillStyle = color; t.fillText(str, x, y); t.globalAlpha = 1; };
+    this.signs(text, this.clock);
     if (game.fighting) for (const b of game.bodies) { if (b.dead || !this.seen(b) || (b.team === 'party' && b.down)) continue; const p = this.toScreen({ x: b.x, y: b.y + (b.big ? 0.75 : 0.42) }), w = (b.big ? 30 : 18) * s, k = b.hp / b.maxHp; t.fillStyle = 'rgba(12,10,20,.85)'; t.fillRect(p.x - w / 2 - 1, p.y - 1, w + 2, 7); t.fillStyle = b.team === 'party' ? (k > 0.5 ? '#7fce7a' : k > 0.25 ? '#e8b84a' : '#e0604f') : '#d0503f'; t.fillRect(p.x - w / 2, p.y, w * k, 5);
       if (b.conds.includes('Asleep')) text('z z', p.x, p.y - 30 * s, 14, '#d8c0ff'); }
-    if (o.hover && !game.scene) { const n = game.world.personAt(o.hover.x, o.hover.y), b = game.bodyAt(o.hover.x, o.hover.y), th = game.fighting ? undefined : game.thingAt(Math.floor(o.hover.x), Math.floor(o.hover.y));
+    const roof = o.hover && this.room(Math.floor(o.hover.x), Math.floor(o.hover.y));
+    // Nobody can see what is under a roof, but everybody knows whose house it is.
+    if (o.hover && !game.scene && !game.fighting && roof && this.roofed(roof)) { const m = game.story.map.houses![roof], p = this.toScreen({ x: m.x + m.w / 2, y: m.y + m.h - 2.2 }); text(game.story.map.names[roof] ?? 'A house', p.x, p.y, 15, '#ffe6a8'); }
+    else if (o.hover && !game.scene) { const n = game.world.personAt(o.hover.x, o.hover.y), b = game.bodyAt(o.hover.x, o.hover.y), th = game.fighting ? undefined : game.thingAt(Math.floor(o.hover.x), Math.floor(o.hover.y));
       if (b && !b.gone && this.seen(b)) { if (!game.fighting) { const p = this.toScreen({ x: b.x, y: b.y - (b.big ? 1.7 : 1.45) }); text(b.name, p.x, p.y, 14, b.team === 'party' ? '#d8f0ff' : '#ffc0b0'); } }
       else if (n && !game.fighting && this.lighting.visible(n.x, n.y)) { const p = this.toScreen({ x: n.x, y: n.y - 1.5 }); text(n.name, p.x, p.y, 14, '#ffe6a8'); }
       else if (o.object && !o.all && (!th || th.plain)) { const it = this.things.get(o.object), d = this.drawn.find(d => d.id === o.object); if (it && d) { const top = this.top3(d), p = this.toScreen({ x: (d.x + d.w / 2) / T, y: top / T - 0.15 }); text(it.name, p.x, p.y, 14, '#dfe3ee'); this.wear(it, p.x, p.y + 4); } }

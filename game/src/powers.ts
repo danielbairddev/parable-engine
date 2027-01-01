@@ -1,4 +1,4 @@
-import { abilities, distance } from '../../rules-engine/src/index';
+import { abilities, conditions, damages, distance, type Ability } from '../../rules-engine/src/index';
 import type { Admin } from './admin';
 import { actionsFor, alive, dying, itemName, mainAttack, plan, plainly, reach } from './combat';
 import type { Game } from './game';
@@ -37,10 +37,10 @@ export class Powers {
     const thing = things.find(t => t.id.toLowerCase() === want && room !== want || t.label.toLowerCase().replace(/^the /, '') === want || room === want && room === g.room && t.id.toLowerCase() === want || !!at && t.at.some(p => p.x === Number(at[1]) && p.y === Number(at[2]))) ?? things.find(t => !!room && room !== g.room && t.leads === room); if (room && room === g.room && !thing) return `they are in ${m.names[room]} already`;
     if (hero) { const i = g.party.findIndex(b => b.id === hero); if (g.party[i].down) return `${g.party[i].name} is down`; if (g.party[i] !== g.leader) W.setLeader(i); }
     const free = () => m.rooms.flatMap((r, i) => { const p = { x: i % m.w, y: Math.floor(i / m.w) }; return r === room && W.open(p.x, p.y) ? [p] : []; }).sort((p, q) => dist(centre(p.x, p.y), g.leader) - dist(centre(q.x, q.y), g.leader));
-    // Sent into a room, they don't stop on the doorstep once the door is open.
-    const enter = () => { if (!g.scene && !g.fighting && !g.over && g.roomAt(g.leader) !== room) free().slice(0, 6).some(p => W.go(p.x, p.y)); };
+    // Sent into a room, they don't stop on the doorstep once the door is open. The leader goes in far enough for the others to come in too.
+    const enter = () => { if (!g.scene && !g.fighting && !g.over && g.roomAt(g.leader) !== room) { const deep = (p: Pt) => Math.abs(dist(centre(p.x, p.y), g.leader) - 5); free().sort((p, q) => deep(p) - deep(q)).slice(0, 6).some(p => W.go(p.x, p.y)); } };
     if (thing) return g.use(room ? { ...thing, use: () => { thing.use(); enter(); } } : thing) ? null : `there is no way to get to ${thing.label}`;
-    if (room) return free().slice(0, 6).some(p => W.go(p.x, p.y)) ? null : `there is no way to walk to ${m.names[room]} from here. { "do": "command", "text": "go ${room}" } puts them there at once`;
+    if (room) return free().slice(0, 6).some(p => W.go(p.x, p.y)) || g.built.visit(room) ? null : `there is no way to walk to ${m.names[room]} from here. { "do": "command", "text": "go ${room}" } puts them there at once`;
     const o = g.objects.find(to), p = o ? undefined : this.spot(to); if (o) return g.goTo(o, () => {}); if (!p) return `"${to}" is not a place, a room or a thing here`; const s = square(p); return W.go(s.x, s.y) || W.approach(W.beside(s.x, s.y), p, () => {}) ? null : 'there is no way to walk there';
   }
   /** What the player wants a hero to do by the rules: an attack, a spell, a potion, a few steps, the end of the turn. It works as a click does, and walks into reach first. */
@@ -61,6 +61,34 @@ export class Powers {
     const ids = picks.map(t => t!.id), p = plan(s, me, a, ids[0]); if (!p) return `${a.label} can't reach ${ids[0]} this turn. text "move" gets closer. ${can()}`; const cmd = a.make(a.aim === 'darts' ? [0, 1, 2].map(i => ids[i % ids.length]) : [ids[0]]);
     return p.path.length ? send({ type: 'move', actor: me, path: p.path }, cmd) : send(cmd);
   }
+  /** Whoever some words mean, among everybody the rules keep track of: an id, a name, or everybody on one side. */
+  private hit(who: string): string[] | string {
+    const g = this.game, flat = (t: string) => t.toLowerCase().replace(/^the /, '').replace(/[^a-z0-9]/g, ''), all = Object.values(g.state.creatures).filter(c => c.type !== 'object' && !c.dead && (g.fighting || c.type === 'hero')), out: string[] = [];
+    for (const raw of who.split(',')) {
+      const w = flat(raw); if (/^(foes|enemies|party|heroes|all|everybody|everyone)$/.test(w)) { const heroes = /^(party|heroes)$/.test(w); out.push(...all.filter(c => /^(all|every)/.test(w) || (c.team === 'party') === heroes).map(c => c.id)); continue; }
+      const c = all.find(c => flat(c.id) === w) ?? all.find(c => flat(g.name(c.id)) === w) ?? (w.length > 2 ? all.find(c => flat(g.name(c.id)).includes(w)) : undefined); if (!c) return `"${raw.trim()}" is nobody who can be hurt here. There is: ${all.map(c => c.id).join(', ')}`; out.push(c.id);
+    }
+    return [...new Set(out)];
+  }
+  /** Damage by dice, for whatever no rule has a name for. In "to" and n: a saving throw that avoids it, or halves it. */
+  private harm({ who, to, text, n }: Deed): string | null {
+    const g = this.game, ids = this.hit(who); if (typeof ids === 'string') return ids; const m = /(\d+)(?:\s*d\s*(\d+))?(?:\s*([+-])\s*(\d+))?/i.exec(text), of = damages.find(t => text.toLowerCase().includes(t)) ?? (/crush|blunt/i.test(text) ? 'bludgeoning' : /burn|heat/i.test(text) ? 'fire' : /cut/i.test(text) ? 'slashing' : /stab/i.test(text) ? 'piercing' : undefined);
+    if (!m || !of) return `harm needs dice and a kind of damage in "text", like "2d6 bludgeoning". Kinds: ${damages.join(', ')}`; const plus = m[4] ? Number(m[3] + m[4]) : 0, dice = m[2] ? { n: Number(m[1]), sides: Number(m[2]), bonus: Math.max(0, plus) } : { n: 0, sides: 6, bonus: Number(m[1]) };
+    const ability = to ? abilities.find(a => a === to.toLowerCase().slice(0, 3)) : undefined; if (to && !ability) return `"${to}" is no ability. "to" is the saving throw: ${abilities.join(', ')}`; const save = ability ? { ability, dc: n || 12, half: /half/i.test(text) } : undefined;
+    if (dice.n > 40 || dice.sides > 100 || dice.sides < 1) return 'at most 40 dice of 100 sides';
+    for (const id of ids) {
+      if (g.fighting) { const r = g.rule({ type: 'harm', target: id, dice, damage: of, ...(save ? { save } : {}) }); if (typeof r === 'string') return r; continue; }
+      const safe = !!save && g.check(id, save.ability as Ability, save.dc, { save: true }).ok; if (safe && !save!.half) continue; const all = g.roll(dice.n, dice.sides) + dice.bonus; g.hurt(id, safe ? Math.floor(all / 2) : all, of);
+    }
+    return null;
+  }
+  /** Pinned, blinded, knocked down: for some of their own turns. */
+  private afflict({ who, to, text, n }: Deed): string | null {
+    const g = this.game, ids = this.hit(who); if (typeof ids === 'string') return ids; const low = text.toLowerCase(), condition = conditions.find(c => low.includes(c)) ?? (/pin|stuck|trap|tie|net/.test(low) ? 'restrained' : /blind/.test(low) ? 'blinded' : /floor|fall|down/.test(low) ? 'prone' : /scare|afraid|fear/.test(low) ? 'frightened' : /stun|daze/.test(low) ? 'stunned' : undefined);
+    if (!condition) return `"${text}" is no condition. There is: ${conditions.join(', ')}`; if (!g.fighting) return 'conditions are counted in turns, so they only mean something in a fight';
+    for (const id of ids) { const r = g.rule({ type: 'afflict', target: id, condition, turns: to === 'off' ? 0 : Math.max(1, Math.min(100, Math.round(n) || 1)) }); if (typeof r === 'string') return r; }
+    return null;
+  }
   /** Carries out one deed. Returns null if it worked, or why it didn't. */
   run(d: Deed): string | null {
     const g = this.game, T = g.town, n = d.who ? this.person(d.who) : undefined;
@@ -72,6 +100,7 @@ export class Powers {
       case 'leave': if (!n) return `nobody called "${d.who}" is here`; T.flee(n.id); return null;
       case 'enter': return T.summon(d.who) ? null : `"${d.who}" can't come in now`;
       case 'create': { const [name, role, hello] = d.text.split('|').map(s => s.trim()), id = d.who.toLowerCase().replace(/[^a-z0-9_]/g, ''), look = d.to || 'farmer'; if (!id || !name) return 'create needs an id and "Name | who they are | first words"'; return T.create(id, { name: name, role: (role || 'a stranger'), hello: (hello ?? ''), look, }); }
+      case 'harm': return this.harm(d); case 'afflict': return this.afflict(d);
       case 'attack': { const l = d.who.split(',').map(w => this.person(w.trim())).filter(p => !!p); return l.length ? T.turn(l) : `nobody called "${d.who}" is here`; }
       case 'monsters': return this.admin ? this.admin.order('spawn ' + d.to + ' ' + (d.n || 1)) : 'No admin attached';
       case 'zone': {
@@ -109,11 +138,11 @@ export class Powers {
       case 'throw': { const o = g.objects.find(d.text), from = this.person(d.who) ?? g.party.find(b => b.id === d.who), p = this.spot(d.to); if (!from) return `nobody called "${d.who}" is here`; if (!p) return `"${d.to}" is not a place`; if (!o || o.broken || o.edge || o.kind.grime) return `there is no object "${d.text}" to throw here`; g.hands.fly(o.id, from, square(p)); if (!g.fighting) g.later(0, () => this.hurt(p, 0.6, abilities[1], d.n || 12, 1, 'bludgeoning')); return null; }
       case 'note': if (!d.text) return 'note needs text'; g.note(d.text); return null;
       case 'routine': if (!n || !d.text) return 'Expected a resident and script'; this.routine(n.id, d.text); return null;
-      case 'goal': { const l = (g.flags.goals ??= []) as { id: string; text: string; done: boolean }[], id = d.to || d.text, old = l.find(t => t.id === id); if (/^done$/i.test(d.text)) { if (!old) return `there is no goal "${id}"`; old.done = true; } else if (old) old.text = d.text; else if (!d.text) return 'goal needs text'; else l.push({ id, text: d.text, done: false }); g.heard('note'); return null; }
+      case 'goal': { const l = (g.flags.goals ??= []) as { id: string; text: string; done: boolean }[], finished = /^(done|finished|completed?)$/i.test(d.text), word = finished || /^(active|open|new|started?|in progress|ongoing|current|to ?do)$/i.test(d.text), id = d.to || d.text, old = l.find(t => t.id === id || t.text === id); if (finished) { if (!old) return `there is no goal "${id}"`; old.done = true; } else if (word) { if (old) old.done = false; else if (/\s/.test(d.to)) l.push({ id, text: d.to, done: false }); else return `"${d.text}" is not a goal: put what there is to do in text`; } else if (old) old.text = d.text; else if (!d.text) return 'goal needs text'; else l.push({ id, text: d.text, done: false }); g.heard('note'); return null; }
       case 'find': { const t = d.text; if (!t) return 'find needs text'; if (!g.stash.includes(t)) { g.stash.push(t); g.say('good', `Found: ${t}.`); g.heard('good'); } return null; }
       case 'lose': { const l = d.who ? g.party.filter(b => b.id === d.who || b.name.toLowerCase() === d.who.toLowerCase()) : g.party, w = d.text.toLowerCase().trim(); if (!w) return 'lose needs text'; for (const b of l) { const have = g.state.creatures[b.id].inventory, k = Object.keys(have).find(k => have[k] > 0 && (k.toLowerCase() === w || itemName(k).toLowerCase() === w || w.includes(itemName(k).toLowerCase()))); if (!k) continue; const n = Math.max(1, Math.min(have[k], d.n || 1)); g.edit(b.id, x => { if ((x.inventory[k] -= n) <= 0) delete x.inventory[k]; }); g.say('bad', `${b.name} loses ${itemName(k).toLowerCase()}${n > 1 ? ` × ${n}` : ''}.`); return null; } const i = g.stash.findIndex(s => s.toLowerCase().includes(w) || w.includes(s.toLowerCase())); if (i < 0) return `nobody carries "${d.text}"`; g.say('bad', `Lost: ${g.stash[i]}.`); g.stash.splice(i, 1); return null; }
-      case 'build': { const f = d.form ?? {}; if (f.make !== 'person') return g.built.make(f); const p = this.spot(f.room ? '' : `${Number(f.x)},${Number(f.y)}`) ?? g.built.inside(String(f.room), Number(f.x), Number(f.y)), look = String(f.look ?? 'farmer'), id = String(f.id ?? '').toLowerCase().replace(/[^a-z0-9_]/g, ''); if (!p || !look || !id || !String(f.name ?? '')) return 'a person needs an id, a name, a look and a free square';
-        return T.create(id, { name: String(f.name ?? ''), role: String(f.role ?? '') || 'a stranger', hello: String(f.hello ?? ''), look, at: p }); }
+      case 'build': { const f = d.form ?? {}; if (f.make !== 'person') { const why = g.built.make(f); if (!why) g.built.keep(f); return why; } const p = this.spot(f.room ? '' : `${Number(f.x)},${Number(f.y)}`) ?? g.built.inside(String(f.room), Number(f.x), Number(f.y)), look = String(f.look ?? 'farmer'), id = String(f.id ?? '').toLowerCase().replace(/[^a-z0-9_]/g, ''); if (!p || !look || !id || !String(f.name ?? '')) return 'a person needs an id, a name, a look and a free square';
+        const made = T.create(id, { name: String(f.name ?? ''), role: String(f.role ?? '') || 'a stranger', hello: String(f.hello ?? ''), look, at: p }); if (!made) g.built.keep(f); return made; }
       case 'write': if (!d.text) return 'write needs text'; g.built.write(d.text); return null;
       case 'command': return this.admin ? this.admin.order(d.text) : 'No admin attached';
       case 'stop': return null;

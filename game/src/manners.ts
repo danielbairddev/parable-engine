@@ -111,7 +111,7 @@ export class Manners {
   private free(n: Npc) { const g = this.game; return !g.town.busy(n.id) && g.world.partner !== n && !(g.life?.chatter.talking ?? []).includes(n.id); }
   private blaze(dt: number): boolean {
     const g = this.game, here = this.here; if (!g.hazards.ablaze(g.room)) { if (this.fire) { const n = here.find(n => this.hands.includes(n.id)); if (n && this.fire > 1) this.speak(n, this.pick(['That was close. Much too close.', 'It\'s out. Everybody still has their eyebrows?'])); this.fire = 0; this.hands = []; } return false; }
-    const first = !this.fire; this.fire += dt; if (!here.length) return true; const at = this.flames()!, owner = g.room ? g.story.keeper?.(g.room) : undefined, near = [...here].filter(n => g.world.partner !== n).sort((a, b) => dist(a, at.spot) - dist(b, at.spot)); if (!near.length) return true;
+    const first = !this.fire; this.fire += dt; const at = this.flames(); if (!here.length || !at) return true; const owner = g.room ? g.story.keeper?.(g.room) : undefined, near = [...here].filter(n => g.world.partner !== n).sort((a, b) => dist(a, at.spot) - dist(b, at.spot)); if (!near.length) return true;
     if (first) { const brave = (n: Npc) => n.id === owner ? 0 : ({ bold: 1, steady: 2, timid: 3 })[this.nerve(n)]; this.hands = near.filter(n => brave(n) < 3 && this.busyless(n)).sort((a, b) => brave(a) - brave(b)).slice(0, 3).map(n => n.id); const crier = near.find(n => n.id !== this.last || this.now - this.spoke > 4); if (crier) g.bubble(crier.id, this.pick(['Fire! Fire!', 'Water! Somebody get water!']), true); for (const n of near) if (!this.hands.includes(n.id) && this.busyless(n)) this.shy(n, at.spot); g.observe('people', { fire: at.to, helping: this.hands }); }
     for (const id of this.hands) { const n = near.find(n => n.id === id); if (n && !g.town.busy(id)) this.fetch(n, at); }
     if (this.fire > 45) for (const n of near) if (!this.hands.includes(n.id) && g.town.door && !g.town.leaving(n.id)) g.town.flee(n.id);
@@ -120,7 +120,7 @@ export class Manners {
   private busyless(n: Npc) { return !this.game.town.leaving(n.id); }
   /** Where it burns, and what to aim a bucket at. */
   private flames(): { to: string; spot: Pt } | null {
-    const g = this.game, k = g.objects.burning.find(k => { const o = g.objects.get(k); return o && g.roomAt(o.at) === g.room; }); if (k) { const s = g.objects.get(k)!.squares[0]; return { to: k, spot: centre(s.x, s.y) }; }
+    const g = this.game, k = g.objects.burning.find(k => { const o = g.objects.get(k); return o && (g.roomAt(o.at) === g.room || o.squares.some(s => g.roomAt(centre(s.x, s.y)) === g.room)); }); if (k) { const s = g.objects.get(k)!.squares[0]; return { to: k, spot: centre(s.x, s.y) }; }
     const z = g.hazards.zones.find(z => z.kind === 'fire' && g.roomAt(centre(z.x, z.y)) === g.room); return z ? { to: `${z.x},${z.y}`, spot: centre(z.x, z.y) } : null;
   }
   private shy(n: Npc, from: Pt) { const g = this.game, far = (g.story.places ?? []).map(p => centre(p.x, p.y)).filter(p => g.roomAt(p) === g.room).sort((a, b) => dist(b, from) - dist(a, from))[0]; g.town.order(n.id, ...(far ? [{ do: 'go' as const, to: far, near: 1.2, run: true }] : []), { do: 'wait', time: 6 }); }

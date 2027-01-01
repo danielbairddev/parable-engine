@@ -1,12 +1,19 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Wanted } from '../src/pictures'
+import { drawn, type Wanted } from '../src/pictures'
+
+/**
+ * One picture somebody asked for. Every picture is provisional, and may be asked for again in a better version,
+ * until the owner calls it final. `better` says what should be better, and `was` when the one it replaces was made.
+ */
+export type Entry=Wanted&{asked:string;done?:boolean;better?:string;was?:number;final?:boolean}
+export type Standing='stand-in'|'provisional'|'being redrawn'|'final'
 
 /** Pictures the story asked for, and those that were drawn since. They show up in the running game. */
 export class Pictures {
   /** Every finished picture, and when it was last changed. */
   ready:Record<string,number>={}
-  list:(Wanted&{asked:string;done?:boolean})[]=[]
+  list:Entry[]=[]
   private file:string
   constructor(private dir:string){
     mkdirSync(dir,{recursive:true})
@@ -28,7 +35,37 @@ export class Pictures {
     this.list.push({...w,asked:new Date().toISOString(),...(this.has(w.name)&&{done:true})})
     this.save()
   }
-  private has(name:string){return Object.keys(this.ready).some(n=>n===name||/^_(down|up|left|right)$/.test(n.slice(name.length))&&n.startsWith(name))}
+  /** Asks for a better version of a picture that is there already. The old one stays until the new one comes. */
+  again(w:Wanted,better:string){
+    const old=this.list.find(x=>x.name===w.name&&x.kind===w.kind),entry=old??{...w,asked:''}
+    if(!old)this.list.push(entry)
+    Object.assign(entry,{better,was:this.made(w.name),asked:new Date().toISOString(),done:false})
+    delete entry.final
+    this.save()
+  }
+  /** The owner is happy with it. Nobody draws it again, unless the owner asks. */
+  settle(w:Wanted){
+    let e=this.list.find(x=>x.name===w.name&&x.kind===w.kind)
+    if(!e)this.list.push(e={...w,asked:new Date().toISOString()})
+    Object.assign(e,{final:true,done:true})
+    delete e.better
+    delete e.was
+    this.save()
+  }
+  /** What is known about a picture. Things the game draws by itself are stand-ins too. */
+  standing(name:string):Standing{
+    const e=this.list.find(x=>x.name===name)
+    return e?.final?'final':e?.better&&!e.done?'being redrawn':this.made(name)||drawn(name)||drawn(name+'_down')?'provisional':'stand-in'
+  }
+  /** How things are, in a few lines. */
+  summary(){
+    const redo=this.list.filter(w=>w.better&&!w.done),open=this.list.filter(w=>!w.done&&!w.better),final=this.list.filter(w=>w.final),names=(l:Entry[])=>l.slice(0,12).map(w=>w.title||w.name).join(', ')+(l.length>12?` and ${l.length-12} more`:'')
+    return ['Every picture is provisional until you call it final.',`Final: ${final.length?names(final):'none yet'}.`,`Being redrawn: ${redo.length?redo.map(w=>`${w.title||w.name} (${w.better})`).join(', '):'none'}.`,`Still a stand-in, and asked for: ${open.length?names(open):'none'}.`].join('\n')
+  }
+  /** When the newest picture of it was made, or 0 if it came with the game or isn't there. */
+  private made(name:string){return Math.max(0,...Object.entries(this.ready).filter(([n])=>n===name||/^_(down|up|left|right)$/.test(n.slice(name.length))&&n.startsWith(name)).map(([,at])=>at))}
+  private has(name:string){return this.made(name)>0}
+  private finished(w:Entry){return !!w.final||this.made(w.name)>(w.was??0)}
   /** Looks for new pictures. Called every few seconds. */
   scan(){
     const found:Record<string,number>={}
@@ -39,7 +76,7 @@ export class Pictures {
     if(JSON.stringify(found)===JSON.stringify(this.ready))return
     this.ready=found
     let news=false
-    for(const w of this.list)if(!!w.done!==this.has(w.name)){w.done=this.has(w.name);news=true}
+    for(const w of this.list)if(!!w.done!==this.finished(w)){w.done=this.finished(w);news=true}
     if(news)this.save()
   }
   /** Only names from the list of finished pictures reach the disk. */

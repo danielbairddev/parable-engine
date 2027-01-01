@@ -2,8 +2,8 @@
 import { slug, standing, type Face, type Wanted } from './pictures';
 import type { VoiceName } from './sound';
 import {
-  apply, applyAdmin, current, distance, effect, encounter, hero, items, passive, suggestCommand,
-  type Check, type Command, type Creature, type Event, type Point, type Role, type State,
+  apply, applyAdmin, current, distance, effect, encounter, hero, items, passive, ruling, suggestCommand,
+  type Check, type Command, type Creature, type Event, type Point, type Role, type Ruling, type State,
 } from '../../rules-engine/src/index';
 import type { Life, Place, Routine, SavedLife } from './life';
 import type { GameMap, Prop } from './place';
@@ -56,7 +56,7 @@ export const ROLES: Role[] = ['fighter', 'wizard', 'rogue', 'cleric'];
 const LOOKS: Record<string, { sprite: string; face: Face }> = {
   'Giant Rat': { sprite: 'giant_rat', face: 9 }, 'Giant Centipede': { sprite: 'giant_centipede', face: 10 }, 'Giant Inferno Spider': { sprite: 'fire_spider', face: 11 }, Rat: { sprite: 'rat', face: 12 },
 };
-const CONDS: Record<string, string> = { prone: 'Prone', restrained: 'Webbed', poisoned: 'Poisoned', paralyzed: 'Paralysed', unconscious: 'Unconscious', invisible: 'Invisible', grappled: 'Held', blinded: 'Blinded', frightened: 'Frightened' };
+const CONDS: Record<string, string> = { prone: 'Prone', restrained: 'Webbed', poisoned: 'Poisoned', paralyzed: 'Paralysed', unconscious: 'Unconscious', invisible: 'Invisible', grappled: 'Held', blinded: 'Blinded', frightened: 'Frightened', stunned: 'Stunned', charmed: 'Charmed', incapacitated: 'Helpless' };
 const BUFFS: Record<string, string> = { bless: 'Blessed', mageArmor: 'Mage Armor', faith: 'Shield of Faith', guidance: 'Guidance', light: 'Light', torch: 'Torch', dodge: 'Dodging', disengage: 'Disengaging', shield: 'Shield', frost: 'Slowed', guided: 'Marked by light', vitality: 'Vitality', assisted: 'Distracted' };
 /** What flies off when something is hit. */
 const CHIPS: Record<Material, [color: string, sound: string]> = { cloth: ['#cbb994', 'rip'], straw: ['#d9bf6a', 'rip'], glass: ['#bfe3ea', 'glass'], clay: ['#c98a5c', 'glass'], wood: ['#b98a54', 'crack'], stone: ['#a9a7b2', 'clang'], metal: ['#ffd99a', 'clang'] };
@@ -75,6 +75,7 @@ export class Game {
   life: Life | null = null; readonly town: Town; readonly powers = new Powers(this); readonly objects = new Objects(this); readonly hazards = new Hazards(this); readonly hands = new Hands(this); readonly bags = new Bags(this); readonly hiding = new Hiding(this); readonly manners = new Manners(this); readonly built: Builder;
   /** Set by the page: something people nearby would notice, from 1 (a small thing) to 5 (blood on the floor). */
   observe: (kind: string, data: unknown) => void = () => {};
+  /** Says how the pictures are coming along, if somebody keeps track. */ gallery?: () => string;
   witness: (weight: number, what: string) => void = () => {};
   options = { instant: false, pace: 1, autoReact: true, /** When a hero's turn ends by itself. */ autoEnd: 'never' as 'never' | 'nothing' | 'steps', auto: new Set<string>() };
   /** The hero with nothing left to do, and for how long the player has been able to see that. */
@@ -127,7 +128,7 @@ export class Game {
   private show(b: Body, c: Creature) {
     if (c.type === 'hero') b.name = (this.flags?.names as Record<string, string> | undefined)?.[c.id] ?? pretty(c.id);
     b.team = c.team; b.hp = c.hp; b.maxHp = c.maxHp; b.dead = c.dead; b.down = !c.hp || c.effects.some(e => e.condition === 'unconscious'); b.hidden = c.hidden > 0 || (c.type === 'hero' && !!this.flags?.hidden && !b.down);
-    b.conds = [...new Set([...c.effects.flatMap(e => e.condition && !(e.condition === 'prone' && b.down) ? [e.name === 'sleep' ? 'Asleep' : CONDS[e.condition]] : []), ...c.effects.flatMap(e => BUFFS[e.name] ? [BUFFS[e.name]] : []),
+    b.conds = [...new Set([...c.effects.flatMap(e => e.condition && !(e.condition === 'prone' && b.down) ? [e.name === 'sleep' ? 'Asleep' : e.name === 'ruling restrained' ? 'Pinned' : CONDS[e.condition]] : []), ...c.effects.flatMap(e => BUFFS[e.name] ? [BUFFS[e.name]] : []),
       ...(c.surprised && this.fighting ? ['Surprised'] : []), ...(dying(c) && c.type === 'hero' ? [c.stable ? 'Stable' : `Dying (${c.successes}✓ ${c.failures}✗)`] : [])].filter(Boolean))];
   }
   /** Makes what is shown match the rules exactly. */
@@ -225,12 +226,13 @@ export class Game {
     return result.ok ? null : plainly(result.reason.message)
   }
 
+  /** Everything the last command or ruling brought about. */ happened: Event[] = [];
   resolve(cmd: Command) {
     // Objects are only part of the rules while somebody is hitting them.
     const hit = ('targets' in cmd ? cmd.targets : 'target' in cmd && cmd.target ? [cmd.target] : []).filter(isObject), held = cmd.type === 'attack' && cmd.attack === 'thrown' ? this.hands.held : null, item = held && (this.objects.get(held.id) ?? this.bags.held(held.actor)), ready = item ? armed(this.state, cmd.actor, item) : this.state, staged = hit.length ? this.objects.stage(ready, hit, cmd.actor) : ready;
     if (typeof staged === 'string') return { ok: false as const, reason: { code: 'OBJECT', message: staged } };
     const before = staged, r = apply(before, cmd); this.observe('rules', { cmd, ...(r.ok ? { events: r.events } : { error: r.reason }) });
-    if (!r.ok) return r;
+    if (!r.ok) return r; this.happened = r.events;
     if (hit.length) { const after = this.objects.unstage(r.state, hit); this.state = after.state; for (const k of after.broke) this.breaking.add(k); } else this.state = r.state;
     if (held) { const { thrown: _, ...inventory } = this.state.creatures[cmd.actor].inventory, { thrown: __, ...attacks } = this.state.creatures[cmd.actor].attacks; this.state = { ...this.state, creatures: { ...this.state.creatures, [cmd.actor]: { ...this.state.creatures[cmd.actor], inventory, attacks } } }; }
     const at = held && { ...before.creatures[held.target].pos }; this.act(cmd, r.events, before);
@@ -238,6 +240,12 @@ export class Game {
     if (cmd.type === 'improvise' || cmd.type === 'handle') { const t = this.hands.trick, roll = r.events.filter(e => e.type === 'roll').at(-1), ok = cmd.type === 'handle' || !cmd.stat || (roll?.type === 'roll' && roll.outcome === 'success'); this.hands.trick = null; if (t?.actor === cmd.actor && t.what === cmd.what) this.beat({ time: 0.25, end: () => t.run(ok) }); }
     if (this.options.instant) this.drain();
     return r;
+  }
+  /** What the dungeon master decides when no rule has a name for it: a roll, harm or a condition. The rules work out what it does. Returns why not, or the events. */
+  rule(r: Ruling): string | Event[] {
+    const before = this.state, result = ruling(before, r); this.observe('rules', { ruling: r, ...(result.ok ? { events: result.events } : { error: result.reason }) });
+    if (!result.ok) return plainly(result.reason.message);
+    this.happened = result.events; this.state = result.state; this.act({ type: 'improvise', actor: r.target, what: '' }, result.events, before); if (this.options.instant) this.drain(); return result.events;
   }
   /** Does something once everything being acted out now is over. */
   later(time: number, start: () => void, end?: () => void) { this.beat({ time, start, ...(end ? { end } : {}) }); if (this.options.instant) this.drain(); }
@@ -400,6 +408,7 @@ export class Game {
       else if (l === 'escaped web' || l === 'web destroyed') { line('good', 'The web is torn apart.'); this.beat({ time: 0.3, start: () => { this.float(at(before.creatures[id]?.webTarget ?? id), 'Free!', '#9be68f'); this.syncConds(); } }); }
       else if (l === 'asleep') { line('info', `${who} falls asleep.`); this.beat({ time: 0.3, start: () => { this.float(at(id), 'Zzz', '#c9a8ff'); const b = this.find(id); if (b) b.down = true; } }); }
       else if (l === 'concentration ended') { if (v !== 'ready') line('info', `${who} loses concentration on ${SPELL_NAMES[String(v)] ?? v}.`); }
+      else if (l === 'afflicted' || l === 'relieved') { const on = l === 'afflicted', word = v === 'restrained' ? 'pinned' : v === 'prone' ? 'on the floor' : String(v); line(on === hero ? 'bad' : 'good', `${who} is ${on ? '' : 'no longer '}${word}.`); this.beat({ time: 0.4, start: () => { if (on) this.float(at(id), word.replace(/^./, c => c.toUpperCase()), '#ffac5a'); this.syncConds(); } }); }
       else if (l === 'improvise' || l === 'handle') line('info', `${who} ${v}.`);
       else if (l === 'xp') this.gained = Number(v);
       else if (l === 'Shield blocked hit' || l === 'Shield blocked spell') { line('good', `The Shield spell turns the blow aside.`); this.beat({ time: 0.4, start: () => { this.float(at(id), 'Blocked!', '#9cc4ff'); this.heard('shield'); } }); }
@@ -571,10 +580,12 @@ export class Game {
   passive(id: string, stat: Check) { return passive(this.state.creatures[id], stat); }
 
   // ---- Saving ----
-  serialize(place: string): Save {
-    const { board, ...rest } = this.state; void board;
-    return structuredClone({ v: 2 as const, ...(this.battle ? { battle: this.battle } : {}), ...(this.life ? { life: this.life.save() } : {}), when: Date.now(), place, state: { ...rest, board: this.state.board }, flags: this.flags, gold: this.gold, stash: this.stash, notes: this.notes, log: this.log.slice(-80), lead: this.world.lead,
-      at: this.party.map(b => ({ id: b.id, x: b.x, y: b.y, dir: b.dir })), known: this.known });
+  serialize(place: string): Save { return structuredClone(this.sheet(place)); }
+  /** The same without a copy, for somebody who only reads it and is done before the next tick. */
+  sheet(place: string): Save {
+    const { board, ...rest } = this.state;
+    return { v: 2 as const, ...(this.battle ? { battle: this.battle } : {}), ...(this.life ? { life: this.life.save() } : {}), when: Date.now(), place, state: { ...rest, board }, flags: this.flags, gold: this.gold, stash: this.stash, notes: this.notes, log: this.log.slice(-80), lead: this.world.lead,
+      at: this.party.map(b => ({ id: b.id, x: b.x, y: b.y, dir: b.dir })), known: this.known };
   }
   restore(s: Save) {
     const c = structuredClone(s); this.beats = []; this.beatAge = -1; this.sliding.clear(); this.queue = []; this.fx = []; this.scene = null; this.over = null; this.battle = c.battle ?? null; this.talking = false; this.foes = []; this.breaking.clear(); this.smashing = null; this.hands.held = this.hands.trick = null;

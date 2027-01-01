@@ -21,16 +21,23 @@ export class Desk {
   private seen=0
   private phase:Activity['phase']='offline'
   private count=0
+  /** What the dungeon master is busy with. `hear` means that somebody spoke, and it is about to answer. */
+  private job?:{task:NonNullable<Activity['task']>|'hear';about?:string;road?:string;since:number}
 
   save(){return {wishes:this.wishes,lines:this.lines,count:this.count}}
   restore(s?:ReturnType<Desk['save']>){if(s){this.wishes=s.wishes;this.lines=s.lines;this.count=s.count}}
 
   /** Any sign of life from the dungeon master. */
-  hear(phase?:Activity['phase']){
+  hear(phase?:Activity['phase'],a?:Activity){
+    if(phase==='turn')this.job={task:a?.task??'muse',about:a?.about,road:a?.road,since:this.job?.task==='hear'&&a?.task==='answer'?this.job.since:Date.now()}
+    // Words that came in meanwhile still wait for an answer.
+    else if(phase==='watching'&&this.job?.task!=='hear'||phase==='offline'||phase==='error')this.job=undefined
     this.seen=phase==='offline'?0:Date.now()
     if(phase&&phase!=='heartbeat')this.phase=phase
     else if(this.phase==='offline')this.phase='watching'
   }
+  /** Somebody at the table said something to the dungeon master. */
+  heard(){if(this.master!=='off'&&this.job?.task!=='answer')this.job={task:'hear',since:Date.now()}}
   get master():'off'|'on'|'busy'|'error'{
     if(Date.now()-this.seen>AWAY)return 'off'
     return this.phase==='error'?'error':['turn','tool','note'].includes(this.phase)?'busy':'on'
@@ -70,7 +77,8 @@ export class Desk {
     this.held=undefined
     return true
   }
-  view(){return {master:this.master,dispute:this.dispute,held:this.held?.text,lines:this.lines,wishes:this.wishes.length}}
+  view(){return {master:this.master,dispute:this.dispute,held:this.held?.text,lines:this.lines,wishes:this.wishes.length,
+    ...(this.job&&this.master!=='off'&&{job:{task:this.job.task,about:this.job.about,road:this.job.road,secs:Math.floor((Date.now()-this.job.since)/1000)}})}}
 }
 
 /** Whether words that start like a short command really are one, and not an order such as "give everyone a hat". */

@@ -7,6 +7,7 @@ export type {Ability,Skill,Check,Condition,Point,Dice,Damage,SaveEffect,Tile,Edg
   Spell,Effect,Creature,Command,Choice,Job,State,Modifier,Event,Result,Sources} from './model'
 export {encounter,current,active,condition,effect,mod,proficiency,all,copy,add,abilities,skills} from './model'
 export {apply,applyAdmin,type Admin} from './engine'
+export {ruling,conditions,damages,type Ruling} from './ruling'
 export {passive,modifiers} from './dice'
 export {legalActions,reachableTiles,attackPreview,describe,type Route} from './queries'
 export {suggestCommand} from './tactics'

@@ -1,0 +1,99 @@
+{
+ "id": "farmstead",
+ "name": "The farmstead",
+ "kind": "field",
+ "about": "A family farm where the scarecrow has moved again",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The farmstead",
+   "kind": "field",
+   "about": "Wheat to the knee and a dog barking at nothing. A scarecrow stands in the field with its back to you.",
+   "roads": [
+    {
+     "side": "e",
+     "to": "The market road",
+     "kind": "road"
+    },
+    {
+     "side": "n",
+     "to": "The orchard hills",
+     "kind": "hill"
+    }
+   ],
+   "houses": [
+    {
+     "id": "house",
+     "name": "The farmhouse",
+     "about": "Bread, boots and too many children."
+    },
+    {
+     "id": "barn",
+     "name": "The barn",
+     "about": "Hay to the rafters, and all the tools hung up with the blades to the wall."
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_farmer",
+   "name": "Berta Oake",
+   "look": "farmer",
+   "role": "a farmer who is not superstitious, as she keeps saying",
+   "hello": "It is a scarecrow. I put it facing the road. That is all I will say.",
+   "room": "@",
+   "x": 16,
+   "y": 9
+  },
+  {
+   "make": "person",
+   "id": "@_son",
+   "name": "Robin Oake",
+   "look": "worker_d",
+   "role": "the eldest son, who sleeps in the barn now with a pitchfork",
+   "hello": "It was by the well yesterday.",
+   "room": "@_barn",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "thing",
+   "id": "@_scarecrow",
+   "label": "The scarecrow",
+   "item": "scarecrow",
+   "room": "@",
+   "x": 24,
+   "y": 8,
+   "about": "Sacking, straw and a good coat. The boots are muddy.",
+   "options": [
+    {
+     "label": "Look at the boots",
+     "stat": "investigation",
+     "dc": 11,
+     "win": "Fresh mud, and worn heels. These boots have walked a long way, and not long ago.",
+     "lose": "Old boots."
+    },
+    {
+     "label": "Look into its coat",
+     "stat": "sleightOfHand",
+     "dc": 12,
+     "win": "In the pocket is a child's drawing: the farmhouse, the family, and a tall figure with them, holding hands.",
+     "lose": "Straw. The sleeve slides off your wrist, slowly.",
+     "then": [
+      {
+       "do": "find",
+       "text": "a child's drawing of a farm"
+      }
+     ]
+    },
+    {
+     "label": "Talk to it",
+     "win": "It says nothing. But when you turn around, the wind blows its hat off, and it lands exactly at your feet."
+    }
+   ],
+   "of": "straw",
+   "size": "medium"
+  }
+ ]
+}

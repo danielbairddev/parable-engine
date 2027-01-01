@@ -2,7 +2,10 @@
 import { VERSION } from './version'
 
 /** These are compared field by field. Everything else is sent whole when any of it changes. */
-const OPEN=new Set(['save','save/state','save/life'])
+const OPEN=new Set(['map','save','save/state','save/life','save/flags','save/flags/town'])
+/** Large, and never changed in place: a new one is made whenever something in it changes. So the text of the last one is kept. */
+const KEPT=new Set(['save/state/board','map/rooms','map/floors']), texts=new WeakMap<object,string>()
+const kept=(v:object)=>{let s=texts.get(v);if(s===undefined)texts.set(v,s=JSON.stringify(v));return s}
 export type Parts=Map<string,string>
 export interface Health { /** Milliseconds per tick, and the slowest in the last second. */ tick:number; worst:number; /** The last write to disk. */ save:number; saveKB:number }
 export interface Pulse { sounds:string[]; narration:string[]; autosave:boolean; host?:Health }
@@ -12,7 +15,7 @@ export function split(value:object,at='',out:Parts=new Map()):Parts{
   for(const [key,v] of Object.entries(value)){
     const path=at?at+'/'+key:key
     if(OPEN.has(path)&&v&&typeof v==='object')split(v,path,out)
-    else if(v!==undefined)out.set(path,JSON.stringify(v))
+    else if(v!==undefined)out.set(path,v&&KEPT.has(path)?kept(v as object):JSON.stringify(v))
   }
   return out
 }

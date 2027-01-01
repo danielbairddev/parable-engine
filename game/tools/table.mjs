@@ -60,7 +60,7 @@ export function glance({map,state,log,laws,places,npcs,party,things,objects,peop
   const deals=npcs.filter(n=>(!n.room||n.room===rest.room)&&Object.keys(people[n.id]?.lines??{}).length).map(n=>[n.id,{facts:people[n.id].facts,lines:people[n.id].lines}])
   const now={seq:rest.seq,room:rest.room,party:party.map(body),people:npcs.filter(n=>!n.room||n.room===rest.room).map(body),fighting:state.order.length>0,...(rest.turn&&{turn:rest.turn}),...(foes.length&&{foes}),...(floor.length&&{floor}),...(rest.hidden&&{hidden:(rest.hidden.inside?'inside ':'behind ')+rest.hidden.at}),...(rest.carrying&&{carrying:Object.entries(rest.carrying).map(([who,l])=>who+': '+l.name)}),
     ...(rest.manners&&{manners:{anger:Math.round(rest.manners.anger*10)/10,...(rest.manners.warned&&{warned:true}),...(rest.manners.quiet&&{quiet:true}),saw:rest.manners.seen.map(s=>s.act+' '+s.id+(s.names?' ('+s.names.join(', ')+')':''))}}),
-    ...(deals.length&&{deals:Object.fromEntries(deals)}),goals:rest.goals,dialogue:rest.dialogue,scene:rest.scene,...(rest.owner?.length&&{owner:rest.owner}),...(rest.dispute&&{dispute:rest.dispute}),...(rest.held&&{held:rest.held})}
+    ...(deals.length&&{deals:Object.fromEntries(deals)}),goals:rest.goals,...(rest.houses&&{houses:rest.houses}),...(rest.unwritten?.length&&{unwritten:rest.unwritten}),dialogue:rest.dialogue,scene:rest.scene,...(rest.owner?.length&&{owner:rest.owner}),...(rest.dispute&&{dispute:rest.dispute}),...(rest.held&&{held:rest.held})}
   if(brisk)return {...now,objects:objects.filter(o=>o.burning||o.broken||o.open||o.hp<o.max).map(thing)}
   return {...now,objects:objects.map(thing),things:things.map(o=>o.id+' '+o.label+' '+spot(o.at[0])),places:places?.map(p=>p.id),rooms:rest.rooms,facts:rest.facts,notes:rest.notes,laws:laws.map(l=>l.id),
     log:log.slice(-15).map(l=>(l.who?l.who+': ':'')+l.text),more:'table.mjs state objects npcs prints those parts in full, and state all everything'}
@@ -72,8 +72,23 @@ export const recipe=[
   {op:'deed',action:{do:'build',form:{make:'person',id:'mara',name:'Mara',look:'worker_b',role:'a broad smith with burnt sleeves',hello:'Mind the sparks.',room:'smithy',x:3,y:3}}},
   {op:'deed',action:{do:'go',who:'party',to:'smithy'}},
 ]
+/** A place under the open sky, ready to send. Every house is a real room with furniture and a door. */
+export const outdoors=(road='front',to='The mill village')=>[
+  {op:'deed',action:{do:'build',form:{make:'land',id:'mill_village',name:to,kind:'village',about:'What the party sees, hears and smells as they arrive.',from:road,roads:[{side:'e',to:'The river road',kind:'road',about:'Where it leads.'}],houses:[{name:'The Blue Heron Inn',about:'What they notice inside.'},{name:'The smithy',about:'Hot and loud.'},{name:'A boarded-up house',about:'Dust, and fresh footprints in it.',lock:14}]}}},
+  {op:'deed',action:{do:'build',form:{make:'person',id:'mara',name:'Mara',look:'worker_b',role:'the innkeeper, who counts everything twice',hello:'Four of you? I only count three beds.',room:'mill_village_the_blue_heron_inn',x:3,y:3}}},
+  {op:'deed',action:{do:'build',form:{make:'thing',id:'old_well',label:'Old well',room:'mill_village',x:12,y:9,item:'well',about:'A rope goes down further than it should.',options:[{label:'Climb down the rope',stat:'athletics',dc:12,win:'What they find.',lose:'What goes wrong.'}]}}},
+]
+/** What a turn about the end of a road asks for. */
+export const draft=({road,to,kind,about,from,wish,waiting},library=[])=>{
+  const fits=library.filter(l=>l.kind===kind)
+  return 'WRITE THE NEXT PLACE. '+(waiting?'The party stands in front of the mist on the road to it, and waits. ':'Nobody is there yet, so no scene and no words to the players. ')
+    +'The road '+road+' goes from '+from+' to '+to+(about?' ('+about+')':'')+'. It should be a '+kind+'.'
+    +(wish?'\nThe player hopes to find this there: '+JSON.stringify(wish)+'. Put it in, as it would really be in this world. If it makes no sense there, put in something that leads to it.':'')
+    +'\nSend one batch like this, with your own ids, names, houses, two to five people and one or two things to find out. "from" has to be "'+road+'". Streets, trees and furniture are there by themselves. Then you are done.\n'+JSON.stringify(outdoors(road,to))
+    +(fits.length?'\nQuicker: the library has places that are ready, people and all. One form drops one in, and "change" swaps any words in it: {"make":"place","use":"'+fits[0].id+'","id":"…","name":'+JSON.stringify(to)+',"from":"'+road+'","about":"…","change":{"old name":"new name"}}. They are '+fits.map(l=>l.id+' ('+l.about+')').join('; ')+'. Use one if it fits'+(waiting?', because somebody is waiting':'')+', and add what belongs to this story.':'')
+}
 /** Words that ask for a new place. */
-export const wantsRoom=text=>/\b(build|make|add|create|dig|open|put|give|want|need|new|another|extra)\b.*\b(room|kitchen|cellar|chamber|hall|shop|smithy|stable|attic|yard|garden|cave|tunnel|library|house|hut|shed|closet|pantry|lounge|dungeon|crypt|temple|chapel|tower|floor|corridor|passage|place|bath|bathroom|bedroom|office|workshop|storeroom|vault)s?\b/i.test(text)
+export const wantsRoom=text=>/\b(build|make|add|create|dig|open|put|give|want|need|new|another|extra)\b.*\b(room|kitchen|cellar|chamber|hall|shop|smithy|stable|attic|yard|garden|cave|tunnel|library|house|hut|shed|closet|pantry|lounge|dungeon|crypt|temple|chapel|tower|floor|corridor|passage|place|bath|bathroom|bedroom|office|workshop|storeroom|vault|town|city|village|street|market|road|forest|wood|field|hill|hamlet|harbou?r|camp|farm|outside|outdoors)s?\b/i.test(text)
 /** Reads JSON, and puts right a miscounted bracket. In a long message a model drops or adds one now and then, and writing it all again takes half a minute. */
 export function read(text){
   try{return JSON.parse(text)}catch(e){

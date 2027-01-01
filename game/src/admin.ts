@@ -3,14 +3,18 @@ import { abilities, applyAdmin, items, monster, type Creature, type Point } from
 import { itemName } from './combat';
 import type { Battle, Game, Save } from './game';
 import { LIQUIDS } from './objects';
+import { drawn, slug, type Wanted } from './pictures';
 import { centre, dist, square } from './world';
 
 export const HELP: [string, string][] = [
+  ['redraw what: words', 'Ask for a better picture of something, like: redraw well: older, with moss'], ['final what', 'You are happy with a picture, so nobody changes it'], ['pictures', 'Which pictures are final, being redrawn, or still stand-ins'],
   ['heal [who|all] [n]', 'Restore hit points, all of them if you give no number'], ['hurt who n', 'Take hit points away'], ['revive [who|all]', 'Bring the dead or unconscious back'], ['kill who|foes', 'Kill a creature, a resident, or every enemy'],
   ['spawn rat|giantRat|centipede|spider [n]', 'Put monsters next to the party'], ['guards [n]', 'Put guards next to the party. They are on nobody\'s side'], ['fight who|all', 'Make the people here attack the party'], ['give item [n] [who|all]', `n is for each hero. Items: ${Object.keys(items).join(', ')}`], ['gold n', 'Add or take party gold'], ['slots [who|all]', 'Restore spell slots'],
   ['set who what n', 'Change a number: hp, maxhp, ac, str, dex, con, int, wis or cha. Such as: set fighter str 20'], ['banish who', 'Take a resident or visitor out of the world'], ['bring who', 'Bring somebody back, even from the dead'],
   ['go place', 'Move the party to a room'], ['door open|close', 'Open or close every door'], ['smash what', 'Break the nearest one, like: smash barrel'], ['mend what|all', 'Make broken things whole again'], ['burn what', 'Set something on fire'], ['douse', 'Put out every fire'], ['spill liquid [n]', `Pour something out by the leader: ${LIQUIDS.join(', ')}`], ['push what [up|down|left|right]', 'Move something one square'], ['open what', 'Open it from here, and see what is in it'], ['item words [in what]', 'Make up a thing and put it somewhere, like: item golden key in crate. Without "in" it lies on the floor by the leader'], ['clean', 'Dry up every puddle and take away smoke and fire'], ['reveal', 'Show the whole map'], ['light', 'Make the leader shine'], ['turns', 'Give the current hero a fresh turn'], ['endfight', 'End the fight, won'], ['say words', 'Speak as the dungeon master'], ['undo', 'Take back the last command'],
 ];
+/** What the ground is called in everyday words, and which picture that is. */
+const GROUND: Record<string, string> = { grass: 'ground_grass', meadow: 'ground_grass', road: 'ground_road', dirt_road: 'ground_road', path: 'ground_road', street: 'ground_paved', paving: 'ground_paved', cobbles: 'ground_paved', cobblestones: 'ground_paved', crops: 'ground_crops', barley: 'ground_crops' };
 const MANY: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6 };
 /** The short command that some plain words come down to, or null. Whoever wants more than that wants the dungeon master. */
 export function short(words: string): string | null {
@@ -47,9 +51,21 @@ export class Admin {
     if (w === 'foes' || w === 'enemies') return list.filter(c => c.type !== 'hero' && !c.dead);
     return list.filter(c => c.id.toLowerCase() === w || this.game.name(c.id).toLowerCase() === w || c.name.toLowerCase() === w).slice(0, 1);
   }
+  /** Which picture somebody means: of a person, a thing that is here, the ground, or anything by the name of its file. */
+  private picture(words: string): Wanted | null {
+    const g = this.game, w = words.trim().replace(/^(the|a|an) /i, ''), key = slug(w); if (!key) return null; if (GROUND[key]) return { name: GROUND[key], kind: 'object', title: w, about: 'A texture of the ground outdoors. It joins up with itself on all sides.', flat: true };
+    const n = g.town.known(w); if (n) return { name: n.sprite, kind: 'person', title: n.name, about: '' }; const o = g.objects.find(w); if (o?.prop) return { name: o.prop.sprite, kind: 'object', title: o.name, about: o.about, ...(o.squares.length > 1 && { wide: o.squares.length }) };
+    return drawn(key) || /^(ground|roof|wall)_/.test(key) ? { name: key, kind: 'object', title: w, about: '' } : drawn(`${key}_down`) ? { name: key, kind: 'person', title: w, about: '' } : null;
+  }
   private act(cmd: string, a: string[], text: string): string {
     const g = this.game, num = a.map(Number).find(n => Number.isInteger(n)), word = a.find(w => Number.isNaN(Number(w))), names = (l: Creature[]) => l.map(c => c.type === 'hero' ? g.name(c.id) : c.name).join(', ');
     switch (cmd) {
+      case 'redraw': case 'final': {
+        const [what, ...rest] = text.split(':'), note = rest.join(':').trim(), w = this.picture(what); if (!w) return `!There is no picture of "${what.trim()}" here. Use the name of a thing or a person you can see, or grass, road, street or crops.`;
+        if (cmd === 'final') { g.observe('final', w); return `The picture of "${w.title}" is final now. Nobody will change it unless you ask.`; }
+        if (!note) return '!Say what should be better, like: redraw well: older, with moss on the stones'; g.observe('redraw', { ...w, better: note.slice(0, 400) }); return `A better picture of "${w.title}" is asked for: ${note}. The one you see stays until the new one is there.`;
+      }
+      case 'pictures': return g.gallery?.() || '!This game doesn\'t keep a list of pictures.';
       case 'heal': { const l = this.who(word, true).filter(c => !c.dead); if (!l.length) return `!Nobody called "${word}" to heal.`; for (const c of l) { g.wake(c.id, 1); g.edit(c.id, x => { x.hp = Math.min(x.maxHp, num === undefined ? x.maxHp : c.hp + Math.max(1, num)); }); } return `Healed: ${names(l)}.`; }
       case 'revive': { const l = this.who(word, true); if (!l.length) return `!Nobody called "${word}".`; for (const c of l) { g.edit(c.id, x => { x.dead = false; x.exhaustion = 0; }); g.wake(c.id, Math.ceil(c.maxHp / 2)); } return `Back on their feet: ${names(l)}.`; }
       case 'hurt': { const l = this.who(word); if (!l.length || !num) return '!Say who and how much, like: hurt fighter 3'; if (g.fighting) for (const c of l) g.edit(c.id, x => { x.hp = Math.max(c.type === 'hero' ? 1 : 0, x.hp - num); if (!x.hp) x.dead = true; }); else for (const c of l) g.hurt(c.id, Math.abs(num), 'admin'); return `${names(l)}: ${num} damage.`; }

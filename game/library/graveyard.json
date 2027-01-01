@@ -1,0 +1,120 @@
+{
+ "id": "graveyard",
+ "name": "The quiet graveyard",
+ "kind": "field",
+ "about": "A tidy graveyard with one grave too many",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The quiet graveyard",
+   "kind": "field",
+   "about": "Yew trees, clipped grass and very clean stones. One lantern is burning in broad daylight.",
+   "roads": [
+    {
+     "side": "e",
+     "to": "The chapel road",
+     "kind": "road"
+    },
+    {
+     "side": "s",
+     "to": "The low village",
+     "kind": "village"
+    }
+   ],
+   "houses": [
+    {
+     "id": "chapel",
+     "name": "The chapel",
+     "about": "Six benches, one altar, and a smell of cold candles."
+    },
+    {
+     "id": "keeper",
+     "name": "The gravekeeper's house",
+     "about": "Spades by size, and a kettle always on."
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_keeper",
+   "name": "Mother Yarrow",
+   "look": "worker_c",
+   "role": "the gravekeeper, who knows everybody here by name",
+   "hello": "Forty-one in the book. Forty-two in the ground. You are not family, are you?",
+   "room": "@",
+   "x": 15,
+   "y": 9
+  },
+  {
+   "make": "thing",
+   "id": "@_grave",
+   "label": "The new grave",
+   "item": "gravestone",
+   "room": "@",
+   "x": 22,
+   "y": 8,
+   "about": "Fresh earth, and a stone with no name on it.",
+   "options": [
+    {
+     "label": "Read the stone",
+     "stat": "investigation",
+     "dc": 12,
+     "win": "There is a date, very small, at the bottom. It is tomorrow.",
+     "lose": "Smooth and blank."
+    },
+    {
+     "label": "Kneel and listen",
+     "stat": "perception",
+     "dc": 14,
+     "win": "Knocking. Slow, and quite patient.",
+     "lose": "Worms have a quiet trade."
+    },
+    {
+     "label": "Dig",
+     "stat": "athletics",
+     "dc": 13,
+     "win": "The coffin holds stones, a rope, and a purse with a wax seal. Somebody wanted to be buried without being there.",
+     "lose": "The earth slides back as fast as you dig.",
+     "then": [
+      {
+       "do": "find",
+       "text": "a purse with a wax seal"
+      }
+     ]
+    }
+   ],
+   "of": "stone"
+  },
+  {
+   "make": "prop",
+   "item": "gravestone",
+   "label": "Gravestone",
+   "room": "@",
+   "x": 11,
+   "y": 8,
+   "about": "Here lies Ned Pell. He said it was only a scratch.",
+   "of": "stone"
+  },
+  {
+   "make": "prop",
+   "item": "gravestone",
+   "label": "Gravestone",
+   "room": "@",
+   "x": 13,
+   "y": 12,
+   "about": "Beloved wife, patient neighbour, terrible cook.",
+   "of": "stone"
+  },
+  {
+   "make": "prop",
+   "item": "gravestone",
+   "label": "Gravestone",
+   "room": "@",
+   "x": 18,
+   "y": 12,
+   "about": "The name is gone, but somebody still brings snowdrops.",
+   "of": "stone"
+  }
+ ]
+}

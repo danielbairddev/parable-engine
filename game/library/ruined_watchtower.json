@@ -1,0 +1,82 @@
+{
+ "id": "ruined_watchtower",
+ "name": "The ruined watchtower",
+ "kind": "hill",
+ "about": "A broken tower on a hill where somebody still lights the beacon",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The ruined watchtower",
+   "kind": "hill",
+   "about": "Wind, and a long view. The tower lost its top long ago, but there is fresh ash where the beacon burned.",
+   "roads": [
+    {
+     "side": "e",
+     "to": "The border road",
+     "kind": "road",
+     "about": "A straight old road that soldiers built."
+    },
+    {
+     "side": "s",
+     "to": "The valley",
+     "kind": "field"
+    }
+   ],
+   "houses": [
+    {
+     "id": "tower",
+     "name": "The watchtower",
+     "about": "The stairs end in the sky. Somebody sleeps here: a bed, a shelf of books, a polished horn."
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_keeper",
+   "name": "Corporal Aldous Finch",
+   "look": "warden",
+   "role": "an old soldier who was never told that the war ended",
+   "hello": "Halt! Say the word. Any word. It has been a while.",
+   "room": "@_tower",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "thing",
+   "id": "@_beacon",
+   "label": "The beacon",
+   "item": "fire_basket",
+   "room": "@",
+   "x": 20,
+   "y": 6,
+   "about": "An iron basket as wide as a cart wheel, and dry wood beside it.",
+   "options": [
+    {
+     "label": "Light it",
+     "win": "It catches at once. Far away on the next hill, after a long minute, another light answers."
+    },
+    {
+     "label": "Look at the ash",
+     "stat": "nature",
+     "dc": 11,
+     "win": "Blackthorn and bone. Somebody burns things here to keep other things away.",
+     "lose": "Ash."
+    }
+   ],
+   "of": "metal"
+  },
+  {
+   "make": "prop",
+   "item": "fallen_wall",
+   "label": "Fallen wall",
+   "room": "@",
+   "x": 15,
+   "y": 8,
+   "about": "Blocks as large as chests, with names scratched into them.",
+   "of": "stone",
+   "size": "large",
+   "wide": 2
+  }
+ ]
+}

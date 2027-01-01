@@ -1,20 +1,25 @@
 import { actionsFor,movement } from '../src/combat'
 import type { Pictures } from './pictures'
 import type { Wanted } from '../src/pictures'
+import type { Library } from './library'
+import type { Form } from '../src/library'
 import { applyAdmin, skills, type Check, type Creature } from '../../rules-engine/src/index'
 import { NodeScriptRunner } from '../../npc-scripts/src/node'
 import { Admin, helpText, short } from '../src/admin'
 import { Game, type Save, type Thing } from '../src/game'
+import type { GameMap } from '../src/place'
 import { Life } from '../src/life'
 import { named } from '../src/goods'
 import { readDeeds } from '../src/powers'
 import { ruleSkill, Talk } from '../src/talk'
 import { centre, dist, square } from '../src/world'
 import { Desk, exact } from './desk'
+import { order } from './orders'
 import { actions } from './extensions'
 import type { Behavior, Instruction, Maker, Message, Player, Request, Result, Seen, Snapshot, Source } from './protocol'
 import type { Pulse } from './patch'
 import { VERSION } from './version'
+import { amid } from '../src/land'
 
 export const error = (message:string, code='INVALID'):Result => ({ok:false,error:{code,message}})
 const copy = <T>(x:T):T => JSON.parse(JSON.stringify(x))
@@ -73,6 +78,7 @@ export class Table {
   source?:(cmd:Source)=>unknown
   /** Pictures the story asked for, kept on disk by the host. */
   pictures?:Pictures
+  library?:Library
 
   constructor(private make:Maker, restore?:Checkpoint) {
     this.start(restore?.save)
@@ -115,6 +121,13 @@ export class Table {
     this.prefer(liked)
     g.observe=(kind,data)=>{
       if(kind==='wanted')this.pictures?.want(data as Wanted)
+      if(kind==='redraw'){const {better,...w}=data as Wanted&{better:string};this.pictures?.again(w,better)}
+      if(kind==='final')this.pictures?.settle(data as Wanted)
+      if(kind==='kept'){
+        const {place,forms,start,copy}=data as {place:string;forms:Form[];start:boolean;copy?:boolean}
+        this.library?.keep(place,forms,start,copy)
+        return
+      }
       this.emit(kind,data)
     }
     g.witness=(weight,text)=>this.emit('notice',{weight,text})
@@ -122,6 +135,10 @@ export class Table {
     g.spoke=t=>this.narration.push(t)
     g.saved=()=>{this.autosave=true}
     g.built.force=true
+    g.gallery=()=>this.pictures?.summary()??''
+    g.built.helped=()=>this.desk.master!=='off'&&this.desk.master!=='error'
+    g.built.shelf=()=>this.library?.list??[]
+    this.library?.close()
     g.powers.admin=new Admin(g)
     g.powers.routine=(id,source)=>g.life!.install(id,source)
     g.built.write=text=>this.emit('request',{text})
@@ -194,6 +211,8 @@ export class Table {
       ...this.turn(),goals:g.goals(),things:g.story.things.filter(t=>t.show?.()??true),objects:this.objects(),scene:g.scene,
       ...(g.hiding.now&&{hidden:g.hiding.now}),...(Object.keys(g.bags.carried).length&&{carrying:g.bags.carried}),
       ...(g.manners.state&&{manners:g.manners.state}),
+      ...(g.built.unwritten.length&&{unwritten:g.built.unwritten}),...(g.built.open_ends.length&&{roads:g.built.open_ends}),...(g.built.houses(g.room)&&{houses:g.built.houses(g.room)}),
+      library:g.built.shelf().map(l=>({id:l.id,name:l.name,kind:l.kind,about:l.about})),
       owner:this.desk.wishes,dispute:this.desk.dispute,held:this.desk.held?.text,
       keys:this.keys,flags:g.flags,laws:[...this.laws.values()],map:g.story.map,places:g.story.places,
       facts:g.story.facts(),gold:g.gold,notes:g.notes,stash:g.stash,log:g.log,battle:g.battle,
@@ -221,16 +240,23 @@ export class Table {
       ...(check&&{check:{skill:check.skill,bonus:g.passive(g.leader.id,ruleSkill(check.skill))-10}})}))}
   }
 
+  /** Rooms and floors only change when something is built. The same copy until then, so nobody has to compare it. */
+  private squares?:{of:Game;version:number;rooms:GameMap['rooms'];floors:GameMap['floors']}
+  private ground(){
+    const g=this.game,m=g.story.map
+    if(this.squares?.of!==g||this.squares.version!==g.built.version)this.squares={of:g,version:g.built.version,rooms:[...m.rooms],floors:[...m.floors]}
+    return {rooms:this.squares.rooms,floors:this.squares.floors}
+  }
   frame(){
     const g=this.game, s=g.story
-    return {canRetry:g.canRetry,v:VERSION,seq:this.seq,save:g.serialize(g.room??s.title),party:g.party,foes:g.foes,
+    return {canRetry:g.canRetry,v:VERSION,seq:this.seq,save:g.sheet(g.room??s.title),party:g.party,foes:g.foes,
       npcs:g.world.npcs,marker:g.world.marker,together:g.world.together,over:g.over,focus:g.focus,
       turn:g.turn,mine:g.mine,acting:g.acting,held:Object.fromEntries(Object.keys(g.bags.carried).map(id=>[id,g.bags.held(id)])),time:g.time,scene:g.scene,dialogue:this.dialogue(),
-      title:s.title,tagline:s.tagline,words:s.words,map:s.map,version:g.built.version,
+      title:s.title,tagline:s.tagline,words:s.words,map:{...s.map,...this.ground(),board:{...s.map.board,tiles:{}},walls:Object.fromEntries(Object.keys(s.map.names).map(r=>[r,s.map.wall?.(r,0)??'wall']))},version:g.built.version,
       faces:Object.fromEntries(g.bodies.map(b=>[b.id,g.town.look(b.id)])),props:s.props(),marks:s.marks(),
       glows:s.glows(),people:Object.fromEntries(Object.entries(s.people).map(([id,p])=>[id,{face:p.face,murmur:p.murmur}])),
       things:s.things.filter(t=>(t.show?.()??true)||t.told?.()),goals:s.goals(),danger:s.danger(),
-      desk:this.desk.view(),zones:g.hazards.zones,art:this.pictures?.ready??{},fx:g.fx,shake:g.shake,auto:[...g.options.auto],log:g.log}
+      desk:{...this.desk.view(),...g.built.mist},zones:g.hazards.zones,art:this.pictures?.ready??{},fx:g.fx,shake:g.shake,auto:[...g.options.auto],log:g.log}
   }
 
   /** What happened once since the last call, such as sounds. */
@@ -309,7 +335,7 @@ export class Table {
     if(author==='player'&&(cmd?.op==='choice'||cmd?.op==='option'||cmd?.op==='answer'))this.asked=Date.now()
     if(cmd?.op==='report' && author!=='player'){
       if(!cmd.activity||typeof cmd.activity.phase!=='string')return error('Expected agent activity')
-      this.desk.hear(cmd.activity.phase)
+      this.desk.hear(cmd.activity.phase,cmd.activity)
       this.emit('agent',cmd.activity)
       return {ok:true}
     }
@@ -421,14 +447,19 @@ export class Table {
         this.ask(c)
         break
       case 'check':{
-        const who=c.who??g.leader.id
+        const who=c.who??(g.fighting&&g.mine||g.leader.id)
         if(!g.party.some(b=>b.id===who))throw new Error('Unknown hero '+who)
-        if(g.fighting)throw new Error('In a fight, use the rule op')
         if(!Number.isFinite(c.dc))throw new Error('Supply a number for dc')
-        const r=g.check(who,ability(c.stat),c.dc,{advantage:c.advantage,save:c.save})
+        const r=g.fighting?this.trick(who,c):g.check(who,ability(c.stat),c.dc,{advantage:c.advantage,save:c.save})
         if(!r.die)throw new Error('Expected a skill (athletics, perception) or an ability (str, dex, con, int, wis, cha)')
-        for(const next of (r.ok?c.win:c.lose)??[])this.send(next,author)
-        return {ok:true,value:r}
+        const failed:string[]=[]
+        for(const next of (r.ok?c.win:c.lose)??[]){
+          // The dice are still rolling on the screen. What came of it is told after them.
+          if(g.acting&&next.op==='deed'&&next.action?.do==='tell'){g.later(0,()=>void this.send(next,author));continue}
+          const then=this.send(next,author)
+          if(!then.ok)failed.push(then.error.message)
+        }
+        return {ok:true,value:{...r,...(failed.length&&{failed})}}
       }
       case 'object':
         if(!c.text||!['warn','no'].includes(c.firm))throw new Error('Supply text, and firm as warn or no')
@@ -620,6 +651,21 @@ export class Table {
     return said
   }
 
+  /** A check in the middle of a fight. Trying something is the hero's action for this turn. A save, or a hand from somebody else, is not. */
+  private trick(who:string,c:Extract<Instruction,{op:'check'}>){
+    const g=this.game,stat=ability(c.stat)
+    if(who===g.mine&&!c.save){
+      const why=g.command({type:'improvise',actor:who,what:(c.text||'tries something').replace(/\.$/,''),stat,dc:c.dc,...(c.advantage&&{advantage:true})})
+      if(why)throw new Error(why+'. What they can still do is in "turn" in the state')
+    }else{
+      const r=g.rule({type:'check',target:who,stat,dc:c.dc,...(c.save&&{save:true}),...(c.advantage&&{advantage:true})})
+      if(typeof r==='string')throw new Error(r)
+    }
+    const roll=g.happened.find(e=>e.type==='roll'&&e.label===(c.save?'save ':'check ')+stat)
+    if(roll?.type!=='roll')return {ok:false,total:0,die:0}
+    return {ok:roll.outcome==='success',total:roll.total,die:roll.dice.find(d=>d.kept&&d.sides===20)?.value??0}
+  }
+
   /** Something a hero says or tries, typed by the player. */
   private speak(text:string,answer:'argue'|'do'){
     const g=this.game,about=this.desk.answer(text),off=this.desk.master==='off'
@@ -627,12 +673,26 @@ export class Table {
     const hero=g.fighting&&g.party.find(b=>b.id===g.mine)||g.leader
     if(!about)this.plan=text
     g.say('say',text,hero.name)
+    const hoped=!about&&!this.talk&&!g.scene&&!g.fighting?g.built.hope(text):null
+    if(hoped){g.say('info','The Dungeon Master will see what '+amid(hoped)+' can offer.');return}
     if(this.talk){this.talk.ask(text,g.leader.id,!off);this.talkSince=Date.now()}
     // What the adventure has written for this answers by itself, at once and in its own words.
-    const near=about||this.talk||g.fighting||g.scene?[]:this.written(text),thing=off?undefined:this.plain(text,near)
-    if(!thing)this.asked=Date.now()
-    this.emit('intent',{actor:hero.id,to:this.talk?.npc.id,text,...(about&&{about:{...about,answer}}),...(near.length&&{near:near.map(t=>t.id+' ('+t.label+')')}),...(thing&&{handled:thing})})
+    const near=about||this.talk||g.fighting||g.scene?[]:this.written(text)
+    const ruled=about||this.talk||g.scene?undefined:this.ruled(text),thing=(off?undefined:this.plain(text,near))??ruled?.done
+    if(!thing){this.asked=Date.now();this.desk.heard()}
+    this.emit('intent',{actor:hero.id,to:this.talk?.npc.id,text,...(about&&{about:{...about,answer}}),...(near.length&&{near:near.map(t=>t.id+' ('+t.label+')')}),...(thing&&{handled:thing}),...(ruled?.why&&{why:ruled.why})})
     if(off&&!this.talk&&!g.fighting&&!g.scene)this.alone(text)
+  }
+  /** Carries out what the rules have a name for, at once and as a click would. If it can't be done, why not. */
+  private ruled(text:string){
+    const g=this.game,me=g.fighting?g.mine:g.leader.id
+    if(!me||g.over||g.acting)return undefined
+    const o=order(text,g.fighting?g.state:g.together(),me,id=>g.name(id))
+    if(!o)return undefined
+    const why=g.powers.run({do:'act',who:me,text:o.text,to:o.to,n:0})
+    if(!why)return {done:o.text+(o.to&&' on '+o.to)}
+    if(this.desk.master==='off')g.say('info',why.split('. ')[0]+'.')
+    return {why}
   }
   /** The things of the adventure in this room that the words are about, the best match first. */
   private written(text:string){

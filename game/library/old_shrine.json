@@ -1,0 +1,109 @@
+{
+ "id": "old_shrine",
+ "name": "The old shrine",
+ "kind": "forest",
+ "about": "A forgotten shrine in the woods that still answers, in its way",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The old shrine",
+   "kind": "forest",
+   "about": "The trees stand further apart here, as if they stepped back. Moss covers a ring of stones, and somebody has put down fresh flowers.",
+   "roads": [
+    {
+     "side": "e",
+     "to": "The deep woods",
+     "kind": "forest",
+     "about": "Old trees, and no birds."
+    },
+    {
+     "side": "s",
+     "to": "A hunters' trail",
+     "kind": "road"
+    }
+   ],
+   "houses": []
+  },
+  {
+   "make": "person",
+   "id": "@_hermit",
+   "name": "Old Sedge",
+   "look": "farmer",
+   "role": "a hermit who tends the shrine and is not sure for whom",
+   "hello": "Mind the flowers. They are not mine. They are here every morning.",
+   "room": "@",
+   "x": 16,
+   "y": 9
+  },
+  {
+   "make": "thing",
+   "id": "@_altar",
+   "label": "The mossy altar",
+   "item": "altar",
+   "room": "@",
+   "x": 20,
+   "y": 7,
+   "about": "A flat stone with a hollow in the middle, full of rain.",
+   "options": [
+    {
+     "label": "Leave a coin",
+     "win": "The water closes over it without a ring. For a moment the wood is completely silent, and it feels like being looked at kindly."
+    },
+    {
+     "label": "Ask whose shrine it is",
+     "stat": "religion",
+     "dc": 13,
+     "win": "A god of thresholds: of doors, births and last words. Such shrines were built where something had to be kept on the other side.",
+     "lose": "The signs are worn smooth."
+    },
+    {
+     "label": "Look beneath the moss",
+     "stat": "investigation",
+     "dc": 14,
+     "win": "There is a narrow key of green bronze, as cold as a well.",
+     "lose": "Beetles, and more moss.",
+     "then": [
+      {
+       "do": "find",
+       "text": "a key of green bronze"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "make": "prop",
+   "item": "standing_stone",
+   "label": "Standing stone",
+   "room": "@",
+   "x": 17,
+   "y": 5,
+   "about": "Taller than a person. One side is warm.",
+   "of": "stone",
+   "size": "large"
+  },
+  {
+   "make": "prop",
+   "item": "standing_stone",
+   "label": "Standing stone",
+   "room": "@",
+   "x": 24,
+   "y": 5,
+   "about": "Somebody has measured themselves against it, year after year.",
+   "of": "stone",
+   "size": "large"
+  },
+  {
+   "make": "prop",
+   "item": "standing_stone",
+   "label": "Standing stone",
+   "room": "@",
+   "x": 24,
+   "y": 9,
+   "about": "It leans in, like somebody listening.",
+   "of": "stone",
+   "size": "large"
+  }
+ ]
+}

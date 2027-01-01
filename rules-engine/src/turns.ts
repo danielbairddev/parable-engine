@@ -100,6 +100,7 @@ export function end(ctx:Context,c:Creature) {
     c.reaction=1
   }
   for(const t of all(s)) if(effect(t,'guided')?.source===c.id) remove(t,'guided')
+  c.effects=c.effects.filter(e=>e.turns===undefined||--e.turns>0)
   sear(ctx,c)
   cleanup(ctx)
   if(!s.order.length) return

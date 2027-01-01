@@ -66,7 +66,9 @@ export type Source =
   | { op:'reload' }
 export type Activity = {
   phase:'watching'|'turn'|'tool'|'note'|'error'|'offline'|'heartbeat'
-  text?:string; session?:string; tool?:string; outcome?:string; observed?:number[]
+  text?:string; session?:string; tool?:string;
+  /** What a turn is for, and what it is about: an answer, an order, the place at the end of a road, or what comes next. */
+  task?:'answer'|'order'|'place'|'muse'|'read'; about?:string; road?:string; outcome?:string; observed?:number[]
 }
 export type Instruction = Player | Source
   | { op:'report'; activity:Activity }
@@ -86,8 +88,10 @@ export type Instruction = Player | Source
   | { op:'flag'; key:string; value:unknown }
   /** In a fight a scene stops everybody, so it needs `force`. */
   | { op:'scene'; title:string; text:string; choices:{label:string; actions:Instruction[]}[]; force?:boolean }
-  /** An ability check by one hero, outside a fight. Answers with ok, total and die, and can carry out what follows. */
-  | { op:'check'; who?:string; stat:Check; dc:number; advantage?:boolean; save?:boolean; win?:Instruction[]; lose?:Instruction[] }
+  /** An ability check by one hero. Answers with ok, total and die, and carries out what follows. In a fight it is how a trick
+   * is tried: it takes the action of the hero whose turn it is, and text says what they do ("pulls the bookcase over").
+   * A save, or a check by somebody else, costs nothing. */
+  | { op:'check'; who?:string; text?:string; stat:Check; dc:number; advantage?:boolean; save?:boolean; win?:Instruction[]; lose?:Instruction[] }
   /** Pushes back before a plan happens. "warn" asks whether they are sure, "no" says it can't work and why. */
   | { op:'object'; firm:'warn'|'no'; text:string; plan?:string }
   /** Pauses the world while something big is worked out, 120 seconds at most. The player can end it. */

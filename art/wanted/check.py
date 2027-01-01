@@ -17,8 +17,23 @@ def wanted(w):
     return {**w, 'what': f"{w['title']}: {w['about']}", 'files': files, 'batch': 'asked for while playing'}
 
 
-asked = [wanted(w) for w in read('list.local.json')]; first = {q['files'][0]: q for q in queue}
-requests = [{**r, **first.get(r['files'][0], {}), 'batch': r['batch']} for r in asked]; todo = requests + [q for q in queue if not any(r['files'][0] == q['files'][0] for r in asked)]
+def current(name):
+    """The picture the game shows now, from here or from the game's own sheets."""
+    if os.path.exists(f'{HERE}/{name}.png'): return Image.open(f'{HERE}/{name}.png').convert('RGBA')
+    atlas = read('../game/atlas.json'); s = atlas['sprites'].get(name) if atlas else None
+    if s: w, h = s.get('w') or s['size'][0], s.get('h') or s['size'][1]; return Image.open(f"{HERE}/../game/{s['sheet']}").convert('RGBA').crop((s['x'], s['y'], s['x'] + w, s['y'] + h))
+
+
+made = lambda f: os.path.getmtime(f'{HERE}/{f}.png') * 1000 if os.path.exists(f'{HERE}/{f}.png') else 0
+# What the owner calls final is not touched. What is asked for again needs every picture newer than the one it had.
+notes = read('list.local.json'); final = {w['name'] for w in notes if w.get('final')}; again = [w for w in notes if w.get('better') and not w.get('final')]
+redo = [{**next((q for q in queue if q['name'] == w['name']), wanted(w) if w['kind'] == 'person' or not w['name'].startswith(('ground_', 'roof_', 'wall_')) else {'files': [w['name']]}), 'was': w.get('was', 0), 'what': f"{w['title']}: {w['better']}", 'batch': 'asked for AGAIN, better. Now: local/now/'} for w in again]
+for r in redo:
+    for f in r['files']:
+        now = current(f)
+        if now and made(f) <= r['was']: os.makedirs(f'{HERE}/local/now', exist_ok=True); now.save(f'{HERE}/local/now/{f}.png')
+asked = [wanted(w) for w in notes if not w.get('final') and not w.get('better')]; first = {q['files'][0]: q for q in queue}
+requests = [{**r, **first.get(r['files'][0], {}), 'batch': r['batch']} for r in asked]; todo = redo + requests + [q for q in queue if q['name'] not in final and not any(r['files'][0] == q['files'][0] for r in asked + redo)]
 have = {f[:-4] for f in os.listdir(HERE) if f.endswith('.png')}
 
 
@@ -35,6 +50,13 @@ def faults(name, im):
     bad = []
     if not re.fullmatch('[a-z0-9_]{1,60}', name): bad.append('has a name the game cannot use: only small letters, digits and _')
     if name.endswith('_face'): return bad + ([] if im.size == (156, 156) else [f'is {im.width}x{im.height}, a portrait is 156x156'])
+    if name.startswith(('ground_', 'roof_', 'wall_')):
+        q = planned.get(name); p = im.load(); w, h = im.size; step = lambda a, b: sum(abs(a[i] - b[i]) for i in range(3)); mean = lambda l: sum(l) / len(l)
+        if q and im.size != (q['w'], q['h']): bad.append(f"is {w}x{h}, and has to be {q['w']}x{q['h']}")
+        if any(p[x, y][3] < 255 for y in range(h) for x in range(w)): bad.append('has see-through pixels, and a surface is solid')
+        for what, seam, inside in (('left and right', [step(p[0, y], p[w - 1, y]) for y in range(h)], [step(p[x, y], p[x - 1, y]) for y in range(h) for x in range(1, w, 5)]), ('top and bottom', [step(p[x, 0], p[x, h - 1]) for x in range(w)], [step(p[x, y], p[x, y - 1]) for x in range(w) for y in range(1, h, 5)])):
+            if mean(seam) > 2.5 * mean(inside) + 6: bad.append(f'does not join up at {what}')
+        return bad
     px = [im.getpixel((x, y)) for y in range(im.height) for x in range(im.width)]; solid = {p[:3] for p in px if p[3]}; box = im.getbbox()
     if not box: return bad + ['is empty']
     if name.startswith('icon_') and im.size != (32, 32): bad.append(f'is {im.width}x{im.height}, a picture for the bag is 32x32')
@@ -68,7 +90,7 @@ if pics:
         if x + w > 1600: x, y, row = 0, y + row, 0
         place.append((p.resize((p.width * k, p.height * k), 0), x + 6, y + 6)); x += w; row = max(row, h)
     sheet = Image.new('RGBA', (1600, y + row), (88, 84, 98, 255)); [sheet.alpha_composite(p, (a, b)) for p, a, b in place]; os.makedirs(f'{HERE}/local', exist_ok=True); sheet.save(f'{HERE}/local/preview.png')
-left = [(t, [f for f in t['files'] if f not in have]) for t in todo]; left = [(t, f) for t, f in left if f]
+left = [(t, [f for f in t['files'] if (made(f) <= t['was'] if 'was' in t else f not in have)]) for t in todo]; left = [(t, f) for t, f in left if f]
 print(f'{len(pics)} pictures checked, {problems} problems. {len(todo) - len(left)} of {len(todo)} subjects finished.')
 for t, f in left[:8]: print(f"next: {', '.join(f)}{' (about %dx%d)' % (t['w'], t['h']) if 'w' in t else ''}. {t['what']} [{t['batch']}]")
 sys.exit(problems > 0)

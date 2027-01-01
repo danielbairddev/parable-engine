@@ -121,7 +121,7 @@ export class Town {
     const g = this.game, m = this.memo, home = !!this.door && g.roomAt(centre(this.door.at.x, this.door.at.y)) === g.room; this.close(dt);
     for (const id of Object.keys(m.downed)) if ((m.downed[id] -= dt) <= 0) { delete m.downed[id]; const n = this.person(id); if (n) { n.down = false; this.order(id, { do: 'wait', time: 1 }, { do: 'say', text: this.pick(['Ohh… my head.', 'What… what hit me?']) }, { do: 'wait', time: 2 }); } }
     if (!m.harm) for (const id of Object.keys(m.away)) if (m.away[id] > 0 && (m.away[id] -= dt) <= 0) { delete m.away[id]; const n = this.all.find(n => n.id === id); if (n) this.enter(id, { do: 'go', to: { ...n.home }, near: 1.2 }); }
-    for (const id of Object.keys(m.guests)) if ((m.guests[id] -= dt) <= 0 && !this.busy(id) && g.world.partner?.id !== id) { if (this.person(id)) this.order(id, { do: 'exit' }); else delete m.guests[id]; }
+    for (const id of Object.keys(m.guests)) if (m.guests[id] < 1e7 && (m.guests[id] -= dt) <= 0 && !this.busy(id) && g.world.partner?.id !== id) { if (this.person(id)) this.order(id, { do: 'exit' }); else delete m.guests[id]; }
     if (m.harm && home) this.law(m.harm, dt);
     else if (home && !m.feud && (m.next -= dt) <= 0) { m.next = 220 + g.random() * 160; const who = this.pick(this.visitors()); if (who) this.visit(who); }
   }

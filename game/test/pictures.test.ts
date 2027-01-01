@@ -1,9 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { Pictures } from '../host/pictures'
 import { Table } from '../host/table'
+import { sketched } from '../src/outdoors'
 import { taproom } from '../host/taproom'
 import { ITEMS } from '../src/build'
 import { drawn, slug } from '../src/pictures'
@@ -28,12 +29,12 @@ it('builds a thing nobody has drawn as a real object of the right stuff',()=>{
   expect(t.game.built.trial([piano])).toEqual([])
   expect(wanted()).toEqual([])
   expect(t.game.built.make(piano)).toBeNull()
-  expect(t.game.built.make({make:'prop',item:'anvil',of:'metal',room:'',x:3,y:3})).toBeNull()
+  expect(t.game.built.make({make:'prop',item:'gong',of:'metal',room:'',x:3,y:3})).toBeNull()
   const list=t.snapshot().objects,it=list.find(o=>o.name==='Grand piano')!
   expect(it.squares).toHaveLength(2)
   expect(it.max).toBeGreaterThan(20)
   expect(t.game.world.open(it.squares[0].x,it.squares[0].y)).toBe(false)
-  expect(t.pictures!.list).toMatchObject([{name:'grand_piano',kind:'object',wide:2},{name:'anvil',about:expect.stringContaining('metal')}])
+  expect(t.pictures!.list).toMatchObject([{name:'grand_piano',kind:'object',wide:2},{name:'gong',about:expect.stringContaining('metal')}])
   t.game.wreck(it.id)
   expect(t.snapshot().objects.find(o=>o.id===it.id)!.broken).toBe(true)
 })
@@ -50,6 +51,35 @@ it('shows a picture as soon as it is there, and remembers requests',()=>{
   expect(JSON.parse(readFileSync(join(dir,'list.local.json'),'utf8'))).toHaveLength(1)
 })
 it('has a picture for everything it can build by itself',()=>{
-  for(const k of Object.values(ITEMS))expect(drawn(k.sprite),k.sprite).toBe(true)
+  for(const k of Object.values(ITEMS))expect(drawn(k.sprite)||sketched(k.sprite)||existsSync(`../art/wanted/${k.sprite}.png`),k.sprite).toBe(true)
   expect(slug("  The Duke's  Hat! ")).toBe('the_duke_s_hat')
+})
+
+it('takes every picture as provisional, asks for better ones, and leaves the final ones alone',()=>{
+  const say=(text:string)=>t.dispatch({v:1,commands:[{op:'owner',text}]},true)[0],entry=(name:string)=>t.pictures!.list.find(w=>w.name===name),stands=(name:string)=>t.pictures!.standing(name)
+  expect(t.game.built.make({make:'prop',item:'well',room:'',x:8,y:8})).toBeNull()
+  // The game came with this one.
+  expect(stands('well')).toBe('provisional')
+  expect(say('redraw the well: older, with moss')).toMatchObject({ok:true})
+  expect(entry('well')).toMatchObject({kind:'object',title:'Well',better:'older, with moss',done:false})
+  expect(stands('well')).toBe('being redrawn')
+  writeFileSync(join(dir,'well.png'),'picture')
+  t.pictures!.scan()
+  expect(entry('well')!.done).toBe(true)
+  expect(stands('well')).toBe('provisional')
+  expect(say('redraw well: rounder')).toMatchObject({ok:true})
+  expect(entry('well')!.done).toBe(false)
+  // The same old file doesn't count as the better one.
+  t.pictures!.scan()
+  expect(stands('well')).toBe('being redrawn')
+  expect(say('final well')).toMatchObject({ok:true})
+  expect(stands('well')).toBe('final')
+  say('redraw grass: calmer')
+  expect(entry('ground_grass')).toMatchObject({better:'calmer'})
+  say('pictures')
+  expect(t.pictures!.summary()).toMatch(/Final: Well\.\nBeing redrawn: grass \(calmer\)/)
+  // It is all still known after a restart.
+  expect(new Pictures(dir).standing('well')).toBe('final')
+  say('redraw nonsense: nicer')
+  expect(t.pictures!.list).toHaveLength(2)
 })

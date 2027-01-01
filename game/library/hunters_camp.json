@@ -1,0 +1,113 @@
+{
+ "id": "hunters_camp",
+ "name": "The hunters' camp",
+ "kind": "forest",
+ "about": "Four hunters, three bedrolls, and a story that does not add up",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The hunters' camp",
+   "kind": "forest",
+   "about": "Smoke between the trees, and the smell of something roasting. The laughter stops when you step on a twig.",
+   "roads": [
+    {
+     "side": "n",
+     "to": "The ridge",
+     "kind": "hill"
+    },
+    {
+     "side": "e",
+     "to": "The game trail",
+     "kind": "forest"
+    }
+   ],
+   "houses": []
+  },
+  {
+   "make": "person",
+   "id": "@_leader",
+   "name": "Roswyn",
+   "look": "warden",
+   "role": "leader of the hunters, friendly with one hand near her knife",
+   "hello": "Easy. There is room by the fire for people who knock.",
+   "room": "@",
+   "x": 15,
+   "y": 8
+  },
+  {
+   "make": "person",
+   "id": "@_young",
+   "name": "Jori",
+   "look": "farmer",
+   "role": "the youngest hunter, who has not slept",
+   "hello": "We were four when we made camp. We are four now. So that is fine.",
+   "room": "@",
+   "x": 18,
+   "y": 8
+  },
+  {
+   "make": "person",
+   "id": "@_quiet",
+   "name": "The fourth hunter",
+   "look": "pedlar",
+   "role": "a hunter who smiles a little late, and whose shadow has too many joints",
+   "hello": "Yes. I am also a hunter. I hunt.",
+   "room": "@",
+   "x": 17,
+   "y": 10
+  },
+  {
+   "make": "thing",
+   "id": "@_fire",
+   "label": "The campfire",
+   "item": "campfire",
+   "room": "@",
+   "x": 16,
+   "y": 9,
+   "about": "A good fire with a hare above it.",
+   "options": [
+    {
+     "label": "Count the bedrolls",
+     "stat": "perception",
+     "dc": 10,
+     "win": "Three bedrolls. Four hunters. Nobody else seems to have counted.",
+     "lose": "It is a comfortable mess of blankets."
+    },
+    {
+     "label": "Watch them eat",
+     "stat": "insight",
+     "dc": 13,
+     "win": "One of them only pretends to. They move the meat around, and look at you every time you look away.",
+     "lose": "Hungry people, eating."
+    }
+   ],
+   "lit": true,
+   "of": "wood"
+  },
+  {
+   "make": "prop",
+   "item": "tent",
+   "label": "Tent",
+   "room": "@",
+   "x": 12,
+   "y": 7,
+   "about": "Waxed cloth, patched with care.",
+   "of": "cloth",
+   "size": "large",
+   "wide": 2
+  },
+  {
+   "make": "prop",
+   "item": "tent",
+   "label": "Tent",
+   "room": "@",
+   "x": 20,
+   "y": 6,
+   "about": "It smells of wet dog, though there is no dog.",
+   "of": "cloth",
+   "size": "large",
+   "wide": 2
+  }
+ ]
+}

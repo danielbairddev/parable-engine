@@ -1,0 +1,96 @@
+{
+ "id": "standing_hill",
+ "name": "The barrow hill",
+ "kind": "hill",
+ "about": "A burial mound with an open door and polite voices inside",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The barrow hill",
+   "kind": "hill",
+   "about": "Short grass and larks. The hill is too round to be a hill, and there is a stone door in its side.",
+   "roads": [
+    {
+     "side": "n",
+     "to": "The moor",
+     "kind": "hill"
+    },
+    {
+     "side": "e",
+     "to": "The sheep path",
+     "kind": "road"
+    }
+   ],
+   "houses": []
+  },
+  {
+   "make": "person",
+   "id": "@_shepherd",
+   "name": "Nell Harrow",
+   "look": "farmer",
+   "role": "a shepherd who lost a sheep here and will not go in after it",
+   "hello": "She went in. I called. Something answered, very politely.",
+   "room": "@",
+   "x": 13,
+   "y": 9
+  },
+  {
+   "make": "thing",
+   "id": "@_door",
+   "label": "The stone door",
+   "item": "stone_door",
+   "room": "@",
+   "x": 21,
+   "y": 5,
+   "about": "Two slabs, open a hand wide. The air that comes out is warm.",
+   "options": [
+    {
+     "label": "Listen",
+     "stat": "perception",
+     "dc": 12,
+     "win": "Voices, a lot of them, and a clink of cups. It sounds like a feast that has been going on for a long time.",
+     "lose": "Only the wind, or something very good at being the wind."
+    },
+    {
+     "label": "Read the carving",
+     "stat": "history",
+     "dc": 13,
+     "win": "Here lies the Queen of the Ford with her whole court. They were not dead yet when the door was closed. They asked for it.",
+     "lose": "Spirals, and more spirals."
+    },
+    {
+     "label": "Push it open",
+     "stat": "athletics",
+     "dc": 17,
+     "win": "The slabs grind apart. Steps lead down, and somebody has lit candles for you.",
+     "lose": "It gives a little, and then it pushes back."
+    }
+   ],
+   "of": "stone",
+   "wide": 2
+  },
+  {
+   "make": "prop",
+   "item": "sheep",
+   "label": "Sheep",
+   "room": "@",
+   "x": 11,
+   "y": 11,
+   "about": "It keeps an eye on the door.",
+   "of": "cloth",
+   "size": "medium"
+  },
+  {
+   "make": "prop",
+   "item": "sheep",
+   "label": "Sheep",
+   "room": "@",
+   "x": 15,
+   "y": 12,
+   "about": "It is chewing and not worried at all.",
+   "of": "cloth",
+   "size": "medium"
+  }
+ ]
+}

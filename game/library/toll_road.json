@@ -1,0 +1,83 @@
+{
+ "id": "toll_road",
+ "name": "The toll road",
+ "kind": "road",
+ "about": "A toll gate, a troll and a very old contract",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The toll road",
+   "kind": "road",
+   "about": "An old trade road, worn into the hill. Somebody keeps it very clean, and somebody charges for it: there is a toll board, with a queue of nobody.",
+   "roads": [
+    {
+     "side": "e",
+     "to": "The far fields",
+     "kind": "field"
+    },
+    {
+     "side": "n",
+     "to": "The cliff path",
+     "kind": "hill"
+    }
+   ],
+   "houses": [
+    {
+     "id": "toll",
+     "name": "The toll house",
+     "about": "A desk, a strongbox, and a second chair of truly enormous size.",
+     "lock": 13
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_clerk",
+   "name": "Percival Stint",
+   "look": "pedlar",
+   "role": "a toll clerk who is proud of his handwriting",
+   "hello": "Four persons, eight feet. That is two silver, unless any of the feet are hooves.",
+   "room": "@",
+   "x": 16,
+   "y": 8
+  },
+  {
+   "make": "person",
+   "id": "@_troll",
+   "name": "Mossback",
+   "look": "stone_troll",
+   "role": "a mossy troll as tall as a door, shy, and very correct about contracts",
+   "hello": "Is he charging for feet again? It should be by the head. I told him.",
+   "room": "@",
+   "x": 20,
+   "y": 9
+  },
+  {
+   "make": "thing",
+   "id": "@_contract",
+   "label": "The toll board",
+   "item": "notice_board",
+   "room": "@",
+   "x": 18,
+   "y": 6,
+   "about": "The prices, the rules and the contract behind them, in three languages.",
+   "options": [
+    {
+     "label": "Read the small print",
+     "stat": "investigation",
+     "dc": 13,
+     "win": "The contract ended forty years ago. Neither of them seems to know, and one of them owes the other a fortune.",
+     "lose": "It is very small print."
+    },
+    {
+     "label": "Haggle over the price",
+     "stat": "persuasion",
+     "dc": 12,
+     "win": "The clerk sighs, and writes down \"pilgrims\". Pilgrims are free.",
+     "lose": "He adds a charge for haggling."
+    }
+   ]
+  }
+ ]
+}

@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { Table } from '../host/table'
 import { serve,workspace } from '../host/http'
 import { Pictures } from '../host/pictures'
+import { Library } from '../host/library'
+import { wants } from '../src/library'
 import { taproom } from '../host/taproom'
 import type { Maker } from '../host/protocol'
 
@@ -14,6 +16,9 @@ const found=import.meta.glob('../src/campaign/story.ts',{eager:true}) as Record<
 const campaign=Object.values(Object.values(found)[0]??{}).find(x=>typeof x==='function')
 const make=process.env.PARABLE_SAMPLE==='1'||!campaign?taproom:campaign
 const pictures=new Pictures(process.env.PARABLE_PICTURES??join(process.cwd(),'../art/wanted'))
+const library=new Library(join(process.cwd(),'library'),join(process.env.PARABLE_LOCAL??join(process.cwd(),'local'),'library'))
+// Everything that could turn up gets its picture in good time, even if nobody ever goes there.
+for(const w of wants(library.list))pictures.want(w)
 const save=join(local,make===taproom?'sample.json':'campaign.json')
 const checkpoint=()=>JSON.parse(readFileSync(save,'utf8'))
 const table=new Table(make,existsSync(save)?checkpoint():undefined)
@@ -63,6 +68,7 @@ async function stop(code:number){
   await table.dispose()
   process.exit(code)
 }
+table.library=library
 table.source=workspace(realpathSync('..'),()=>void stop(75))
 let last=performance.now(),spent:number[]=[],told=last
 const ticks=setInterval(()=>{

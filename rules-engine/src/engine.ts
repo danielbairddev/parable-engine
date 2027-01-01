@@ -84,7 +84,7 @@ function validate(input:unknown):asserts input is Command {
       requireRule(Array.isArray(cmd.surprised)&&Array.from(cmd.surprised).every(id=>typeof id==='string'),'SURPRISE','Invalid surprise list')
       break
     case 'improvise':
-      fields(['what','stat','dc'])
+      fields(['what','stat','dc','advantage'])
       requireRule(typeof cmd.what==='string'&&cmd.what.trim(),'WHAT','Say what is being done')
       requireRule('stat' in cmd?isCheck(cmd.stat)&&integer(cmd.dc):!('dc' in cmd),'CHECK','Invalid DC or statistic')
       break
@@ -150,7 +150,7 @@ function execute(ctx:Context,cmd:Command) {
     case 'improvise':
       spend(c)
       change(ctx,c,'improvise',cmd.what)
-      if(cmd.stat) check(ctx,c,cmd.stat,cmd.dc!)
+      if(cmd.stat) check(ctx,c,cmd.stat,cmd.dc!,false,{adv:cmd.advantage?['Circumstance']:[],dis:[]})
       break
     case 'handle':handle(c);change(ctx,c,'handle',cmd.what);break
     case 'rest':rest(ctx,c,cmd.long,cmd.dice,cmd.recover);break

@@ -1,0 +1,159 @@
+{
+ "id": "market_town",
+ "name": "The market town",
+ "kind": "town",
+ "about": "A busy town on market day, with a thief, a bell and too many opinions",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The market town",
+   "kind": "town",
+   "about": "Bells, hooves and haggling. Stalls fill the square, and a town crier is losing an argument with a goat.",
+   "roads": [
+    {
+     "side": "e",
+     "to": "The high road",
+     "kind": "road",
+     "about": "A paved road with milestones."
+    },
+    {
+     "side": "s",
+     "to": "The farms",
+     "kind": "field"
+    },
+    {
+     "side": "n",
+     "to": "The old quarry",
+     "kind": "hill"
+    }
+   ],
+   "houses": [
+    {
+     "id": "inn",
+     "name": "The Two Lanterns Inn",
+     "about": "Two lanterns, one of them broken, and a very long bar."
+    },
+    {
+     "id": "hall",
+     "name": "The town hall",
+     "about": "Shelves of ledgers, and a clerk asleep on the year before last."
+    },
+    {
+     "id": "temple",
+     "name": "The temple of the dawn",
+     "about": "Cool stone and candle wax."
+    },
+    {
+     "id": "shop",
+     "name": "The general store",
+     "about": "Rope, candles, lamp oil, and a stuffed owl that is not for sale."
+    },
+    {
+     "id": "bakery",
+     "name": "The bakery",
+     "about": "Warm bread and a queue that has given up on order."
+    },
+    {
+     "id": "guard",
+     "name": "The guard house",
+     "about": "A rack of spears, a pot of stew, and a cell with an open door."
+    },
+    {
+     "id": "smithy",
+     "name": "The smithy",
+     "about": "Three apprentices and one hammer."
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_warden",
+   "name": "Captain Ilse Varn",
+   "look": "warden",
+   "role": "captain of the guard, short of sleep and of people",
+   "hello": "If you lost a purse, join the line. If you found one, step to the front.",
+   "room": "@",
+   "x": 22,
+   "y": 10
+  },
+  {
+   "make": "person",
+   "id": "@_inn",
+   "name": "Marl",
+   "look": "worker_a",
+   "role": "the innkeeper of the Two Lanterns, who remembers every face and no name",
+   "hello": "You! No, wait. You look like somebody else who owes me money.",
+   "room": "@_inn",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_priest",
+   "name": "Sister Amity",
+   "look": "worker_c",
+   "role": "a priest of the dawn with ink on her fingers",
+   "hello": "Come in out of the noise. It is free, and so is the silence.",
+   "room": "@_temple",
+   "x": 4,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_keeper",
+   "name": "Dobbin Reck",
+   "look": "pedlar",
+   "role": "keeper of the general store",
+   "hello": "Look all you like. The owl is looking back.",
+   "room": "@_shop",
+   "x": 4,
+   "y": 1
+  },
+  {
+   "make": "person",
+   "id": "@_thief",
+   "name": "Wick",
+   "look": "worker_d",
+   "role": "a quick pickpocket of fifteen who feeds two smaller ones",
+   "hello": "Spare a copper? No? Then never mind what I was doing with my hand.",
+   "room": "@",
+   "x": 28,
+   "y": 11
+  },
+  {
+   "make": "thing",
+   "id": "@_bell",
+   "label": "The cracked bell",
+   "item": "bell",
+   "room": "@_temple",
+   "x": 5,
+   "y": 5,
+   "about": "A bronze bell, too heavy for the tower that was built for it.",
+   "options": [
+    {
+     "label": "Read the writing around the rim",
+     "stat": "history",
+     "dc": 12,
+     "win": "It was cast to warn of something in the quarry, and it names the year: every sixtieth. That is this one.",
+     "lose": "Old letters, worn by many hands."
+    },
+    {
+     "label": "Ring it",
+     "win": "One deep note. Outside, every dog in town goes quiet."
+    }
+   ]
+  },
+  {
+   "make": "prop",
+   "item": "goat",
+   "label": "Goat",
+   "room": "@",
+   "x": 20,
+   "y": 9,
+   "about": "It has eaten a proclamation and would do it again.",
+   "of": "cloth",
+   "size": "medium"
+  }
+ ]
+}

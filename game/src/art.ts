@@ -1,5 +1,7 @@
 /** The pictures on the page: the game's own sheets, pictures that were drawn later, and stand-ins for those still missing. */
 import atlas from '../../art/game/atlas.json';
+import { texture, type Ground, type Texture } from './ground';
+import { sketch } from './outdoors';
 import { drawn, SIDES, standing } from './pictures';
 
 export interface Piece { sheet: string; x: number; y: number; size: [number, number]; w?: number; h?: number; ax?: number; ay?: number }
@@ -17,19 +19,19 @@ const tails = (name: string) => name.split('_').slice(1).map((_, i, l) => l.slic
 /** Counts up whenever a picture changes, so that copies of the old one are thrown away. */
 export const gallery = { version: 0 };
 const TALLEST = 96, late = new Map<string, HTMLCanvasElement>(), cards = new Set<string>(), stamps = new Map<string, number>();
-function hang(name: string, pic: HTMLCanvasElement) { if (drawn(name)) return; sheets[`own:${name}`] = pic; sprites[name] = { sheet: `own:${name}`, x: 0, y: 0, size: [pic.width, pic.height], w: pic.width, h: pic.height, ax: Math.round(pic.width / 2), ay: pic.height }; cards.delete(name); }
+function hang(name: string, pic: HTMLCanvasElement, /** Drawn by somebody since, so it is better than what the game came with. */ newer = late.has(name)) { if (drawn(name) && !newer) return; sheets[`own:${name}`] = pic; sprites[name] = { sheet: `own:${name}`, x: 0, y: 0, size: [pic.width, pic.height], w: pic.width, h: pic.height, ax: Math.round(pic.width / 2), ay: pic.height }; cards.delete(name); }
 const mirror = (pic: HTMLCanvasElement) => { const [c, g] = canvasOf(pic.width, pic.height); g.translate(pic.width, 0); g.scale(-1, 1); g.drawImage(pic, 0, 0); return c; };
 /** One picture is enough for somebody. More sides and steps make them livelier. */
 function sides(base: string) {
   const l = (d: string) => late.get(`${base}_${d}`), left = l('left'), right = l('right'), front = late.get(base) ?? l('down') ?? left ?? right ?? l('up'); if (!front) return;
-  const all = { down: l('down') ?? front, up: l('up') ?? front, left: left ?? (right ? mirror(right) : front), right: right ?? (left ? mirror(left) : front) }; for (const d of SIDES) hang(`${base}_${d}`, all[d]);
+  const all = { down: l('down') ?? front, up: l('up') ?? front, left: left ?? (right ? mirror(right) : front), right: right ?? (left ? mirror(left) : front) }; for (const d of SIDES) hang(`${base}_${d}`, all[d], late.has(`${base}_${d}`) || d === 'right' && !!left);
 }
 /** Fetches what is new in the list from the host: names of pictures, and when each was last changed. */
 export function gather(list: Record<string, number> = {}) {
   for (const [name, stamp] of Object.entries(list)) if (stamps.get(name) !== stamp) { stamps.set(name, stamp); if (name.endsWith('_face')) continue;
     fetchImage(`/play/art/${name}.png?${stamp}`, name).then(img => {
       const k = Math.min(1, TALLEST / Math.max(img.width, img.height)), [c, g] = canvasOf(Math.max(1, Math.round(img.width * k)), Math.max(1, Math.round(img.height * k))); g.drawImage(img, 0, 0, c.width, c.height);
-      late.set(name, c); hang(name, c); sides(name.replace(/_(down|up|left|right)(_\d)?$/, '')); gallery.version++;
+      late.set(name, c); hang(name, c); const step = /^(.+)_left(_\d)$/.exec(name); if (step && !late.has(`${step[1]}_right${step[2]}`)) hang(`${step[1]}_right${step[2]}`, mirror(c), true); sides(name.replace(/_(down|up|left|right)(_\d)?$/, '')); gallery.version++;
     }, () => stamps.delete(name)); }
 }
 
@@ -50,7 +52,7 @@ function stride(stand: string, step: 1 | 3): string {
 }
 /** The picture of somebody in the middle of a walk. */
 export function walking(look: string, dir: string, step: number): string {
-  const stand = `${look}_${dir}`, own = `${stand}_${step % 4}`; if (own in sprites) return own; return step % 2 && stand in sprites && !cards.has(stand) ? stride(stand, step % 4 as 1 | 3) : stand;
+  const stand = `${look}_${dir}`, own = `${stand}_${step % 4}`; if (own in sprites && !(late.has(stand) && !late.has(own) && !(dir === 'right' && late.has(`${look}_left_${step % 4}`)))) return own; return step % 2 && stand in sprites && !cards.has(stand) ? stride(stand, step % 4 as 1 | 3) : stand;
 }
 
 /** The address of a portrait that came later. */
@@ -76,6 +78,35 @@ export const figure = (look: string, name = look) => {
   if (standing(look) || !once(`${look}:`) || !waiting(`${look}_down`)) return; const kin = tails(look).find(n => !waiting(`${n}_down`));
   for (const d of SIDES) if (kin) lend(`${look}_${d}`, `${kin}_${d}`); else if (!(`${look}_${d}` in sprites)) put(`${look}_${d}`, name, true);
 };
-export const tile = (sprite: string, flat?: boolean, wide = 1) => { if (drawn(sprite) || !once(sprite) || !waiting(sprite)) return; const kin = tails(sprite).find(n => !waiting(n)); if (kin) lend(sprite, kin); else if (!(sprite in sprites)) put(sprite, sprite, false, flat, wide); };
+export const tile = (sprite: string, flat?: boolean, wide = 1) => { if (drawn(sprite) || !once(sprite) || !waiting(sprite)) return; const own = sketch(sprite); if (own) { hang(sprite, own); return; } const kin = tails(sprite).find(n => !waiting(n)); if (kin) lend(sprite, kin); else if (!(sprite in sprites)) put(sprite, sprite, false, flat, wide); };
 /** Is this one still waiting for its picture? */
 export const pending = (name: string) => cards.has(name);
+
+// ---- Outdoors ----
+/** What somebody painted under this name, if anybody did. */
+export const painted = (name: string) => late.get(name);
+const grounds = new Map<string, Texture>();
+/** The texture of a kind of ground: the painted `ground_grass` and so on if there is one, which has to join up with itself on all sides, or the game's own. */
+export function lay(g: Ground): Texture {
+  const pic = late.get(`ground_${g}`); if (!pic || pic.width !== pic.height) return texture(g); const key = `${g}${gallery.version}`; let t = grounds.get(key);
+  if (!t) { const a = pic.getContext('2d')!.getImageData(0, 0, pic.width, pic.height).data, rgb = new Uint8ClampedArray(pic.width * pic.height * 3); for (let k = 0; k < rgb.length / 3; k++) rgb.set(a.subarray(k * 4, k * 4 + 3), k * 3); grounds.clear(); grounds.set(key, t = { size: pic.width, rgb }); } return t;
+}
+let view: HTMLCanvasElement | undefined, trees: HTMLCanvasElement | undefined, bare: HTMLCanvasElement | undefined;
+/** The edge of a forest, as deep as the eye can see. */
+export function woods(): HTMLCanvasElement {
+  if (trees) return trees; const W = 96, H = 48, [c, g] = canvasOf(W, H); g.fillStyle = '#9fc0c4'; g.fillRect(0, 0, W, H); g.fillStyle = '#5f8a80'; for (let x = 0; x < W; x++) { const t = Math.abs(x % 12 - 6); g.fillRect(x, 6 + t, 1, H); } g.fillStyle = '#28483c'; g.fillRect(0, 26, W, H - 26);
+  const pine = sketch('pine_tree')!, birch = sketch('birch_tree')!; for (const [pic, x, y, dark] of [[pine, -4, 2, .35], [birch, 20, 4, .3], [pine, 42, 0, .35], [pine, 68, 3, .35], [pine, 8, 9, .12], [pine, 30, 11, .12], [birch, 54, 10, .1], [pine, 78, 9, .12], [pine, -18, 9, .12]] as const) { const [p, q] = canvasOf(pic.width, pic.height); q.drawImage(pic, 0, 0); q.globalCompositeOperation = 'source-atop'; q.fillStyle = `rgba(20,44,44,${dark})`; q.fillRect(0, 0, p.width, p.height); for (const wrap of [0, W]) g.drawImage(p, x + wrap, y - 8); }
+  return trees = c;
+}
+/** What stands along the far side of a place under the open sky instead of a wall: a fence, and the country behind it. Four squares wide, and it repeats. */
+export function country(fenced = true): HTMLCanvasElement {
+  if (fenced ? view : bare) return (fenced ? view : bare)!; const W = 96, H = 48, [c, g] = canvasOf(W, H), wave = (x: number, n: number, a: number, off: number) => Math.round(Math.sin((x / W * n + off) * Math.PI * 2) * a), dot = (color: string, x: number, y: number, w = 1, h = 1) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
+  ['#7fb2d8', '#93c0df', '#a9cde3', '#c3dce6'].forEach((color, i) => dot(color, 0, i * 7, W, 8));
+  for (const [x, y, w] of [[10, 5, 16], [14, 3, 8], [58, 10, 20], [63, 8, 10]]) { dot('#e9f1f2', x, y, w, 2); dot('#d3e2e9', x + 1, y + 2, w - 3, 1); }
+  for (let x = 0; x < W; x++) { const far = 20 + wave(x, 1, 3, 0.1) + wave(x, 3, 1, 0.3), mid = 27 + wave(x, 2, 2, 0.45), near = 35 + wave(x, 1, 2, 0.7);
+    dot('#6f93a0', x, far, 1, H - far); dot('#86a9b0', x, far); dot('#4f7f52', x, mid, 1, H - mid); dot('#6a9a5c', x, mid); dot('#3f6a33', x, near, 1, H - near); dot('#5c8d3f', x, near); if ((x * 37) % 11 < 2) dot('#2f5230', x, mid - 2, 2, 4); if ((x * 53) % 7 < 2) dot('#2f5226', x, near + 3 + (x * 29) % 7, 1, 2); }
+  if (!fenced) return bare = c;
+  for (const y of [34, 41]) { dot('#3a2418', 0, y - 1, W, 5); dot('#9a6438', 0, y, W, 3); dot('#c8925a', 0, y, W, 1); }
+  for (let x = 10; x < W; x += 24) { dot('#3a2418', x - 1, 28, 6, 20); dot('#8a5a34', x, 29, 4, 19); dot('#c8925a', x, 29, 1, 19); dot('#d8a86c', x, 29, 4, 1); }
+  return view = c;
+}

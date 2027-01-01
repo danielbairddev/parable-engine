@@ -19,6 +19,7 @@ With nothing set up, OpenCode may pick one of its own free hosted models, which 
 | `/admin heal all` | A short command. Runs at once, without the DM. `/admin help` lists them |
 | `/admin add some guards`, `/admin teleport us to the cellar`, `/admin start a fight` | Plain words for a short command work too |
 | `/admin make it rain frogs` | An `owner` order. The DM must carry it out. It waits in the state under `owner` while no DM runs |
+| `/admin redraw well: older, with moss` | Asks for a better picture, also of one that was drawn before. `/admin final well` keeps the picture as it is, and `/admin pictures` lists how far they all are |
 | `/undo` | Takes back the last admin command, or everything the DM did for the last order. Code is taken back with Git |
 | `/perf` | Shows or hides the performance meter |
 
@@ -33,7 +34,7 @@ Types are in `host/protocol.ts`. The ones a DM needs most:
 | Command | Use |
 |---|---|
 | `{"op":"deed","action":{"do":"tell","text":"…"}}` | Narrate. Every deed is listed below |
-| `{"op":"check","who":"rogue","stat":"stealth","dc":13,"win":[…],"lose":[…]}` | An ability check outside a fight. Answers with `ok`, `total`, `die`. `win` and `lose` are commands |
+| `{"op":"check","who":"rogue","stat":"stealth","dc":13,"win":[…],"lose":[…]}` | An ability check. Answers with `ok`, `total`, `die`. `win` and `lose` are commands. In a fight it is how a trick is tried: it takes the action of the hero whose turn it is, and `"text":"heaves the shelf over"` says what they do. A `"save":true`, or a check by anybody else, costs nothing |
 | `{"op":"object","firm":"no","text":"…"}` | Push back on what the player just typed. `warn` asks whether they are sure |
 | `{"op":"hold","text":"Working out what the explosion did","seconds":60}`, `{"op":"carry"}` | Pause and continue the world, 120 seconds at most. The player can end it with Esc |
 | `{"op":"done","id":3,"text":"Frogs fall for a minute."}` | Close an order from the owner |
@@ -66,6 +67,7 @@ To answer somebody in a conversation, use the `say` deed with the person the `in
 - `create`: who a new id, to a look, text `Name | who they are | first words`. Looks with a picture are warden, farmer, carter, pedlar, worker_a to worker_d, rat, giant_rat, giant_centipede and fire_spider. Any other look works too, such as `dog`: see New pictures.
 - `act`: what the player wants a hero to do by the rules. who is the hero, text one of `turn.can` in the state, `attack`, `move` or `end`, and to is a foe, a friend, `nearest` or `"x,y"`. In a fight only the hero in `turn.who` can act. It works like a click: it walks into reach, rolls, and shows the result by itself. After an error, `turn.can` has what is possible.
 - `attack`: who (several with commas) turns on the heroes. `monsters`: to `rat`, `giantRat`, `centipede` or `spider`, n how many.
+- `harm`: who (ids with commas, `foes` or `party`), text dice and a kind, such as `2d6 bludgeoning`. With to an ability and n a difficulty, a saving throw avoids it, or halves it if text says `half`. The rules do the rest: resistance, falling down, the end of the fight. Fair is about what a weapon does. `afflict`: who, text a condition such as `restrained`, `prone`, `blinded`, `frightened` or `stunned`, n for how many of their own turns, to `off` ends it. Both are for what no rule has a name for, such as a shelf that comes down on somebody.
 - `zone`: to, text `fire`, `smoke`, `frost`, `glow`, or a liquid, n seconds. `clear`: to, or `all`. `danger`: to, text an ability, n the difficulty. Heroes nearby save or are hurt.
 - `door`: to `open` or `closed`. `note`: text for the journal. `goal`: to a short id, text; the text `done` ticks it off.
 - `break`: to an object's id or plain words such as `barrel`. It goes to pieces at once, whatever it is, and frees its squares. `mend`: to an object, or `all`.
@@ -118,15 +120,30 @@ With `room` empty, x and y are the same squares as in the state. If a square is 
 
 Items with a picture: barrel, crate, crates, sacks, kegs, shelf, bookcase, table, bench, counter, desk, chest, open_chest, well, weapon_rack, rubble_heap, wood_pile, brazier, stool, chair, pot, bucket, sack, straw, rubble, scrap, rug, blood, ash, scorch, cobweb, bottle, broken_glass, hammer, pick, dust, torch, banner, window, chains, slate, bottles, door.
 
+## Outdoors
+
+Towns, villages, roads and woods are places at full size. Every house is a real room behind its own door, as large as it looks. The party walks in, or finds it locked.
+
+- `{"make":"land","id","name","kind","about","from","roads","houses","enter"}`: a whole place. `kind` is town, village, road, forest, field or hill. `from` is the road, door, thing or room it opens from. `roads` is `[{"side":"e","to":"The river road","kind":"road","about"}]`, and each one is a way on that can be written later. `houses` is `[{"name","about","lock"}]`. Streets, trees, stalls, the other houses and their furniture are there by themselves. The name decides the furniture: an inn, smithy, shop, barn, temple or mill gets what it needs. Leave out `w` and `h` for a good size.
+- A house is the room `<land>_<name of the house>`, such as `mill_village_the_smithy`. Use that as `room` for the people and things in it.
+- `{"make":"house","in":"mill_village","name":"The baker","about","lock","furniture"}`: gives a name and a story to one of the houses that were closed until now. So a town grows while the party lives in it. Do this when they ask for a shop, knock at a door or follow somebody home. `houses` in the state says how many are left.
+- `{"make":"place","use":"mill_village","id","name","from","about","change":{"old name":"new name"}}`: drops in a finished place from the library, with its people, things and houses. `change` swaps names and words wherever they turn up. `library` in the state lists what there is. Use it when somebody is waiting, and add what belongs to this story.
+
+A road is called `road:<land>:<side>`, and `roads` in the state lists the ones without an end. Mist lies across such a road until its place is there, and lifts by itself. An `ahead` event asks for the place at the end of a road before the party gets there. With `waiting` they stand in front of it, and `wish` is what the player hopes to find. With `spare` nobody may ever go there: it is for a quiet moment. Without an answer the library fills in by itself after a while, so nobody is ever stuck.
+
+Every place that is written outdoors is kept in `local/library` as it was when it was built (`kept` events), ready for another adventure. The ones in `library/` come with the game.
+
 ## New pictures
 
 **Nothing has to wait for a picture.** Any other item or look can be named, such as `grand_piano` or `dog`. It is real at once: people walk round it, and it can be hit, pushed and burnt. On the screen it is a paper stand-in with its name, and its picture is requested in `../art/wanted/list.local.json`. So describe it well: that is all the artist gets. A made-up item can also have `label`, `of` (wood, metal, stone, glass, clay, cloth or straw), `size` (tiny, small, medium or large), `wide` (1 to 3 squares), `flat` (true if people walk over it), `opens` (`lid` or `shelf`) and `about`. For a person or animal, `role` says what it looks like: `"a shaggy brown dog with one white ear"`.
 
 A PNG saved as `../art/wanted/<name>.png` appears in the running game within seconds, without a restart or a refresh. `../art/wanted/README.md` has the rules for drawing one.
 
+Every picture is provisional until the owner calls it final. When a player says that something looks wrong, ask for a better one: `{"op":"owner","text":"redraw well: older, with moss on the stones"}`. The old one stays until the new one is there.
+
 ## Events
 
-Every event is `{v, seq, at, kind, data}`. Nothing is left out, and a reader that falls behind continues from its last `seq`. Common kinds: `intent` (typed by a player, with `to` in a conversation and `about` when it answers an objection), `owner`, `released` (a pause ended), `assault`, `fight`, `rules`, `room`, `move`, `speech`, `log`, `scene`, `dialogue`, `notice`, `object` (looked at, hit, broken, moved, thrown, mended, set on fire, put out, opened, filled, emptied or carried), `hidden` (the party hides, or `over`), `state`, `input` and `result` (every command and how it went), `agent` (the DM's own reports). Countdowns alone never cause a `state` event.
+Every event is `{v, seq, at, kind, data}`. Nothing is left out, and a reader that falls behind continues from its last `seq`. Common kinds: `intent` (typed by a player, with `to` in a conversation and `about` when it answers an objection; `handled` when the adventure or the rules already carried it out, and `why` when the rules said no), `owner`, `released` (a pause ended), `assault`, `fight`, `rules`, `room`, `move`, `speech`, `log`, `scene`, `dialogue`, `notice`, `object` (looked at, hit, broken, moved, thrown, mended, set on fire, put out, opened, filled, emptied or carried), `hidden` (the party hides, or `over`), `state`, `input` and `result` (every command and how it went), `agent` (the DM's own reports). Countdowns alone never cause a `state` event.
 
 ## The robot player
 

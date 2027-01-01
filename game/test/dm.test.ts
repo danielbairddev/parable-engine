@@ -21,6 +21,9 @@ const {port,token}=JSON.parse(fs.readFileSync(dir+'/table.json')),send=commands=
   if(order.includes('fussytoads')){await send([{op:'deed',action:{do:'command',text:'gold 5'}},{op:'done',id:JSON.parse(order.slice(order.lastIndexOf('{"id"'))).id,text:'Toads.'}]);console.log(JSON.stringify({type:'tool_use',sessionID:'s1',part:{tool:'bash',state:{status:'completed',input:{command:'node game/tools/table.mjs send [{"op":"done"}]'}}}}));await new Promise(r=>setTimeout(r,60000))}
   if(order.includes('slowfrogs'))await new Promise(r=>setTimeout(r,700))
   if(news.includes('ORDER FROM THE OWNER')&&!lazy){await send([...(order.includes('slowfrogs')?[{op:'done',id:4,text:'Done on the side.'}]:[]),{op:'deed',action:{do:'command',text:'gold 7'}},{op:'scene',title:'Frogs',text:'Ribbit.',choices:[{label:'Ugh',actions:[]}]}]);console.log(JSON.stringify({type:'tool_use',sessionID:'s1',part:{tool:'bash',state:{status:'completed',input:{command:'node game/tools/table.mjs send'}}}}))}
+  if(news.includes('sing for hours'))console.log(JSON.stringify({type:'step_finish',sessionID:'s1',part:{tokens:{input:400,cache:{read:90000}}}}))
+  if(news.includes('too many words')&&process.argv.includes('--session')){console.log(JSON.stringify({type:'error',sessionID:'s1',error:{name:'ContextOverflowError'}}));return}
+  if(news.includes('HANDOVER'))return console.log(JSON.stringify({type:'text',sessionID:'s1',part:{text:'The duke owes them a pig.'}}))
   console.log(JSON.stringify({type:'text',sessionID:'s1',part:{text:'Frogs everywhere.'}}))
 })()`
 
@@ -150,3 +153,83 @@ test('whoever speaks goes before an order that is still being thought about, and
     rmSync(dir,{recursive:true,force:true})
   }
 },20_000)
+
+test('the DM program writes the place at the end of a road, and stops for somebody who speaks, once',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'parable-')),table=new Table(taproom),http=serve(table,'sample')
+  http.server.listen(0,'127.0.0.1')
+  await once(http.server,'listening')
+  writeFileSync(join(dir,'table.json'),JSON.stringify({port:(http.server.address() as AddressInfo).port,token:'sample'}))
+  writeFileSync(join(dir,'turns.jsonl'),'')
+  // It takes a second over each place, and answers at once.
+  const agent=`#!/usr/bin/env node
+const fs=require('fs'),dir=process.env.PARABLE_LOCAL,news=fs.readFileSync(0,'utf8')
+fs.appendFileSync(dir+'/turns.jsonl',JSON.stringify(news)+'\\n')
+const {port,token}=JSON.parse(fs.readFileSync(dir+'/table.json'))
+;(async()=>{
+  const road=/The road (road:\\S+) goes/.exec(news)?.[1]
+  if(road){
+    await new Promise(r=>setTimeout(r,1000))
+    await fetch('http://127.0.0.1:'+port+'/dm/commands',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({v:1,commands:[{op:'deed',action:{do:'build',form:{make:'land',id:'wood',name:'The wood',kind:'forest',from:road,roads:[]}}}]})})
+  }
+  console.log(JSON.stringify({type:'text',sessionID:'s1',part:{text:'Ready.'}}))
+})()`
+  writeFileSync(join(dir,'agent.cjs'),agent,{mode:0o755})
+  const dm=spawn(process.execPath,['tools/dm.mjs'],{env:{...process.env,PARABLE_LOCAL:dir,PARABLE_OPENCODE:join(dir,'agent.cjs')},stdio:'ignore'})
+  const turns=()=>readFileSync(join(dir,'turns.jsonl'),'utf8').split('\n').filter(Boolean).map(l=>JSON.parse(l) as string),job=()=>table.desk.view().job
+  try{
+    await expect.poll(()=>turns().length,{timeout:8000}).toBe(1)
+    await expect.poll(()=>table.desk.master).toBe('on')
+    const g=table.game
+    table.dispatch({v:1,commands:[{op:'deed',action:{do:'build',form:{make:'land',id:'hamlet',name:'The hamlet',kind:'village',from:'6,8',roads:[{side:'e',to:'The wood',kind:'forest'}]}}} as never]})
+    g.built.visit('hamlet')
+    table.step(0.1)
+    await expect.poll(()=>job()?.task,{timeout:5000}).toBe('place')
+    expect(job()).toMatchObject({about:'The wood',road:'road:hamlet:e'})
+    table.dispatch({v:1,commands:[{op:'say',text:'I whistle a tune'}]},true)
+    expect(job()?.task).toBe('hear')
+    await expect.poll(()=>g.built.beyond('road:hamlet:e')?.id,{timeout:10000}).toBe('wood')
+    const whistled=turns().filter(t=>t.includes('PLAYER IS WAITING')&&t.includes('I whistle a tune'))
+    expect(whistled).toHaveLength(1)
+    await expect.poll(()=>job()).toBeUndefined()
+  } finally {
+    const gone=once(dm,'exit')
+    dm.kill()
+    await gone
+    http.close()
+    await table.dispose()
+    rmSync(dir,{recursive:true,force:true})
+  }
+},30_000)
+
+test('a long conversation is handed over in a quiet moment, and one that is too long starts afresh',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'parable-')),table=new Table(taproom),http=serve(table,'sample')
+  http.server.listen(0,'127.0.0.1')
+  await once(http.server,'listening')
+  writeFileSync(join(dir,'table.json'),JSON.stringify({port:(http.server.address() as AddressInfo).port,token:'sample'}))
+  writeFileSync(join(dir,'turns.jsonl'),'')
+  writeFileSync(join(dir,'agent.cjs'),AGENT,{mode:0o755})
+  const dm=spawn(process.execPath,['tools/dm.mjs'],{env:{...process.env,PARABLE_LOCAL:dir,PARABLE_OPENCODE:join(dir,'agent.cjs'),PARABLE_CALM:'300'},stdio:'ignore'})
+  const turns=()=>readFileSync(join(dir,'turns.jsonl'),'utf8').split('\n').filter(Boolean).map(l=>JSON.parse(l) as string),say=(text:string)=>table.dispatch({v:1,commands:[{op:'say',text}]},true)
+  try{
+    await expect.poll(()=>turns().length,{timeout:8000}).toBe(1)
+    await new Promise(r=>setTimeout(r,500))
+    expect(turns()).toHaveLength(1)
+    say('I sing for hours')
+    await expect.poll(()=>turns().length,{timeout:8000}).toBe(4)
+    expect(turns()[2]).toContain('HANDOVER')
+    expect(turns()[3]).toContain('--- game/TABLE.md')
+    expect(turns()[3]).toContain('The duke owes them a pig.')
+    say('I use too many words')
+    await expect.poll(()=>turns().length,{timeout:9000}).toBe(6)
+    expect(turns()[4]).not.toContain('--- game/TABLE.md')
+    expect(turns()[5]).toContain('--- game/TABLE.md')
+    expect(turns()[5]).toContain('too many words')
+  } finally {
+    const gone=once(dm,'exit')
+    dm.kill()
+    await gone
+    http.close()
+    await table.dispose()
+    rmSync(dir,{recursive:true,force:true})
+  }
+},25_000)

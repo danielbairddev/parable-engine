@@ -1,0 +1,136 @@
+{
+ "id": "mill_village",
+ "name": "The mill village",
+ "kind": "village",
+ "about": "A sleepy village around a water mill that has stopped turning",
+ "forms": [
+  {
+   "make": "land",
+   "id": "@",
+   "name": "The mill village",
+   "kind": "village",
+   "about": "Thatch, woodsmoke and ducks. The mill wheel at the end of the street stands still, and nobody looks at it for long.",
+   "roads": [
+    {
+     "side": "e",
+     "to": "The river road",
+     "kind": "road",
+     "about": "A road along the water, with willows on both sides."
+    },
+    {
+     "side": "s",
+     "to": "The mill woods",
+     "kind": "forest"
+    }
+   ],
+   "houses": [
+    {
+     "id": "inn",
+     "name": "The Patient Heron Inn",
+     "about": "A low room with a good fire. Somebody has carved a heron into every table."
+    },
+    {
+     "id": "mill",
+     "name": "The mill",
+     "about": "Flour lies on everything, thick and undisturbed, except for one trail of small bare footprints.",
+     "lock": 12
+    },
+    {
+     "id": "elder",
+     "name": "The elder's house",
+     "about": "It is very tidy. The clock has been stopped on purpose."
+    },
+    {
+     "id": "smithy",
+     "name": "The smithy",
+     "about": "Horseshoes hang in rows, sorted by horse."
+    }
+   ]
+  },
+  {
+   "make": "person",
+   "id": "@_innkeeper",
+   "name": "Oda Fenn",
+   "look": "worker_b",
+   "role": "the innkeeper, who pours first and asks later",
+   "hello": "Sit, sit. You look like people who walked here on purpose.",
+   "room": "@_inn",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_elder",
+   "name": "Elder Brannoch",
+   "look": "farmer",
+   "role": "the village elder, polite and worried about the mill",
+   "hello": "The mill? It is resting. Mills rest. Will you be staying long?",
+   "room": "@_elder",
+   "x": 3,
+   "y": 3
+  },
+  {
+   "make": "person",
+   "id": "@_child",
+   "name": "Pim",
+   "look": "worker_d",
+   "role": "a child of eight who has seen something at the mill and would love to tell",
+   "hello": "I know why it stopped. Nobody asks me.",
+   "room": "@",
+   "x": 14,
+   "y": 10
+  },
+  {
+   "make": "person",
+   "id": "@_smith",
+   "name": "Garrick",
+   "look": "worker_a",
+   "role": "a smith with a soft voice",
+   "hello": "Mind the blue ones. Blue is still hot.",
+   "room": "@_smithy",
+   "x": 3,
+   "y": 4
+  },
+  {
+   "make": "thing",
+   "id": "@_wheel",
+   "label": "The mill wheel",
+   "item": "grindstone",
+   "room": "@_mill",
+   "x": 4,
+   "y": 3,
+   "about": "The great stone is stuck fast.",
+   "options": [
+    {
+     "label": "Look for what jams it",
+     "stat": "investigation",
+     "dc": 12,
+     "win": "A silver comb sits deep in the gears, set with river pearls. Nobody in this village could pay for it.",
+     "lose": "Flour gets into your eyes. Whatever it is, it sits deep.",
+     "then": [
+      {
+       "do": "find",
+       "text": "a silver comb set with river pearls"
+      }
+     ]
+    },
+    {
+     "label": "Turn it by force",
+     "stat": "athletics",
+     "dc": 16,
+     "win": "It groans and turns. Something below the floor starts to hum, and then to sing.",
+     "lose": "It does not move, and your shoulder will remember it."
+    }
+   ]
+  },
+  {
+   "make": "prop",
+   "item": "notice_board",
+   "label": "Notice board",
+   "room": "@",
+   "x": 17,
+   "y": 10,
+   "about": "Lost: one goose, answers to Bishop. Found: one boot. Wanted: a miller."
+  }
+ ]
+}

@@ -99,8 +99,8 @@ export async function outing(make: Maker, seed: number, moves: number, options: 
   const act = (p: Player, said = JSON.stringify(p)): boolean => {
     after = said; last = p.op; out.kinds[p.op] = (out.kinds[p.op] ?? 0) + 1
     const busy = (t.game as unknown as { smashing: { id: string } | null }).smashing?.id, was = face(), from = t.seq, [r] = t.dispatch({ v: 1, commands: [p] }, true)
-    // Asked twice for what the leader is busy with is no mistake.
-    if (r.ok) { if (!(p.op === 'smash' && busy === p.id) && !['leave', 'halt', 'settings', 'lead', 'keys', 'walk'].includes(p.op)) silent = face() === was && !t.events.some(e => e.seq > from && !['input', 'result'].includes(e.kind)); return true }
+    // Asked twice for what the leader is busy with is no mistake, and neither is a new errand on a long walk.
+    if (r.ok) { if (!(p.op === 'smash' && busy === p.id) && !['leave', 'halt', 'settings', 'lead', 'keys', 'walk'].includes(p.op)) silent = face() === was && !t.game.leader.path.length && !t.events.some(e => e.seq > from && !['input', 'result'].includes(e.kind)); return true }
     const why = r.error.message.replace(/^Error: /, ''); out.refused[why] = (out.refused[why] ?? 0) + 1
     if (!why.trim() || BROKEN.test(why)) note(`${p.op} failed: ${why}`); else check(why)
     return false

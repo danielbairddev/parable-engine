@@ -38,7 +38,9 @@ export type Item = {kind:'healing',dice:Dice}|{kind:'invisibility'|'vitality'|'t
 export type Spell = {level:0|1, time:'action'|'bonus'|'reaction', range:number, targets:number,
   effect:'heal'|'attack'|'save'|'shield'|'missile'|'sleep'|'hand'|'buff',
   dice?:Dice,damage?:Damage,duration?:number,concentration?:boolean}
-export type Effect = {name:string,source:string,until?:number,condition?:Condition}
+export type Effect = {name:string,source:string,until?:number,condition?:Condition,
+  /** How many more of their own turns it lasts. */
+  turns?:number}
 export type Creature = {
   id:string,name:string,team:string,pos:Point,size:'tiny'|'small'|'medium'|'large',type:string,
   scores:Record<Ability,number>,level:number,saves:Ability[],training:Partial<Record<Skill,number>>,
@@ -70,7 +72,7 @@ export type Command =
   | {type:'start',actor:string,surprised:string[],teams?:Record<string,string>}
   | {type:'wait',actor:string,seconds:number}
   /** Anything the rules have no name for. It takes an action, and a check if it could fail. */
-  | {type:'improvise',actor:string,what:string,stat?:Check,dc?:number}
+  | {type:'improvise',actor:string,what:string,stat?:Check,dc?:number,advantage?:boolean}
   /** Opening, taking or putting down one thing. The first each turn is free, any more take an action. */
   | {type:'handle',actor:string,what:string}
 export type Choice = {actor:string,kind:'decline'|'shield'|'opportunity'|'ready',command?:Command,at?:Point}
