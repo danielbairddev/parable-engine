@@ -1,4 +1,5 @@
 /** Console commands shared by direct interventions and world scripts. */
+import { sketched } from './outdoors';
 import { abilities, applyAdmin, items, monster, type Creature, type Point } from '../../rules-engine/src/index';
 import { itemName } from './combat';
 import type { Battle, Game, Save } from './game';
@@ -55,7 +56,7 @@ export class Admin {
   private picture(words: string): Wanted | null {
     const g = this.game, w = words.trim().replace(/^(the|a|an) /i, ''), key = slug(w); if (!key) return null; if (GROUND[key]) return { name: GROUND[key], kind: 'object', title: w, about: 'A texture of the ground outdoors. It joins up with itself on all sides.', flat: true };
     const n = g.town.known(w); if (n) return { name: n.sprite, kind: 'person', title: n.name, about: '' }; const o = g.objects.find(w); if (o?.prop) return { name: o.prop.sprite, kind: 'object', title: o.name, about: o.about, ...(o.squares.length > 1 && { wide: o.squares.length }) };
-    return drawn(key) || /^(ground|roof|wall)_/.test(key) ? { name: key, kind: 'object', title: w, about: '' } : drawn(`${key}_down`) ? { name: key, kind: 'person', title: w, about: '' } : null;
+    return drawn(key) || sketched(key) || /^(ground|roof|wall)_/.test(key) ? { name: key, kind: 'object', title: w, about: '' } : drawn(`${key}_down`) ? { name: key, kind: 'person', title: w, about: '' } : null;
   }
   private act(cmd: string, a: string[], text: string): string {
     const g = this.game, num = a.map(Number).find(n => Number.isInteger(n)), word = a.find(w => Number.isNaN(Number(w))), names = (l: Creature[]) => l.map(c => c.type === 'hero' ? g.name(c.id) : c.name).join(', ');

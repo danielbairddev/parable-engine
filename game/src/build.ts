@@ -191,8 +191,10 @@ export class Builder {
   shelf: () => Layout[] = () => [];
   /** The road somebody is being asked about: what do they hope to find there? */
   hoping = '';
+  /** The road whose mist is being asked about, and that question. */
+  private before = ''; private onward = ''; private box: unknown = null;
   /** The player says what should lie behind the mist. Returns the name of the place, or nothing if that isn't what the words are for. */
-  hope(text: string): string | null { const w = this.road(this.hoping), id = this.hoping; this.hoping = ''; if (!w || this.beyond(id) || !this.helped()) return null; this.ahead(id, true, text); return w.to; }
+  hope(text: string): string | null { const w = this.road(this.hoping), id = this.hoping; this.hoping = ''; if (!w || this.beyond(id) || !this.helped()) return null; this.ahead(id, true, text); /* What is made to order gets its full time. */ this.since = this.game.time; this.awaited = id; return w.to; }
   /** Drops a layout from the library into the game. */
   private place_in(d: Record<string, unknown>): string | null {
     const g = this.game, all = this.shelf(), what = word(d.use, 60), l = pick(all, what), m = g.story.map; if (!l) return `the library has no "${what}". It has ${all.map(x => x.id).join(', ') || 'nothing yet'}`;
@@ -214,8 +216,9 @@ export class Builder {
     const g = this.game, w = this.road(id); if (!w || g.fighting || g.scene) return; const to = this.beyond(id), dir = ({ n: 'up', s: 'down', w: 'left', e: 'right' } as const)[w.side];
     if (to) { const back = this.road(this.memo.loops?.[id] ?? '')?.side ?? across(w.side); return this.travel(to, to.land?.roads.some(r => r.side === back) ? this.landing(to, back) : to.mouth, dir); } g.world.halt(); if (this.told === id) return; this.told = id;
     if (!this.helped()) { if (!this.plainly(id)) this.cross(id); else g.tell('The path runs out in brambles and bog. There is no way through here.'); return; }
-    this.ahead(id, true); this.since = g.time; this.awaited = id;
-    g.ask({ title: `The way to ${amid(w.to)}`, text: 'Mist lies across the road. The Dungeon Master is writing what lies behind it right now, and it clears by itself when that is done.', choices: [{ label: 'Wait for the mist to clear', hint: 'Usually less than a minute. You can walk around meanwhile', run() {} }, { label: 'Ask for something', hint: 'Say what you hope to find there, and it may well be there', run: () => { this.hoping = id; } }, { label: 'Go on now', hint: this.shelf().some(l => l.kind === w.kind) ? 'A place from the library, ready at once' : 'A plain version of the place, without its own story yet', run: () => { const why = this.beyond(id) ? null : this.plainly(id); if (why) g.tell('The mist is too thick. Not this way, not now.'); else { this.told = ''; this.cross(id); } } }] });
+    this.ahead(id, true); this.since = g.time; this.awaited = id; this.before = id;
+    g.ask({ title: `The way to ${amid(w.to)}`, text: 'Mist lies across the road. The Dungeon Master is writing what lies behind it right now, and it clears by itself when that is done.', choices: [{ label: 'Wait for the mist to clear', hint: 'Usually less than a minute. You can walk around meanwhile', run() {} }, { label: 'Ask for something', hint: 'Say what you hope to find there, and it may well be there', run: () => { this.hoping = id; this.since = g.time; } }, { label: 'Go on now', hint: this.shelf().some(l => l.kind === w.kind) ? 'A place from the library, ready at once' : 'A plain version of the place, without its own story yet', run: () => { const why = this.beyond(id) ? null : this.plainly(id); if (why) g.tell('The mist is too thick. Not this way, not now.'); else { this.told = ''; this.cross(id); } } }] });
+    this.box = g.scene;
   }
   /** Finds a place for a new room: against a wall near `from` if there is space, or further away behind a passage. */
   private place(d: Record<string, unknown>): Work | string {
@@ -387,7 +390,7 @@ export class Builder {
   }
   private trying = false;
   /** The mist on a road is gone. Whoever waits in front of it can walk on. */
-  private lift(to: Extract<Work, { make: 'room' }>) { const g = this.game, here = this.land(g.room)?.id; if (here && to.by!.startsWith(`road:${here}:`)) for (const w of to.land!.roads) this.ahead(`road:${to.id}:${w.side}`, false, '', true); if (this.hoping === to.by) this.hoping = ''; if (this.awaited === to.by) this.awaited = ''; if (!here || !to.by!.startsWith(`road:${here}:`) || !this.memo.entered.includes(here)) return; if (this.told === to.by) this.told = ''; g.say('good', `The mist lifts. The way to ${amid(to.name)} is open.`); g.heard('good'); }
+  private lift(to: Extract<Work, { make: 'room' }>) { const g = this.game, here = this.land(g.room)?.id; /* There before anybody answered: the question goes away, and they walk on. */ if (this.box && g.scene === this.box && this.before === to.by) { g.scene = null; this.onward = to.by; } this.box = g.scene && this.box; if (here && to.by!.startsWith(`road:${here}:`)) for (const w of to.land!.roads) this.ahead(`road:${to.id}:${w.side}`, false, '', true); if (this.hoping === to.by) this.hoping = ''; if (this.awaited === to.by) this.awaited = ''; if (!here || !to.by!.startsWith(`road:${here}:`) || !this.memo.entered.includes(here)) return; if (this.told === to.by) this.told = ''; g.say('good', `The mist lifts. The way to ${amid(to.name)} is open.`); g.heard('good'); }
   /** Asks for a picture of a small thing that has none yet. */
   draw(name: string) { const k = good(name); if (!drawn(`item_${k.art}`)) this.game.observe('wanted', { name: `item_${k.art}`, kind: 'object', title: name, about: `A small thing lying on the floor, seen from above. ${k.about}`, flat: true } satisfies Wanted); }
   /** Tries a whole plan and takes it all back. Returns what would go wrong. */
@@ -427,6 +430,7 @@ export class Builder {
   private leaving() { const g = this.game, r = g.room ? this.made.get(g.room) : undefined; if (!r?.land || g.fighting || g.scene || g.over) return; const s = square(g.leader), side = SIDES_OF.find(d => this.plan(r).ends[d]?.some(p => r.x + p.x === s.x && r.y + p.y === s.y)); if (side) this.cross(`road:${r.id}:${side}`); else if (this.told) { const w = this.road(this.told); if (!w || dist(s, this.landing(w.land, w.side)) > 4) this.told = ''; } }
   /** The first time the party walks into a new place. */
   tick() {
+    if (this.onward) { const id = this.onward; this.onward = ''; this.told = ''; this.cross(id); }
     this.leaving(); if (this.awaited && this.game.time - this.since > 150 && !this.game.fighting && !this.game.scene) { const id = this.awaited; this.awaited = ''; if (!this.beyond(id)) this.plainly(id); } const g = this.game, r = g.room ? this.made.get(g.room) : undefined; if (!r || g.fighting || g.scene || this.memo.entered.includes(r.id)) return; this.memo.entered.push(r.id); if (r.enter.length) g.world.halt(); if (r.about) g.tell(r.about); for (const d of r.enter) g.powers.run(d); for (const w of r.land?.roads ?? []) this.ahead(`road:${r.id}:${w.side}`);
     for (const t of this.game.story.things) if (t.id === `way:${r.id}`) t.label = r.name; if (!g.fighting && !g.over) g.checkpoint();
   }

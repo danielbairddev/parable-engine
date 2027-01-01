@@ -116,6 +116,12 @@ let last='',quiet=true,acted=false,said=false,cold=true,seen=null
 /** Somebody at the table speaks while the DM muses about something else. It drops that, unless it already did something. */
 function interrupt(spoken=false){
   // The first turn reads the whole manual. Starting that over would take longer than finishing it.
+  // The last answer is out. What the DM still adds for itself keeps the next one waiting, or whoever stands before the mist.
+  if(agent?.answers&&said){
+    agent.settled=true
+    agent.kill()
+    return
+  }
   if(!agent||acted||cold)return
   // An order takes longer than an answer, so it lets somebody who speaks go first. Once: it has to get done too.
   if(!quiet&&!(spoken&&agent.wish&&!agent.wish.waited))return
@@ -153,11 +159,12 @@ async function turn(news,waiting=[],order='',wish=null,place=null){
   const prompt=(session?'':manual())+'\nThe table right now, no need to ask for it: '+JSON.stringify(glance(state,!whole))+'\n'+news
     +(waiting.length?'\nA PLAYER IS WAITING FOR YOUR ANSWER. Your very first tool call sends it, before any reading or planning: '+waiting.map(e=>JSON.stringify(e.data)).join(' ')+inFight(state)
       +written(known(waiting))
-      +(questions(waiting).length?'\nThey ask something, and going somewhere is no answer. Put a tell, or a say by somebody who is there, in the same batch. Gossip, names, prices, weather and who sits at the next table are yours to invent, as long as it fits the adventure.':'')
+      +(questions(waiting).length?'\nThey ask something. If they also do something, such as going somewhere, that is a deed as always, but no answer: put a tell, or a say by somebody who is there, in the same batch. Gossip, names, prices, weather and who sits at the next table are yours to invent, as long as it fits the adventure.':'')
       +(wishes.length?'\nThe order from the owner gets a turn of its own right after this one. Now send only the answer.':''):'')
   return new Promise((resolve,reject)=>{
     const child=agent=spawn(binary,args,{cwd:root,stdio:['pipe','pipe','inherit']})
     child.wish=wish
+    child.answers=waiting.length>0
     child.place=place?.road
     let failure,silence
     const alive=()=>{clearTimeout(silence);silence=setTimeout(()=>{failure=Error('No answer for five minutes');child.kill()},300_000)}

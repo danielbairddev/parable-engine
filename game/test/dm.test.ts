@@ -21,6 +21,7 @@ const {port,token}=JSON.parse(fs.readFileSync(dir+'/table.json')),send=commands=
   if(order.includes('fussytoads')){await send([{op:'deed',action:{do:'command',text:'gold 5'}},{op:'done',id:JSON.parse(order.slice(order.lastIndexOf('{"id"'))).id,text:'Toads.'}]);console.log(JSON.stringify({type:'tool_use',sessionID:'s1',part:{tool:'bash',state:{status:'completed',input:{command:'node game/tools/table.mjs send [{"op":"done"}]'}}}}));await new Promise(r=>setTimeout(r,60000))}
   if(order.includes('slowfrogs'))await new Promise(r=>setTimeout(r,700))
   if(news.includes('ORDER FROM THE OWNER')&&!lazy){await send([...(order.includes('slowfrogs')?[{op:'done',id:4,text:'Done on the side.'}]:[]),{op:'deed',action:{do:'command',text:'gold 7'}},{op:'scene',title:'Frogs',text:'Ribbit.',choices:[{label:'Ugh',actions:[]}]}]);console.log(JSON.stringify({type:'tool_use',sessionID:'s1',part:{tool:'bash',state:{status:'completed',input:{command:'node game/tools/table.mjs send'}}}}))}
+  if((news.split('PLAYER IS WAITING')[1]??'').includes('long winded')){console.log(JSON.stringify({type:'tool_use',sessionID:'s1',part:{tool:'bash',state:{status:'completed',input:{command:'node game/tools/table.mjs send [{"op":"deed","action":{"do":"tell"}}]'}}}}));await new Promise(r=>setTimeout(r,60000))}
   if(news.includes('sing for hours'))console.log(JSON.stringify({type:'step_finish',sessionID:'s1',part:{tokens:{input:400,cache:{read:90000}}}}))
   if(news.includes('too many words')&&process.argv.includes('--session')){console.log(JSON.stringify({type:'error',sessionID:'s1',error:{name:'ContextOverflowError'}}));return}
   if(news.includes('HANDOVER'))return console.log(JSON.stringify({type:'text',sessionID:'s1',part:{text:'The duke owes them a pig.'}}))
@@ -284,6 +285,12 @@ test('a question gets an answer: the DM is asked once more when it only did some
     table.dispatch({v:1,commands:[{op:'say',text:'I hum louder'}]},true)
     await expect.poll(()=>about('hum louder').length,{timeout:5000}).toBe(1)
     expect([about('gossiping').length,about('hum along').length]).toEqual([2,1])
+    // Whoever speaks next does not wait for what the DM still thinks about after its answer.
+    table.dispatch({v:1,commands:[{op:'say',text:'Tell me a long winded tale'}]},true)
+    await expect.poll(()=>about('long winded').length,{timeout:5000}).toBe(1)
+    await new Promise(r=>setTimeout(r,300))
+    table.dispatch({v:1,commands:[{op:'say',text:'I doze off'}]},true)
+    await expect.poll(()=>about('doze off').length,{timeout:5000}).toBe(1)
   } finally {
     const gone=once(dm,'exit')
     dm.kill()

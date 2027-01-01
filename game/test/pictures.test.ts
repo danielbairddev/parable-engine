@@ -82,4 +82,7 @@ it('takes every picture as provisional, asks for better ones, and leaves the fin
   expect(new Pictures(dir).standing('well')).toBe('final')
   say('redraw nonsense: nicer')
   expect(t.pictures!.list).toHaveLength(2)
+  // What the game sketches by itself can be asked for too, wherever it grows.
+  say('redraw oak tree: a real one')
+  expect(entry('oak_tree')).toMatchObject({better:'a real one',done:false})
 })

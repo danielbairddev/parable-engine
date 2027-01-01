@@ -75,12 +75,41 @@ test('without a DM a road leads on at once. With one there is mist, a question, 
   await u.dispose()
 })
 
+test('from inside a house the party is sent down a road of the town, and walks out of the door by itself', async () => {
+  const t = new Table(taproom), g = t.game
+  dm(t, deed(hamlet)); g.built.visit('hamlet'); play(t); here(t, true); t.desk.hear('offline')
+  const house = Object.keys(g.built.houses('hamlet')!.named).find(id => !(g.flags.places as { locks: Record<string, number> }).locks[id])!
+  const walk = (to: string, there: () => boolean) => { t.dispatch({ v: 1, commands: [{ op: 'say', text: 'Off we go' }] }, true); expect(dm(t, { op: 'deed', action: { do: 'go', who: 'party', to } } as never)).toEqual([null]); for (let i = 0; i < 900 && !there(); i++) t.step(0.1); expect(there()).toBe(true) }
+  walk(`door:${house}`, () => g.room === house)
+  walk('road:hamlet:e', () => g.room !== house && (g.room !== 'hamlet' || !!g.scene))
+  await t.dispose()
+})
+
 test('the mist never stays for good', async () => {
   const t = new Table(taproom), g = t.game
   dm(t, deed(hamlet)); g.built.visit('hamlet'); play(t); here(t, true)
   g.built.cross('road:hamlet:e'); g.scene!.choices[0].run(); g.scene = null
   for (let i = 0; i < 1700 && !g.built.beyond('road:hamlet:e'); i++) { if (i % 100 === 0) here(t, true); t.step(0.1) }
   expect(g.built.beyond('road:hamlet:e')).toBeTruthy()
+  await t.dispose()
+})
+
+test('the question about the mist goes away by itself once the place is there', async () => {
+  const t = new Table(taproom), g = t.game, road = 'road:hamlet:e'
+  dm(t, deed(hamlet)); g.built.visit('hamlet'); play(t); here(t, true); g.built.cross(road); play(t, 5); expect(g.scene!.text).toContain('Mist')
+  expect(dm(t, deed({ make: 'land', id: 'wood', name: 'The dark wood', kind: 'forest', about: 'Dark.', from: road }))).toEqual([null]); play(t, 5)
+  expect(g.scene).toBeNull(); expect(g.room).toBe('wood')
+  await t.dispose()
+})
+
+test('a wish gets its full time, however long the mist has been there', async () => {
+  const t = new Table(taproom), g = t.game, road = 'road:hamlet:e', wait = (secs: number) => { for (let i = 0; i < secs * 10; i++) { if (i % 100 === 0) here(t, true); t.step(0.1) } }
+  dm(t, deed(hamlet)); g.built.visit('hamlet'); play(t); here(t, true)
+  g.built.cross(road); g.scene!.choices.find(c => c.label === 'Ask for something')!.run(); g.scene = null
+  wait(120); expect(g.built.mist).toBeTruthy()
+  t.dispatch({ v: 1, commands: [{ op: 'say', text: 'A ferry, and a house on stilts' }] }, true)
+  wait(100); expect(g.built.beyond(road)).toBeUndefined()
+  wait(60); expect(g.built.beyond(road)).toBeTruthy()
   await t.dispose()
 })
 

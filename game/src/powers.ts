@@ -33,7 +33,9 @@ export class Powers {
   private lead(to: string, hero?: string): string | null {
     const g = this.game, W = g.world, m = g.story.map, want = to.trim().toLowerCase().replace(/^the /, ''), at = /@(\d+),(\d+)$/.exec(want); if (!want) return 'go needs a place in "to"';
     if (g.fighting) return 'the heroes move by their turns in a fight. For an order of the owner, { "do": "command", "text": "go <room>" } ends the fight and puts them there'; if (g.scene || g.over || g.acting) return 'not now: the player has a choice to make first';
-    const room = Object.keys(m.names).find(r => r === want || m.names[r].toLowerCase().replace(/^the /, '') === want), things = g.told();
+    const room = Object.keys(m.names).find(r => r === want || m.names[r].toLowerCase().replace(/^the /, '') === want), told = g.told(), land = m.houses?.[g.room ?? '']?.land;
+    // From inside a house, what is out in the street counts too. They walk out of the door first.
+    const things = land ? [...told, ...g.story.things.filter(t => !told.includes(t) && (t.show?.() ?? true) && t.at.some(p => g.roomAt(centre(p.x, p.y)) === land))] : told;
     const thing = things.find(t => t.id.toLowerCase() === want && room !== want || t.label.toLowerCase().replace(/^the /, '') === want || room === want && room === g.room && t.id.toLowerCase() === want || !!at && t.at.some(p => p.x === Number(at[1]) && p.y === Number(at[2]))) ?? things.find(t => !!room && room !== g.room && t.leads === room); if (room && room === g.room && !thing) return `they are in ${m.names[room]} already`;
     if (hero) { const i = g.party.findIndex(b => b.id === hero); if (g.party[i].down) return `${g.party[i].name} is down`; if (g.party[i] !== g.leader) W.setLeader(i); }
     const free = () => m.rooms.flatMap((r, i) => { const p = { x: i % m.w, y: Math.floor(i / m.w) }; return r === room && W.open(p.x, p.y) ? [p] : []; }).sort((p, q) => dist(centre(p.x, p.y), g.leader) - dist(centre(q.x, q.y), g.leader));

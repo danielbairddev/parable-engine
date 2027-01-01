@@ -7,10 +7,12 @@ const run=(secs:number,done=()=>false)=>{for(let i=0;i<secs*20&&!done();i++)t.st
 const act=(who:string,text:string,to='')=>t.game.powers.run({do:'act',who,text,to,n:0})
 const begin=(n=2)=>{
   t=new Table(taproom);t.game.options.instant=true
+  // Everybody stays on their feet, also when the rats go first, so that turns come round.
+  const tough=()=>{for(const b of t.game.party)t.game.edit(b.id,c=>{c.hp=c.maxHp=200})}
+  tough()
   t.send({op:'deed',action:{do:'monsters',to:'giantRat',n}})
   run(60,()=>!!t.game.mine)
-  // Everybody stays on their feet, so that turns come round.
-  for(const b of t.game.party)t.game.edit(b.id,c=>{c.hp=c.maxHp=200})
+  tough()
 }
 /** Ends turns until this hero's comes round. */
 const turnOf=(id:string)=>{
