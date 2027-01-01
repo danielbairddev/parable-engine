@@ -226,11 +226,11 @@ export class Builder {
     const g = this.game, seen = () => this.memo.entered.includes(r.id), other = g.story.map.names[g.roomAt(centre(r.gate.x, r.gate.y)) ?? ''] ?? 'the way back';
     if (r.way === 'gap') return [];
     if (r.way === 'passage') { const go = (to: Pt, room: string) => { const l = g.world.beside(to.x, to.y).filter(p => g.roomAt(centre(p.x, p.y)) === room), all = [...(g.world.open(to.x, to.y) ? [to] : []), ...l]; g.move(all.slice(0, 4), 'down'); g.checkpoint(); };
-      return [{ id: `way:${r.id}`, label: seen() ? r.name : 'A way on', at: [r.gate], about: `Leads to ${r.name}.`, use: () => go(r.mouth, r.id) }, { id: `back:${r.id}`, label: `Back to ${other}`, at: [r.mouth], use: () => go(r.gate, g.roomAt(centre(r.gate.x, r.gate.y))!) }]; }
+      return [{ id: `way:${r.id}`, label: seen() ? r.name : 'A way on', at: [r.gate], about: `Leads to ${r.name}.`, leads: r.id, use: () => go(r.mouth, r.id) }, { id: `back:${r.id}`, label: `Back to ${other}`, at: [r.mouth], leads: g.roomAt(centre(r.gate.x, r.gate.y)) ?? undefined, use: () => go(r.gate, g.roomAt(centre(r.gate.x, r.gate.y))!) }]; }
     const shut = () => { const e = this.board().edges?.[r.key!]; return e?.kind === 'door' && !e.open; }, open = () => { delete this.memo.locks[r.id]; g.door(r.key!, true); };
     const use = () => { const dc = this.memo.locks[r.id]; if (!dc) return open(); const rogue = g.party.find(b => b.id === 'rogue' && !b.down), force = () => { if (g.check(g.leader.id, 'str', dc).ok) { g.tell('Wood splinters, and the door gives way.'); open(); } else g.tell('The door shudders, and holds.'); g.witness(2, `${g.name(g.leader.id)} threw their weight against a locked door.`); };
       g.ask({ title: 'A locked door', text: 'It doesn\'t move. Somebody wanted this door to stay shut.', choices: [{ label: 'Force it open', hint: `Strength, ${dc} or more. Everyone will hear it`, run: force }, ...(rogue ? [{ label: `Let ${g.the('rogue')} pick the lock`, hint: `Dexterity, ${dc} or more`, run: () => { if (g.check('rogue', 'dex', dc).ok) { g.tell('A click, and the lock turns.'); open(); } else g.tell('The lock is stubborn. Not this time.'); } }] : []), { label: 'Leave it', run() {} }] }); };
-    return [{ id: `door:${r.id}`, label: 'Door', at: [r.gate], about: 'A closed door.', show: shut, use }, ...(shut() ? [] : [])];
+    return [{ id: `door:${r.id}`, label: 'Door', at: [r.gate], about: 'A closed door.', leads: r.id, show: shut, use }, ...(shut() ? [] : [])];
   }
   private thing(w: Extract<Work, { make: 'thing' }>): Thing {
     const g = this.game; return { id: w.id, label: w.label, at: [w.at], about: w.about, ...(w.options.length ? {} : { plain: true, show: () => !g.objects.gone([w.at]) }), use: () => {

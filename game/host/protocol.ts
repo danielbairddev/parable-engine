@@ -15,7 +15,9 @@ export type Player =
   | { op:'keys'; x:number; y:number }
   | { op:'walk'; x:number; y:number }
   | { op:'lead'; index:number }
-  | { op:'use'|'talk'|'attack'|'option'; id:string }
+  | { op:'use'|'talk'|'attack'; id:string }
+  /** A prepared line, by its id. `who` is whom they say it to. The leader walks over first, if they aren't talking yet. */
+  | { op:'option'; id:string; who?:string }
   /** Looks at any object, or hits it until it breaks. In a fight a smash is one attack. */
   | { op:'look'|'smash'; id:string }
   /** Holds a flame to an object, or beats out the fire on one. */
@@ -82,7 +84,8 @@ export type Instruction = Player | Source
   | { op:'drop'; id:string }
   | { op:'action'; name:string; data?:unknown }
   | { op:'flag'; key:string; value:unknown }
-  | { op:'scene'; title:string; text:string; choices:{label:string; actions:Instruction[]}[] }
+  /** In a fight a scene stops everybody, so it needs `force`. */
+  | { op:'scene'; title:string; text:string; choices:{label:string; actions:Instruction[]}[]; force?:boolean }
   /** An ability check by one hero, outside a fight. Answers with ok, total and die, and can carry out what follows. */
   | { op:'check'; who?:string; stat:Check; dc:number; advantage?:boolean; save?:boolean; win?:Instruction[]; lose?:Instruction[] }
   /** Pushes back before a plan happens. "warn" asks whether they are sure, "no" says it can't work and why. */

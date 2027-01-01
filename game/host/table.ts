@@ -1,3 +1,4 @@
+import { actionsFor,movement } from '../src/combat'
 import type { Pictures } from './pictures'
 import type { Wanted } from '../src/pictures'
 import { applyAdmin, skills, type Check, type Creature } from '../../rules-engine/src/index'
@@ -190,14 +191,15 @@ export class Table {
     const g=this.game
     return copy({v:VERSION,seq:this.seq,time:g.time,room:g.room,rooms:g.story.map.names,
       state:g.state,party:g.party,npcs:g.world.npcs,orders:g.town.saveOrders(),
-      goals:g.goals(),things:g.story.things.filter(t=>t.show?.()??true),objects:this.objects(),scene:g.scene,
+      ...this.turn(),goals:g.goals(),things:g.story.things.filter(t=>t.show?.()??true),objects:this.objects(),scene:g.scene,
       ...(g.hiding.now&&{hidden:g.hiding.now}),...(Object.keys(g.bags.carried).length&&{carrying:g.bags.carried}),
       ...(g.manners.state&&{manners:g.manners.state}),
       owner:this.desk.wishes,dispute:this.desk.dispute,held:this.desk.held?.text,
       keys:this.keys,flags:g.flags,laws:[...this.laws.values()],map:g.story.map,places:g.story.places,
       facts:g.story.facts(),gold:g.gold,notes:g.notes,stash:g.stash,log:g.log,battle:g.battle,
       dialogue:this.dialogue(),people:Object.fromEntries(Object.entries(g.story.people).map(([id,p])=>
-        [id,{role:p.role,nerve:p.nerve,story:p.voice.story,facts:p.voice.facts(p.voice.story)}]))})
+        [id,{role:p.role,nerve:p.nerve,story:p.voice.story,facts:p.voice.facts(p.voice.story),
+          lines:Object.fromEntries(new Talk(p.voice).binding().map(o=>[o.id,o.text+(o.check?' (needs a roll)':'')]))}]))})
   }
 
   private objects():Seen[]{
@@ -281,7 +283,15 @@ export class Table {
   dispatch(input:Request,player=false):Result[]{
     if(input?.v!==VERSION || !Array.isArray(input.commands))return [error('Expected v1 commands','VERSION')]
     if(!player&&!input.commands.some(c=>c?.op==='report'))this.desk.hear()
-    return input.commands.map(cmd=>this.send(cmd,player?'player':'dm'))
+    // Words that describe what just failed would tell the players something that isn't so.
+    let failed=''
+    return input.commands.map(cmd=>{
+      const words=cmd?.op==='done'||cmd?.op==='deed'&&cmd.action?.do==='tell'
+      if(!player&&failed&&words)return error('Not told, because something before it failed: '+failed+'. Do that in another way first, or tell what is really so','HELD')
+      const r=this.send(cmd,player?'player':'dm')
+      if(!r.ok)failed||=r.error.message
+      return r
+    })
   }
 
   send(cmd:Instruction,author='dm'):Result {
@@ -390,7 +400,11 @@ export class Table {
         }else requireSuccess(g.powers.run(d))
         break
       }
-      case 'scene':this.desk.held=undefined;this.ask(c);break
+      case 'scene':
+        if(g.fighting&&author==='dm'&&!c.force)throw new Error('A fight is on, and a scene stops it for everybody. When the player said what a hero does, answer with an act deed. If the story really turns here, such as an enemy who gives up, send the scene again with "force":true')
+        this.desk.held=undefined
+        this.ask(c)
+        break
       case 'check':{
         const who=c.who??g.leader.id
         if(!g.party.some(b=>b.id===who))throw new Error('Unknown hero '+who)
@@ -420,12 +434,13 @@ export class Table {
         if(!this.desk.wishes.length){this.seal?.();this.seal=undefined}
         break
       }
-      default:return this.play(c)
+      default:return this.play(c,true)
     }
     return {ok:true}
   }
 
-  private play(c:Player):Result {
+  /** What a player can do. `dm` is set when the DM does it for them. */
+  private play(c:Player,dm=false):Result {
     const g=this.game,w=g.world
     if(this.desk.held&&!['owner','release','settings','keys','halt','say','leave','load','new'].includes(c.op))throw new Error('The Dungeon Master is holding the world. Esc carries on')
     switch(c.op){
@@ -480,11 +495,27 @@ export class Table {
         if(!n||!w.talkTo(n,()=>{if(w.npcs.includes(n))this.open(c.id);else {w.endTalk();g.say('info',n.name+' has gone.')}}))throw new Error('Out of reach')
         break
       }
-      case 'option':
-        if(!this.talk?.options().some(o=>o.id===c.id))throw new Error('No such line')
-        this.talk.choose(c.id,g.leader.id)
-        if(this.talk?.over)this.leave()
+      case 'option':{
+        // "who" is whoever they talk to. A hero there is the one who speaks, and the line itself tells to whom.
+        const open=this.talk,hero=g.party.findIndex(b=>b.id===c.who),[id,owner]=c.id.split(':').reverse()
+        const has=(who:string)=>new Talk(g.story.people[who].voice).binding().some(o=>o.id===id)
+        const who=c.who&&hero<0?c.who:owner??(open?.options(dm).some(o=>o.id===id)?open.npc.id:!dm?undefined:w.npcs.find(n=>!n.down&&g.roomAt(n)===g.room&&g.story.people[n.id]&&has(n.id))?.id)
+        const say=()=>{this.talk?.choose(id,g.leader.id,dm);if(this.talk?.over)this.leave()}
+        if(who&&open?.npc.id===who){
+          if(!open.options(dm).some(o=>o.id===id))throw new Error('No such line')
+          say()
+          break
+        }
+        if(!who||!dm)throw new Error('No such line')
+        const n=w.npcs.find(n=>n.id===who)
+        if(g.scene||g.fighting)throw new Error('Finish the current encounter first')
+        if(!n||n.down||!g.story.people[who])throw new Error('Nobody called "'+who+'" is here to talk to')
+        if(!has(who))throw new Error('No such line. '+n.name+' has: '+(new Talk(g.story.people[who].voice).binding().map(o=>o.id).join(', ')||'none'))
+        if(hero>=0&&!g.party[hero].down)w.setLeader(hero)
+        if(open)this.leave()
+        if(!w.talkTo(n,()=>{if(!w.npcs.includes(n))return w.endTalk();this.open(n.id,false);say()}))throw new Error('Out of reach')
         break
+      }
       case 'leave':this.leave();break
       case 'attack':this.leave();g.town.assault(c.id);if(!g.scene)throw new Error('No target');break
       case 'choice':{
@@ -495,6 +526,14 @@ export class Table {
       }
       case 'say':
         if(typeof c.text!=='string')throw new Error('Expected words')
+        // What a player types. From the DM it is a line for a resident, and never one for a hero.
+        if(dm){
+          const who=(c as {who?:string}).who??''
+          if(!who||g.party.some(b=>b.id===who.toLowerCase()||b.name.toLowerCase()===who.toLowerCase()))throw new Error('The heroes speak for themselves: only the player decides what they say. For a resident: {"op":"deed","action":{"do":"say","who":"…","text":"…"}}')
+          const why=g.powers.run({do:'say',who,to:'',text:c.text,n:0})
+          if(why)throw new Error(why)
+          break
+        }
         // Said aloud by mistake, an order would only confuse the barmaid.
         if(/^\s*\/(admin|undo)\b/i.test(c.text))return {ok:true,value:this.owner(c.text)}
         this.speak(c.text,'argue')
@@ -553,6 +592,13 @@ export class Table {
     if(d.master==='off')g.say('info',said)
     return said
   }
+  /** Whose turn it is in a fight, and what a hero can still do with it. */
+  private turn(){
+    const g=this.game,{order,turn,creatures}=g.state,who=order[turn]
+    if(!g.fighting||!who)return {}
+    const c=creatures[who]
+    return {turn:c?.type!=='hero'?{who}:{who,feet:movement(c),can:actionsFor(g.state,who).filter(a=>a.ok).map(a=>a.key)}}
+  }
   private report(said:string){
     this.desk.print(said)
     this.game.say('info','Admin: '+said.split('\n')[0])
@@ -562,10 +608,12 @@ export class Table {
   /** Something a hero says or tries, typed by the player. */
   private speak(text:string,answer:'argue'|'do'){
     const g=this.game,about=this.desk.answer(text),off=this.desk.master==='off'
+    // In a fight the words belong to whoever's turn it is.
+    const hero=g.fighting&&g.party.find(b=>b.id===g.mine)||g.leader
     if(!about)this.plan=text
-    g.say('say',text,g.leader.name)
+    g.say('say',text,hero.name)
     if(this.talk){this.talk.ask(text,g.leader.id,!off);this.talkSince=Date.now()}
-    this.emit('intent',{actor:g.leader.id,to:this.talk?.npc.id,text,...(about&&{about:{...about,answer}})})
+    this.emit('intent',{actor:hero.id,to:this.talk?.npc.id,text,...(about&&{about:{...about,answer}})})
     if(off&&!this.talk&&!g.fighting&&!g.scene)this.alone(text)
   }
   /** Without a dungeon master, look for something nearby that was mentioned by name. */

@@ -27,7 +27,7 @@ export type LogKind = 'dm' | 'roll' | 'info' | 'good' | 'bad' | 'say';
 export interface Line { kind: LogKind; text: string; who?: string; at?: number }
 export interface Choice { label: string; hint?: string; run(): void }
 export interface Scene { title: string; text: string; face?: Face; choices: Choice[]; }
-export interface Thing { id: string; label: string; at: Pt[]; show?(): boolean; use(): void; /** Shown to the dungeon master. */ about?: string; /** Nothing to do here but look. */ plain?: boolean }
+export interface Thing { id: string; label: string; at: Pt[]; show?(): boolean; use(): void; /** Shown to the dungeon master. */ about?: string; /** Nothing to do here but look. */ plain?: boolean; /** The room it leads to. */ leads?: string }
 export interface Fx { kind: 'text' | 'shot' | 'burst' | 'ring' | 'bubble' | 'splash'; x: number; y: number; tx?: number; ty?: number; text?: string; color: string; age: number; life: number; look?: string; /** Meant for the party, so they hear every word. */ loud?: boolean; /** The party has heard all of it. */ got?: boolean }
 export interface Battle { id: string; name: string; surprised: string[]; flee?: State['flee']; intro?: string }
 export interface Story {
@@ -207,6 +207,8 @@ export class Game {
   roll(n: number, sides: number) { let t = 0; for (let i = 0; i < n; i++) t += 1 + Math.floor(this.random() * sides); return t; }
 
   /** A command from the player. Returns why it can't be done, or null when it worked. */
+  /** Outside a fight, everyone counts as standing next to each other. */
+  together(): State { const pos = square(this.leader); return { ...this.state, creatures: Object.fromEntries(Object.entries(this.state.creatures).map(([k, c]) => [k, c.type === 'hero' ? { ...c, pos } : c])) }; }
   command(cmd: Command, then: Command[] = []): string | null {
     if (this.fighting && this.mine !== cmd.actor) return 'Wait for your turn';
     if (this.bags.carried[cmd.actor] && (cmd.type === 'cast' || (cmd.type === 'attack' && cmd.attack !== 'thrown'))) this.bags.release(cmd.actor);

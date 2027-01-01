@@ -15,7 +15,7 @@ const MANY: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 
 /** The short command that some plain words come down to, or null. Whoever wants more than that wants the dungeon master. */
 export function short(words: string): string | null {
   const w = words.trim().replace(/[.!]+$/, ''); let m: RegExpExecArray | null;
-  if ((m = /^(?:please )?(?:teleport|take|move|bring|send|put)(?: me| us| the party| party| the heroes| everyone| everybody)?(?: back| down| up)? (?:to|into) (?:the )?([\w' -]{2,30})$/i.exec(w))) return `go ${m[1]}`;
+  if ((m = /^(?:please )?(?:teleport|take|move|bring|send|put)(?: me| us| the party| party| the heroes| everyone| everybody|(?: the)? (?:fighter|wizard|rogue|cleric))?(?: back| down| up)? (?:to|into) (?:the )?([\w' -]{2,30})$/i.exec(w))) return `go ${m[1]}`;
   if ((m = /^(?:please )?(?:add|spawn|summon|call|bring|send|put)(?: in)? ?(?:some|a few|a couple of|a|the|(\d+|two|three|four|five|six))? ?(?:more )?(?:guard|warden)(s?)(?: (?:in|into|to|here|next to|at|inside)\b.{0,30})?$/i.exec(w))) return `guards ${m[1] ? MANY[m[1].toLowerCase()] ?? m[1] : m[2] ? 2 : 1}`;
   if ((m = /^(?:please )?(?:start|begin) (?:a )?(?:fight|combat|battle)(?: with (?:the )?([\w' -]{2,30}))?$/i.exec(w))) return `fight ${m[1] ?? 'all'}`;
   return null;
@@ -38,7 +38,7 @@ export class Admin {
     this.done++; this.past.push(before); if (this.past.length > 20) this.past.shift(); g.sync(); return said;
   }
   /** One command inside a bigger order. Returns null if it worked, or why it didn't. */
-  order(raw: string): string | null { const previous = this.past.at(-1), n = this.past.length, said = this.run(raw); return this.past.at(-1) !== previous || /^undo$/i.test(raw) && n > 0 ? null : said; }
+  order(raw: string): string | null { const previous = this.past.at(-1), n = this.past.length, said = this.run(short(raw) ?? raw); return this.past.at(-1) !== previous || /^undo$/i.test(raw) && n > 0 ? null : said; }
   /** Makes everything until the returned function is called into one step for undo. */
   begin(label: string, /** Takes back what a save doesn't hold. */ back?: () => void): () => void { const g = this.game, before = { save: g.serialize('undo'), battle: g.battle, label, back }, n = this.past.length; return () => { this.past.splice(n); this.past.push(before); if (this.past.length > 20) this.past.shift(); }; }
   private who(w: string | undefined, all = false): Creature[] {

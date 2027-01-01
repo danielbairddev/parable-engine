@@ -38,15 +38,19 @@ export class Talk {
   /** Walking away drops any answer still on its way, so nothing can change after the conversation ends. */
   close() { this.thinking = false; this.over = true; }
 
-  options(): Option[] {
+  /** What can be said now. With `any`, also what the talk hasn't led up to yet. */
+  options(any = false): Option[] {
     if (this.over) return [];
     const s = this.story;
-    return [...(s.grudge ? [SORRY] : []), ...this.npc.options].filter(o => !(s.grudge && o.check && o !== SORRY)).filter(o => (o.keep || !s.asked.includes(o.id)) && (!o.needs || s.asked.includes(o.needs))
+    return [...(s.grudge ? [SORRY] : []), ...this.npc.options].filter(o => !(s.grudge && o.check && o !== SORRY)).filter(o => (o.keep || !s.asked.includes(o.id)) && (any || !o.needs || s.asked.includes(o.needs))
       && (!o.when || o.when(s)) && (!o.check || !this.settled(o.check.goal)));
   }
 
-  choose(id: string, hero: string) {
-    const o = this.options().find(o => o.id === id);
+  /** The lines that settle something: a job, a payment, a roll. Small talk is not among them. */
+  binding(): Option[] { return this.options(true).filter(o => o.check || o.effect && !['none', 'end'].includes(o.effect)); }
+
+  choose(id: string, hero: string, any = false) {
+    const o = this.options(any).find(o => o.id === id);
     if (!o) return; this.thinking = false;
     this.hear(hero, o.text);
     if (!o.keep) this.story.asked.push(o.id);

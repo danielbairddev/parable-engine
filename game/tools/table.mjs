@@ -56,9 +56,11 @@ export function glance({map,state,log,laws,places,npcs,party,things,objects,peop
   const thing=o=>[o.id,o.name,spot(o.squares[0]),o.hp+'/'+o.max,o.holds?'holds '+o.holds:'',o.burning?'BURNING':'',o.broken?'broken':'',o.open?'open':'',o.open&&o.inside?.length?'inside: '+o.inside.join(', '):''].filter(Boolean).join(' ')
   const foes=Object.values(state.creatures).filter(c=>c.type!=='hero').map(c=>[c.id,c.name,spot(c.pos),c.hp+'/'+c.maxHp,c.dead?'dead':''].filter(Boolean).join(' '))
   const floor=Object.entries((flags.zones??[]).reduce((all,z)=>({...all,[z.kind]:[...(all[z.kind]??[]),z.x+','+z.y]}),{})).map(([kind,at])=>kind+' at '+at.join(' '))
-  const now={seq:rest.seq,room:rest.room,party:party.map(body),people:npcs.filter(n=>!n.room||n.room===rest.room).map(body),fighting:state.order.length>0,...(foes.length&&{foes}),...(floor.length&&{floor}),...(rest.hidden&&{hidden:(rest.hidden.inside?'inside ':'behind ')+rest.hidden.at}),...(rest.carrying&&{carrying:Object.entries(rest.carrying).map(([who,l])=>who+': '+l.name)}),
+  // Whoever has something to settle with the heroes: what is agreed so far, and the lines that change it.
+  const deals=npcs.filter(n=>(!n.room||n.room===rest.room)&&Object.keys(people[n.id]?.lines??{}).length).map(n=>[n.id,{facts:people[n.id].facts,lines:people[n.id].lines}])
+  const now={seq:rest.seq,room:rest.room,party:party.map(body),people:npcs.filter(n=>!n.room||n.room===rest.room).map(body),fighting:state.order.length>0,...(rest.turn&&{turn:rest.turn}),...(foes.length&&{foes}),...(floor.length&&{floor}),...(rest.hidden&&{hidden:(rest.hidden.inside?'inside ':'behind ')+rest.hidden.at}),...(rest.carrying&&{carrying:Object.entries(rest.carrying).map(([who,l])=>who+': '+l.name)}),
     ...(rest.manners&&{manners:{anger:Math.round(rest.manners.anger*10)/10,...(rest.manners.warned&&{warned:true}),...(rest.manners.quiet&&{quiet:true}),saw:rest.manners.seen.map(s=>s.act+' '+s.id+(s.names?' ('+s.names.join(', ')+')':''))}}),
-    goals:rest.goals,dialogue:rest.dialogue,scene:rest.scene,...(rest.owner?.length&&{owner:rest.owner}),...(rest.dispute&&{dispute:rest.dispute}),...(rest.held&&{held:rest.held})}
+    ...(deals.length&&{deals:Object.fromEntries(deals)}),goals:rest.goals,dialogue:rest.dialogue,scene:rest.scene,...(rest.owner?.length&&{owner:rest.owner}),...(rest.dispute&&{dispute:rest.dispute}),...(rest.held&&{held:rest.held})}
   if(brisk)return {...now,objects:objects.filter(o=>o.burning||o.broken||o.open||o.hp<o.max).map(thing)}
   return {...now,objects:objects.map(thing),things:things.map(o=>o.id+' '+o.label+' '+spot(o.at[0])),places:places?.map(p=>p.id),rooms:rest.rooms,facts:rest.facts,notes:rest.notes,laws:laws.map(l=>l.id),
     log:log.slice(-15).map(l=>(l.who?l.who+': ':'')+l.text),more:'table.mjs state objects npcs prints those parts in full, and state all everything'}
@@ -68,7 +70,8 @@ if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url))
   const [, ,op,...args]=process.argv
   if(op==='state'){
     const state=await request('state')
-    console.log(JSON.stringify(args[0]==='all'?state:args.length?Object.fromEntries(args.map(key=>[key,state[key]])):glance(state)))
+    const short=glance(state)
+    console.log(JSON.stringify(args[0]==='all'?state:args.length?Object.fromEntries(args.map(key=>[key,state[key]??short[key]])):short))
   }
   else if(op==='events'){
     // Everything up to now, and then it ends. An agent that waits for its own command would never get its turn done.

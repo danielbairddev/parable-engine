@@ -53,7 +53,7 @@ url=''; own=''
 settings() { # address, name of the model
   mkdir -p "$(dirname "$config")"; [ -f "$config" ] && cp "$config" "$config.before" && note 'Your old settings are kept next to the new ones as opencode.jsonc.before'
   node -e '
-    const [file,baseURL,id]=process.argv.slice(1), model={id,name:id,tool_call:true,reasoning:true,limit:{context:131072,output:16384},variants:{quick:{thinking_budget_tokens:300}}}
+    const [file,baseURL,id]=process.argv.slice(1), model={id,name:id,tool_call:true,reasoning:true,limit:{context:131072,output:16384},options:{thinking_budget_tokens:1500},variants:{quick:{thinking_budget_tokens:300}}}
     require("fs").writeFileSync(file,JSON.stringify({$schema:"https://opencode.ai/config.json",share:"disabled",autoupdate:false,model:"desktop/"+id,small_model:"desktop/"+id,
       provider:{desktop:{name:"My desktop",npm:"@ai-sdk/openai-compatible",options:{baseURL,apiKey:"none"},models:{[id]:model}}}},null,2)+"\n",{mode:0o600})' "$config" "$1" "$2"
 }

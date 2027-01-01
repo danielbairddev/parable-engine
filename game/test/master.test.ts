@@ -84,7 +84,7 @@ test('spawns more than eight people and preserves them across JSON',()=>{
 
 test('no agent is required for walking, scripted dialogue and combat',()=>{
   const t=start(), g=t.game
-  t.send({op:'say',text:'I check the till'})
+  t.send({op:'say',text:'I check the till'},'player')
   expect(t.events.some(e=>e.kind==='intent')).toBe(true)
   t.send({op:'keys',x:0,y:1})
   const y=g.leader.y
@@ -105,4 +105,36 @@ test('memory and pending DM choices survive a restart',()=>{
   const next=start(t.save())
   expect(next.send({op:'choice',index:0,title:'Smoke'}).ok).toBe(true)
   expect(next.game.flags.follow).toBe(true)
+})
+
+test('words about something that just failed are held back, and the rest of the batch goes on',()=>{
+  const t=new Table(taproom),deed=(action:object)=>({op:'deed' as const,action:action as {do:string}}),said=()=>t.game.log.filter(l=>l.kind==='dm').length
+  const before=said(),r=t.dispatch({v:1,commands:[deed({do:'go',who:'nobody_here',to:'bar'}),deed({do:'say',who:'host',text:'Mind the step.'}),deed({do:'tell',text:'They vanish downstairs.'})]})
+  expect(r.map(x=>x.ok)).toEqual([false,true,false])
+  expect(r[2]).toMatchObject({error:{code:'HELD',message:expect.stringContaining('nobody_here')}})
+  expect(said()).toBe(before)
+  expect(t.dispatch({v:1,commands:[deed({do:'tell',text:'Nobody moves.'})]})[0].ok).toBe(true)
+  void t.dispose()
+})
+
+test('the DM walks the heroes to people and places, but not out of their choices or turns',()=>{
+  const t=new Table(taproom),g=t.game,go=(who:string,to:string)=>g.powers.run({do:'go',who,to,text:'',n:0}),host=g.world.npcs.find(n=>n.id==='host')!
+  expect(go('party','host')).toBeNull()
+  for(let i=0;i<400&&g.leader.path.length;i++)t.step(.05)
+  expect(Math.hypot(g.leader.x-host.x,g.leader.y-host.y)).toBeLessThan(3)
+  const was={x:host.x,y:host.y};expect(g.powers.run({do:'move',who:`host ${host.name}`,to:'door',text:'',n:0})).toBeNull()
+  for(let i=0;i<80;i++)t.step(.05)
+  expect({x:host.x,y:host.y}).not.toEqual(was)
+  expect(go('wizard','30,2')).toMatch(/not a place|no way/)
+  expect(go('party','atlantis')).toMatch(/not a place/)
+  g.ask({title:'Well?',text:'Choose.',choices:[{label:'Yes',run(){}}]})
+  expect(go('party','host')).toMatch(/^not now/)
+  void t.dispose()
+})
+
+test('the DM never puts words in a hero\'s mouth, and a line for a resident is just said',()=>{
+  const t=new Table(taproom),say=(who:string)=>t.dispatch({v:1,commands:[{op:'say',who,text:'Hello there.'} as never]})[0],asked=()=>t.events.filter(e=>e.kind==='intent').length
+  for(const who of ['fighter','Cleric',''])expect(say(who)).toMatchObject({ok:false,error:{message:expect.stringContaining('only the player')}})
+  expect(say('host').ok).toBe(true);expect(asked()).toBe(0);expect(t.game.log.some(l=>l.who==='Fighter')).toBe(false)
+  void t.dispose()
 })

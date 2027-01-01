@@ -74,12 +74,10 @@ export class Ui {
     const g = this.game, me = this.actor, t = g.state.creatures[id]; if (!me || !t) return; const foe = t.team !== 'party', a = this.aim ?? (foe && g.fighting ? mainAttack(g.state, me, id) : null);
     if (!a) { if (g.fighting && foe) this.toast('Nothing left to attack with this turn'); return; }
     if ((a.aim === 'foe' || a.aim === 'darts') && !foe) return this.toast('Pick an enemy'); if ((a.aim === 'friend' || a.aim === 'body') && foe) return this.toast('Pick one of your own');
-    const state = g.fighting ? g.state : this.together(), p = plan(state, me, a, id); if (!p) return this.toast(a.key === 'mageArmor' && t.armor ? 'They already wear armour' : 'Out of reach or out of sight');
+    const state = g.fighting ? g.state : g.together(), p = plan(state, me, a, id); if (!p) return this.toast(a.key === 'mageArmor' && t.armor ? 'They already wear armour' : 'Out of reach or out of sight');
     if (a.aim === 'darts') { if (p.path.length) return this.toast('No clear line from here. Move first'); this.darts.push(id); this.sound.play('click'); if (this.darts.length === 3) { const all = this.darts; this.darts = []; this.order(a, all); } return; }
     this.order(a, [id], undefined, p);
   }
-  /** Outside a fight, everyone counts as standing next to each other. */
-  private together() { const g = this.game, pos = square(g.leader); return { ...g.state, creatures: Object.fromEntries(Object.entries(g.state.creatures).map(([k, c]) => [k, c.type === 'hero' ? { ...c, pos } : c])) }; }
   /** The object under the pointer, or the name label of one. */
   private pointed(p: Pt): Item | undefined { const id = this.overlay.all ? this.view.tagAt(this.mouse.x, this.mouse.y) ?? this.view.objectAt(p) : this.view.objectAt(p); return id ? this.view.things.get(id) : undefined; }
   /** What an attack on an object would be like, in a fight. */

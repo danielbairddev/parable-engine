@@ -43,7 +43,7 @@ Types are in `host/protocol.ts`. The ones a DM needs most:
 | `{"op":"join","id":"alba","team":"party"}`, `{"op":"fight","battle":{…},"teams":{"alba":"party"}}` | Allies, sides and fights |
 | `{"op":"rule","command":{…}}` | Any rules engine command in a fight |
 | `{"op":"patch","id":"fighter","value":{"hp":5}}`, `{"op":"admin","change":{…}}` | Change a creature, or anything else in the rules state |
-| `{"op":"scene","title":"…","text":"…","choices":[{"label":"…","actions":[…]}]}` | Ask the party to choose. Each choice runs commands |
+| `{"op":"scene","title":"…","text":"…","choices":[{"label":"…","actions":[…]}]}` | Ask the party to choose. Each choice runs commands. In a fight it stops everybody, so it needs `"force":true`, for a real turn in the story such as an enemy who gives up |
 | `{"op":"routine","id":"tobin","source":"…"}` | How one person spends the day. See `../npc-scripts/` |
 | `{"op":"law","law":{"id":"frogs","every":2,"source":"function tick(world){…}"}}`, `{"op":"drop","id":"frogs"}` | A rule that runs by itself. It gets the state, its `memory` and the events since last time, and returns `{commands, memory}` or a list of commands |
 | `{"op":"smash","id":"barrel@27,9"}`, `{"op":"look","id":"…"}` | The leader walks up to an object and hits it until it breaks, or takes a look. In a fight a smash is one attack by the hero whose turn it is |
@@ -52,7 +52,7 @@ Types are in `host/protocol.ts`. The ones a DM needs most:
 | `{"op":"lift","id":"…"}`, `{"op":"down","to":{"x":10,"y":7}}` | The leader picks up something too big for the bag, in both hands, and sets it down. It is set down by itself when a fight needs the hands |
 | `{"op":"lay","item":"…","to":{"x":10,"y":7}}`, `{"op":"hurl","item":"…","to":{"x":12,"y":7}}` | Puts something from the bag on the floor, or throws it. A flask of oil breaks where it lands |
 | `{"op":"hide","id":"…","inside":true}` | The party gets out of sight behind an object, or the leader climbs into an empty barrel or crate. Not while somebody is looking. Everybody rolls Stealth |
-| `{"op":"option","id":"…"}` | Pick a prepared line in the open conversation, when the player's own words come down to it. Prepared lines take the job and pay the reward |
+| `{"op":"option","id":"accept","who":"…"}` | Say a prepared line, when the player's own words come down to it. `who` is the person they say it to. The leader walks over first, and that person answers by themselves, so don't add a `say`. Only these lines take a job, settle a price and pay a reward: nothing you say does. `deals` in the state lists them, with what is agreed so far |
 | `{"op":"read"}`, `write`, `commit`, `revert`, `reload` | Work on the source |
 
 To answer somebody in a conversation, use the `say` deed with the person the `intent` is `to`.
@@ -61,9 +61,10 @@ To answer somebody in a conversation, use the `say` deed with the person the `in
 
 `{"op":"deed","action":{"do":…,"who":…,"to":…,"text":…,"n":…}}`
 
-- `tell`: text that everyone sees or hears. `say`: who, text. `show`: who, one or two words that float above them.
-- `go`: who, to a place id, a person or `"x,y"`; n 1 to run. `leave`: who. `enter`: who, a listed visitor. `feel`: who, text `afraid`, `angry` or `calm`.
+- `tell`: text that everyone sees or hears. `say`: who, text, for residents only. What a hero says is up to the player. `show`: who, one or two words that float above them.
+- `go`: who, to a place id, a person or `"x,y"`; n 1 to run. For who `party` or a hero, also to a room or to something in `things`, such as a hatch. They walk there and use it, and the adventure shows what comes next by itself, so don't tell it. Only when the player said so. `leave`: who. `enter`: who, a listed visitor. `feel`: who, text `afraid`, `angry` or `calm`.
 - `create`: who a new id, to a look, text `Name | who they are | first words`. Looks with a picture are warden, farmer, carter, pedlar, worker_a to worker_d, rat, giant_rat, giant_centipede and fire_spider. Any other look works too, such as `dog`: see New pictures.
+- `act`: what the player wants a hero to do by the rules. who is the hero, text one of `turn.can` in the state, `attack`, `move` or `end`, and to is a foe, a friend, `nearest` or `"x,y"`. In a fight only the hero in `turn.who` can act. It works like a click: it walks into reach, rolls, and shows the result by itself. After an error, `turn.can` has what is possible.
 - `attack`: who (several with commas) turns on the heroes. `monsters`: to `rat`, `giantRat`, `centipede` or `spider`, n how many.
 - `zone`: to, text `fire`, `smoke`, `frost`, `glow`, or a liquid, n seconds. `clear`: to, or `all`. `danger`: to, text an ability, n the difficulty. Heroes nearby save or are hurt.
 - `door`: to `open` or `closed`. `note`: text for the journal. `goal`: to a short id, text; the text `done` ticks it off.

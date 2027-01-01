@@ -34,7 +34,7 @@ let session=resume?saved.session:undefined
 const pending=[]
 // Orders from the owner of the game. They come before everything else, one at a time.
 const wishes=[...(state.owner??[])]
-let running=false
+let running=false,agent=null
 const people=new Map([...state.party,...state.npcs].map(u=>[u.id,u]))
 const heroes=new Set(state.party.map(u=>u.id))
 let low=false
@@ -44,7 +44,10 @@ function report(phase,text,details={}){
   reports=reports.then(()=>request('commands',[{op:'report',activity}])).catch(e=>console.error('Observer:',e.message))
 }
 const beat=setInterval(()=>report('heartbeat'),10000)
-process.on('SIGINT',()=>{clearInterval(beat);report('offline');void reports.finally(()=>process.exit(0))})
+// OpenCode goes along with its program. Left behind, it would keep the model busy for minutes, and the next DM waiting.
+const quit=()=>{agent?.kill();clearInterval(beat);report('offline');void reports.finally(()=>process.exit(0))}
+for(const signal of ['SIGINT','SIGTERM','SIGHUP'])process.on(signal,quit)
+process.on('exit',()=>agent?.kill())
 report('watching','Listening for events')
 
 // What the DM does itself comes back in the feed too. Waking up for it would never end.
@@ -90,7 +93,7 @@ async function notice({kind,data}){
     default:return true
   }
 }
-let last='',agent=null,quiet=true,acted=false,cold=true,seen=null
+let last='',quiet=true,acted=false,cold=true,seen=null
 /** Somebody at the table speaks while the DM muses about something else. It drops that, unless it already did something. */
 function interrupt(){
   // The first turn reads the whole manual. Starting that over would take longer than finishing it.
@@ -99,17 +102,23 @@ function interrupt(){
   agent.dropped=true
   agent.kill()
 }
-// Somebody who waits gets the model's "quick" variant, if its settings have one. Musing and orders get its full thought.
-async function turn(news,waiting=[]){
+/** In a fight, words are nearly always an order for the hero whose turn it is. */
+function inFight({turn}){
+  if(!turn)return ''
+  if(!turn.can)return '\nA fight is on and it is not a hero\'s turn yet. Once "turn" names a hero, an act deed does what the player said.'
+  return '\nA fight is on, and it is the turn of '+turn.who+'. What the player says a hero does is one act deed, such as {"op":"deed","action":{"do":"act","who":"'+turn.who+'","text":"attack","to":"nearest"}}, with text from '+[...turn.can,'attack','move','end'].join(', ')+'. The dice and the result show by themselves. Send only that: no scene, no description, and no words for a hero.'
+}
+// Somebody who waits gets the model's "quick" variant, if its settings have one. So do orders, until one gets nowhere. Musing gets its full thought.
+async function turn(news,waiting=[],order=''){
   last=''
   acted=false
-  quiet=!waiting.length
+  quiet=!waiting.length&&!order
   cold=!session
   const state=await request('state'),whole=!session||seen!==state.room
   seen=state.room
-  const args=['run',...(process.env.PARABLE_MODEL?['--model',process.env.PARABLE_MODEL]:[]),'--agent','dungeon-master','--format','json',...(waiting.length||cold?['--variant','quick']:[]),...(session?['--session',session]:[])]
+  const args=['run',...(process.env.PARABLE_MODEL?['--model',process.env.PARABLE_MODEL]:[]),'--agent','dungeon-master','--format','json',...(waiting.length||cold||order==='quick'?['--variant','quick']:[]),...(session?['--session',session]:[])]
   const prompt=(session?'':manual())+'\nThe table right now, no need to ask for it: '+JSON.stringify(glance(state,!whole))+'\n'+news
-    +(waiting.length?'\nA PLAYER IS WAITING FOR YOUR ANSWER. Your very first tool call sends it, before any reading or planning: '+waiting.map(e=>JSON.stringify(e.data)).join(' '):'')
+    +(waiting.length?'\nA PLAYER IS WAITING FOR YOUR ANSWER. Your very first tool call sends it, before any reading or planning: '+waiting.map(e=>JSON.stringify(e.data)).join(' ')+inFight(state):'')
   return new Promise((resolve,reject)=>{
     const child=agent=spawn(binary,args,{cwd:root,stdio:['pipe','pipe','inherit']})
     let failure,silence
@@ -159,10 +168,15 @@ async function wake(){
     const wish=wishes[0],batch=wish?[]:pending.splice(0)
     try{
       if(wish){
+        const open=async()=>(await request('state')).owner.some(w=>w.id===wish.id)
+        // One turn often settles several orders. Asking again for what is done sends a model round in circles.
+        if(!await open()){wishes.shift();continue}
         report('turn','Carrying out an order from the owner')
-        await turn('ORDER FROM THE OWNER OF THE GAME. This is not fiction and not a hero speaking. Carry it out now, whatever it takes, then send {"op":"done","id":'+wish.id+',"text":"what you did, in one sentence"}.\n'+JSON.stringify(wish))
-        const open=(await request('state')).owner.some(w=>w.id===wish.id)
-        if(open)await request('commands',[{op:'done',id:wish.id,text:last.slice(0,400)||'The Dungeon Master finished without a word.'}])
+        const order='ORDER FROM THE OWNER OF THE GAME. This is not fiction and not a hero speaking. Carry it out now, whatever it takes, then send {"op":"done","id":'+wish.id+',"text":"what you did, in one sentence"}.\n'+JSON.stringify(wish)
+        await turn(order,[],'quick')
+        // A model sometimes only says what it would do, or nothing at all. That is not doing it.
+        if(!acted&&await open())await turn('You have changed nothing yet. Send the commands for this now.\n'+order,[],'thorough')
+        if(await open())await request('commands',[{op:'done',id:wish.id,text:acted?last.slice(0,400)||'Done.':'The Dungeon Master did nothing about “'+wish.text.slice(0,80)+'”. Say it again in other words, or type help for the short commands.'}])
         wishes.shift()
         remember()
         report('watching','Order carried out')
