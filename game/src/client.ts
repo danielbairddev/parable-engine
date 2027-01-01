@@ -118,7 +118,7 @@ export function mirror(f:Frame){
 type Spot={x:number;y:number}
 type GameCommand=Parameters<Game['command']>[0]
 
-function project(g:Game,f:Frame,now:number){
+export function project(g:Game,f:Frame,now:number){
   // These computed display values shadow getter-only properties on Game.
   for(const key of ['acting','mine','turn','focus','canRetry'])
     Object.defineProperty(g,key,{configurable:true,writable:true,value:undefined})
@@ -126,7 +126,8 @@ function project(g:Game,f:Frame,now:number){
   const {save:s}=f
   smooth.begin(now)
   
-  Object.assign(g,{...s,canRetry:f.canRetry,foes:smooth.people(f.foes),acting:f.acting,mine:f.mine,turn:f.turn,over:f.over,
+  // What a save leaves out is over. Without this a page would keep the last fight for good.
+  Object.assign(g,{battle:null,...s,canRetry:f.canRetry,foes:smooth.people(f.foes),acting:f.acting,mine:f.mine,turn:f.turn,over:f.over,
     focus:f.focus,time:f.time,log:f.log,fx:smooth.fx(f.fx),shake:f.shake,built:{version:f.version},hazards:{zones:f.zones},
     scene:f.scene && {...f.scene,choices:f.scene.choices.map((o,index)=>({...o,run:()=>send({op:'choice',index,title:f.scene!.title})}))},
     story:{title:f.title,tagline:f.tagline,words:f.words,map:f.map,people:f.people,
