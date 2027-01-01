@@ -4,7 +4,9 @@ A browser RPG prototype with a grid-based rules engine and a worker sandbox for 
 
 ## Run a table
 
-With Node 20 or later, run `npm ci` inside each of `rules-engine/`, `npc-scripts/` and `game/`. In `game/`, run `npm run dev` and open http://127.0.0.1:5199. The host starts the public inn when no local campaign is installed. Set `PARABLE_SAMPLE=1` to choose it explicitly. Everyone connected to the same host shares one party.
+Run `./setup.sh`. It installs what is missing, asks once for the address of your model, starts the game and the dungeon master, and opens the page. Run it again any time: it skips what is done and joins a game that is already running. Ctrl+C stops what it started. `./setup.sh --help` lists the options, such as `--no-dm` for the game alone.
+
+To do the same by hand: with Node 20 or later, run `npm ci` inside each of `rules-engine/`, `npc-scripts/` and `game/`. In `game/`, run `npm run dev` and open http://127.0.0.1:5199. The host starts the public inn when no local campaign is installed. Set `PARABLE_SAMPLE=1` to choose it explicitly. Everyone connected to the same host shares one party.
 
 The game runs on its own. To add the OpenCode dungeon master, run `npm run dm:login` once to connect a provider, then `npm run dm` from a second terminal in `game/`. See the [table guide](game/TABLE.md) for the protocol, local sessions and source checkpoints.
 

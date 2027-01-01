@@ -37,14 +37,15 @@ def faults(name, im):
     if name.endswith('_face'): return bad + ([] if im.size == (156, 156) else [f'is {im.width}x{im.height}, a portrait is 156x156'])
     px = [im.getpixel((x, y)) for y in range(im.height) for x in range(im.width)]; solid = {p[:3] for p in px if p[3]}; box = im.getbbox()
     if not box: return bad + ['is empty']
+    if name.startswith('icon_') and im.size != (32, 32): bad.append(f'is {im.width}x{im.height}, a picture for the bag is 32x32')
     if max(im.size) > 96: bad.append(f'is {im.width}x{im.height}, at most 96x96')
     if any(0 < p[3] < 255 for p in px): bad.append('has half see-through pixels')
     if all(p[3] for p in px) and name not in ('trapdoor', 'pit'): bad.append('has no see-through background')
-    if box != (0, 0, *im.size) and not re.search(r'_\d$', name): bad.append('has empty space around it: cut it off at its edges')
+    if box != (0, 0, *im.size) and not re.search(r'_\d$|^icon_', name): bad.append('has empty space around it: cut it off at its edges')
     if len(solid) > 48: bad.append(f'uses {len(solid)} colours, at most 48')
     if edge(im) < .5: bad.append(f'is missing its dark outline ({round(100 * edge(im))}% of the edge is dark, needs 50%)')
     q = planned.get(name)
-    if q and not name.endswith(('_broken', '_up', '_left')) and not re.search(r'_\d$', name) and any(not .74 * a <= b <= 1.27 * a + 1 for a, b in zip((q['w'], q['h']), im.size)): bad.append(f"is {im.width}x{im.height}, asked for about {q['w']}x{q['h']}")
+    if q and not name.endswith(('_broken', '_up', '_left', '_lying', '_cower')) and not re.search(r'_\d$|^icon_', name) and any(not .74 * a <= b <= 1.27 * a + 1 for a, b in zip((q['w'], q['h']), im.size)): bad.append(f"is {im.width}x{im.height}, asked for about {q['w']}x{q['h']}")
     for state in ('_damaged', '_burnt'):
         if name.endswith(state):
             whole = next((f'{d}/{name[:-len(state)]}.png' for d in (WHERE, HERE) if os.path.exists(f'{d}/{name[:-len(state)]}.png')), None)

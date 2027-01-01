@@ -27,6 +27,13 @@ In `queue.json`, `files` lists the names, without `.png`. In `list.local.json`, 
 | `person` | A person, animal or monster: `<name>_down.png` (facing the viewer), `<name>_up.png` (from behind) and `<name>_left.png`. The game mirrors left into right. People and monsters also have a portrait, `<name>_face.png`. Steps of a walk come later, and only for what the queue asks: `<name>_left_0.png` to `<name>_left_3.png`, and the same for the other sides. Head and body stay in place, the legs move, and the steps loop |
 | `object` | `<name>.png`. Also `<name>_damaged.png` in exactly the same size, battered but standing, where nothing that stays the same moves by even one pixel. And `<name>_broken.png`, the pieces on the floor, from which you can still tell what it was. Flat things need only the first |
 
+The queue also asks for other states of a thing. The words after the last `_` say which, and `what` describes them in the same order as `files`:
+
+- `_burnt`: black and charred but standing, in exactly the same size as the whole one.
+- `_open`, `_empty`, `_lit`, `_hiding`, `_spent`, `_down` (a lever): the same thing with only that changed. Draw it over the finished whole one, so that nothing else moves. Compare `barrel`, `barrel_open`, `barrel_empty` and `barrel_hiding` in `../game/`.
+- `item_<name>` is a thing lying on the floor, seen at its real size. `icon_<name>` is the same thing in the bag: always exactly 32 by 32, filling most of it, with see-through space around it. Compare `item_sword` and `icon_sword` in `../game/objects.png`.
+- `_alarm`, `_cower`, `_point`, `_lying`: how a person reacts. One picture each, made from the finished standing ones.
+
 `title` is what it is called, and `about` describes it. `wide` is how many floor squares it fills side by side. `flat` means it lies on the floor and people walk over it.
 
 ## Size
