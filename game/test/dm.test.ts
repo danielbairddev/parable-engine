@@ -309,8 +309,25 @@ test('a long stretch of play fits into one short message, and what players said 
   expect(text).toContain('rogue Shortsword 17 against 12 hit')
   expect(short.at(-1)?.seq).toBe(1099)
   expect(short[0].data).toContain('events 1')
-  const steps=digest(list,200_000).filter(e=>e.kind==='move')
-  expect(steps.map(e=>e.data)).toEqual([{id:'fighter',at:'798.0,3.0',room:'hall'},{id:'rogue',at:'799.0,3.0',room:'hall'}])
+  expect(digest(list,200_000).filter(e=>e.kind==='walk').map(e=>e.data)).toEqual([{id:'fighter',way:'hall 0,3 > 798,3',with:['rogue 799,3']}])
+})
+
+test('footsteps become routes: rooms and corners, who came along, and where everybody stood when a player spoke',()=>{
+  let seq=0
+  const list:{v:number;seq:number;at:number;kind:string;data:unknown}[]=[],add=(kind:string,data:unknown)=>list.push({v:1,seq:++seq,at:0,kind,data})
+  const walk=(id:string,room:string,from:number[],to:number[])=>{for(let i=0;i<=10;i++)add('move',{id,room,dir:'up',x:from[0]+(to[0]-from[0])*i/10+.5,y:from[1]+(to[1]-from[1])*i/10+.9})}
+  walk('fighter','hall',[2,2],[12,2]);walk('fighter','hall',[12,2],[12,9]);walk('rogue','hall',[2,3],[12,8])
+  walk('cleric','hall',[1,1],[2,1])
+  add('intent',{actor:'fighter',text:'I listen at the door'})
+  walk('fighter','hall',[12,9],[12,10]);walk('fighter','cellar',[12,11],[12,20])
+  // A foot over the threshold and back is not a visit.
+  add('move',{id:'fighter',room:'pantry',x:13.2,y:20.5});walk('fighter','cellar',[12,20],[5,20])
+  expect(digest(list).map(e=>e.data)).toEqual([
+    {id:'fighter',way:'hall 2,2 > 12,2 > 12,9',with:['rogue 12,8']},
+    {id:'cleric',way:'hall 1,1 > 2,1'},
+    {actor:'fighter',text:'I listen at the door'},
+    {id:'fighter',way:'hall 12,9 > 12,10; cellar 12,11 > 12,20 > 5,20'}
+  ])
 })
 
 test('a question gets an answer: the DM is asked once more when it only did something',async()=>{

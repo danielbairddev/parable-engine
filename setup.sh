@@ -7,16 +7,18 @@
 #   ./setup.sh --model URL     use the model at this address from now on, such as http://my-desktop:8080
 #   ./setup.sh --no-open       do not open the page in a browser
 #   ./setup.sh --campaign NAME play the adventure in game/src/campaigns/NAME. Each one keeps its own save
+#   ./setup.sh --fresh         play from the very beginning: stops the game and the DM if they are running, and puts
+#                              the old save away in game/local/before/. Goes together with --campaign
 #
-# Run it again whenever you like. It skips what is done, joins a game that is already running, and never touches a save.
+# Run it again whenever you like. It skips what is done, joins a game that is already running, and never deletes a save.
 # Ctrl+C stops what it started. Settings, saves and logs stay in game/local/, which Git ignores.
 set -u
 cd "$(dirname "$0")" || exit 1
 root=$PWD; here=$root/game/local; config=$here/dm-config/opencode/opencode.jsonc; web=${PARABLE_WEB:-5199}; port=${PARABLE_PORT:-5200}
-dm=1; start=1; show=1; address=''; game=''; stopping=''
-usage() { sed -n '2,12s/^# \{0,1\}//p' "$0"; }
+dm=1; start=1; show=1; fresh=''; address=''; game=''; stopping=''
+usage() { sed -n '2,14s/^# \{0,1\}//p' "$0"; }
 while [ $# -gt 0 ]; do case $1 in
-  --no-dm) dm='';; --check) start='';; --no-open) show='';; --model) address=${2:-}; [ -n "$address" ] || { echo 'Say where the model is: --model http://my-desktop:8080'; exit 2; }; shift;;
+  --fresh) fresh=1;; --no-dm) dm='';; --check) start='';; --no-open) show='';; --model) address=${2:-}; [ -n "$address" ] || { echo 'Say where the model is: --model http://my-desktop:8080'; exit 2; }; shift;;
   --campaign) export PARABLE_CAMPAIGN=${2:-}; [ -n "$PARABLE_CAMPAIGN" ] || { echo 'Say which one: --campaign NAME, a folder in game/src/campaigns'; exit 2; }; shift;;
   -h|--help) usage; exit 0;; *) echo "I don't know \"$1\"."; usage; exit 2;; esac; shift; done
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
@@ -32,6 +34,30 @@ if ! modern; then
   modern || fail 'Node 20.12 or later is needed. Install it from https://nodejs.org and run this again.'
 fi
 note "$(node -v)"
+
+# ---- From the beginning ----
+here_only() { local p; for p in $(pgrep -f "$1" 2>/dev/null); do lsof -a -p "$p" -d cwd -Fn 2>/dev/null | grep -qxF "n$2" && printf '%s ' "$p"; done; }
+running() { here_only 'tools/(dev|dm)\.mjs' "$root/game"; here_only 'opencode.* run .*--agent dungeon-master' "$root"; }
+if [ -n "$fresh" ] && [ -n "$start" ]; then
+  say 'From the beginning'
+  # Check the name first, so that a typing mistake does not end a game.
+  wish=${PARABLE_CAMPAIGN:-}; [ -z "$wish" ] || [ "$wish" = campaign ] || [ "$wish" = sample ] || [ -f "game/src/campaigns/$wish/story.ts" ] || fail "There is no campaign \"$wish\"."
+  old=$(running)
+  if [ -n "$old" ]; then
+    note 'Stopping the game and the DM that are running'
+    kill -TERM $old 2>/dev/null; n=0
+    while [ -n "$(running)" ]; do [ $n -lt 20 ] || fail "They do not stop. Press Ctrl+C where you started them, and run this again."; n=$((n+1)); sleep 1; done
+  fi
+  case $wish in ''|campaign) if [ -f game/src/campaign/story.ts ]; then wish=campaign; else wish=sample; fi;; esac
+  case $wish in campaign) save=campaign agent=agent;; sample) save=sample agent=agent;; *) save=campaign-$wish agent=agent-$wish;; esac
+  away=$here/before/$wish-$(date +%Y%m%d-%H%M%S); kept=''
+  for f in "$save.json" "$save.json.events" "$agent.json"; do
+    [ -e "$here/$f" ] || continue
+    mkdir -p "$away" && chmod 700 "$here/before" "$away" && mv "$here/$f" "$away/" || fail "$f could not be put away. Nothing was deleted."; kept=1
+  done
+  if [ -n "$kept" ]; then note "Your old game is kept in ${away#"$root"/}. To go back, move those files to game/local/"; else note 'There was no old game'; fi
+  for p in $(pgrep -x opencode 2>/dev/null); do note "Another OpenCode is running (process $p). If it uses the same model, the DM has to wait for it."; done
+fi
 
 # ---- Packages ----
 say 'Packages'

@@ -4,7 +4,7 @@ A browser RPG prototype with a grid-based rules engine and a worker sandbox for 
 
 ## Run a table
 
-Run `./setup.sh`. It installs what is missing, asks once for the address of your model, starts the game and the dungeon master, and opens the page. Run it again any time: it skips what is done and joins a game that is already running. Ctrl+C stops what it started. `./setup.sh --help` lists the options, such as `--no-dm` for the game alone.
+Run `./setup.sh`. It installs what is missing, asks once for the address of your model, starts the game and the dungeon master, and opens the page. Run it again any time: it skips what is done and joins a game that is already running. Ctrl+C stops what it started. `./setup.sh --help` lists the options, such as `--no-dm` for the game alone. `--fresh` starts an adventure from the beginning: it stops a game that is still running and puts the old save away.
 
 Run `./pages.sh` to look around without playing. It opens an index with every map of every campaign you have, and the art. Each map shows its areas, who is there, and the dungeon master's notes, so it is full of spoilers. It needs neither the game nor the model. A campaign gets the full notes from a `guide.ts` next to its `story.ts` (the format is in `game/pages/guide.ts`); without one you still get its maps, areas, people and things. Your own links go in `game/local/pages.json`, which Git ignores.
 

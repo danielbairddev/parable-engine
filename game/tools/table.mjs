@@ -56,13 +56,54 @@ export function brief(e){
 }
 
 const told=e=>e.type==='roll'?[e.actor,e.label,e.total,...(e.target==null?[]:['against',e.target]),e.outcome].join(' '):[e.actor,e.label,typeof e.value==='object'?JSON.stringify(e.value):e.value].filter(v=>v!=null&&v!=='').join(' ')
-/** What happened, short enough to read at once: footsteps only as where each hero ended up, dice as words, and no more than `room` characters. What players said always stays. The feed itself still has everything. */
+/** The corners of a way: what lies on a straight line between two others, give or take `slack` squares, is left out. */
+function corners(way,slack){
+  if(way.length<3)return way
+  const [a,b]=[way[0],way.at(-1)],long=Math.hypot(b.x-a.x,b.y-a.y)
+  let far=0,at=0
+  way.forEach((p,i)=>{const d=long?Math.abs((b.x-a.x)*(a.y-p.y)-(a.x-p.x)*(b.y-a.y))/long:Math.hypot(p.x-a.x,p.y-a.y);if(d>far){far=d;at=i}})
+  return far>slack?[...corners(way.slice(0,at+1),slack).slice(0,-1),...corners(way.slice(at),slack)]:[a,b]
+}
+const square=p=>Math.floor(p.x)+','+Math.floor(p.y)
+/** A walk in one line: each room on the way, and the squares where it turned. */
+function route(steps){
+  let rooms=[]
+  for(const p of steps){if(rooms.at(-1)?.room!==p.room)rooms.push({room:p.room,way:[]});rooms.at(-1).way.push(p)}
+  // Shuffling about in a doorway is no visit.
+  const brief=way=>way.every(p=>Math.hypot(p.x-way[0].x,p.y-way[0].y)<2)
+  rooms=rooms.reduce((l,r,i)=>{
+    if(l.at(-1)?.room===r.room)l.at(-1).way.push(...r.way)
+    else if(!(i&&i<rooms.length-1&&brief(r.way)&&rooms.slice(i+1).find(n=>!brief(n.way)||n===rooms.at(-1))?.room===l.at(-1).room))l.push(r)
+    return l
+  },[])
+  const parts=rooms.map(({room,way})=>(room??'outside')+' '+corners(way,1.5).map(square).filter((s,i,l)=>s!==l[i-1]).join(' > '))
+  // Somebody who ran around for an hour: how it began and how it ended says enough.
+  return (parts.length>16?[...parts.slice(0,5),(parts.length-15)+' more rooms',...parts.slice(-10)]:parts).join('; ')
+}
+/** Footsteps as walks, one for everybody who stayed together. A new one begins whenever a player says something, so that it is clear where they stood. */
+function walks(events){
+  const out=[]
+  let steps=new Map()
+  const end=()=>{
+    const all=[...steps].map(([id,l])=>({id,steps:l.map(e=>e.data),last:l.at(-1)})).sort((a,b)=>b.steps.length-a.steps.length)
+    while(all.length){
+      const first=all.shift(),goal=first.last.data,near=w=>w.last.data.room===goal.room&&Math.hypot(w.last.data.x-goal.x,w.last.data.y-goal.y)<=6
+      const company=all.filter(near)
+      for(const w of company)all.splice(all.indexOf(w),1)
+      out.push({...[first,...company].map(w=>w.last).sort((a,b)=>b.seq-a.seq)[0],kind:'walk',data:{id:first.id,way:route(first.steps),...(company.length?{with:company.map(w=>w.id+' '+square(w.last.data))}:{})}})
+    }
+    steps=new Map()
+  }
+  for(const e of events){
+    if(e.kind==='move')steps.set(e.data.id,[...steps.get(e.data.id)??[],e])
+    else {if(e.kind==='intent')end();out.push(e)}
+  }
+  end()
+  return out.sort((a,b)=>a.seq-b.seq)
+}
+/** What happened, short enough to read at once: footsteps as walks from corner to corner, dice as words, and no more than `room` characters. What players said always stays. The feed itself still has everything. */
 export function digest(events,room=12_000){
-  const last=new Map(events.filter(e=>e.kind==='move').map(e=>[e.data.id,e]))
-  const kept=events.filter(e=>e.kind!=='move'||last.get(e.data.id)===e).map(e=>{
-    if(e.kind==='move')return {...e,data:{id:e.data.id,at:e.data.x.toFixed(1)+','+e.data.y.toFixed(1),room:e.data.room}}
-    return e.kind==='rules'?{...e,data:{did:[e.data.cmd?.type,e.data.cmd?.actor].filter(Boolean).join(' '),events:(e.data.events??[]).filter(x=>x.label!=='command').map(told)}}:brief(e)
-  }).map(({seq,kind,data})=>({seq,kind,data}))
+  const kept=walks(events).map(e=>e.kind==='rules'?{...e,data:{did:[e.data.cmd?.type,e.data.cmd?.actor].filter(Boolean).join(' '),events:(e.data.events??[]).filter(x=>x.label!=='command').map(told)}}:brief(e)).map(({seq,kind,data})=>({seq,kind,data}))
   let left=room,full=false
   const list=kept.reverse().filter(e=>{
     if(e.kind==='intent')return true
