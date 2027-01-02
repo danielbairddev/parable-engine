@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Campaign maps</title><link rel="stylesheet" href="/pages/style.css"></head>
+<body class="atlas">
+<div id="stage"><canvas id="view"></canvas><canvas id="over"></canvas><div id="pins"></div></div>
+<header><a href="/" title="Back to the index">Index</a><h1></h1><nav id="floors" aria-label="Maps"></nav></header>
+<aside id="panel" aria-live="polite"><p class="wait">Opening the maps…</p></aside>
+<div id="tools" role="toolbar" aria-label="Map"><button id="prev" type="button" title="Map before this one (left arrow)">Previous</button><button id="next" type="button" title="Next map (right arrow)">Next</button><button id="out" type="button" aria-label="Zoom out">−</button><button id="fit" type="button" title="Show the whole map (0)">Fit</button><button id="in" type="button" aria-label="Zoom in">+</button><button id="light" type="button" aria-pressed="true" title="Off shows it as dark as the players find it (L)">Lights</button><button id="marks" type="button" aria-pressed="true" title="Numbers, names and hidden doors (M)">Labels</button></div>
+<script type="module" src="/pages/atlas.ts"></script>
+</body>
+</html>

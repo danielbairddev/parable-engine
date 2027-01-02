@@ -19,7 +19,7 @@ const COSTUMES: Record<string, [from: string, dye: Dye]> = {
   prisoner: ['worker_c', all(to((h, s, l) => h < 24 && s > 0.45 && l < 0.58 && l > 0.14, 26, 0.34, 0.72), to(green, 40, 0.28, 2), (h, s, l) => s < 0.25 && l > 0.1 && l < 0.45 ? [40, 0.2, Math.min(0.8, l * 2.6)] : undefined)], zombie: ['worker_b', all(to(skin, 110, 0.16, 0.7), to(pale, 50, 0.14, 0.7), to(brown, 90, 0.12, 0.7))],
   commoner: ['farmer', to(blue, 34, 0.35)],
   ship_captain: ['warden', all(to(green, 352, 0.5, 0.75), to(grey, 30, 0.1, 0.55))], ship_mate: ['warden', all(to(green, 222, 0.4, 0.6), to(grey, 220, 0.1, 0.85))], boatswain: ['worker_c', all(to(green, 20, 0.35, 0.8), to(blue, 20, 0.35, 0.8))],
-  sea_wizard: ['wizard', all(to(blue, 338, 0.42, 0.62), to((h, s, l) => s < 0.3 && l > 0.5, 26, 0.3, 0.4))], sailor: ['worker_d', all(to((h, s, l) => h > 38 && h < 62 && s > 0.6 && l > 0.3, 4, 0.58, 0.78), to(pale, 212, 0.24, 0.8))], sea_elf: ['rogue', all(to(skin, 196, 0.38, 0.98), to(brown, 178, 0.36, 0.85), to(green, 200, 0.4, 0.8))],
+  sea_wizard: ['wizard', all(to(blue, 338, 0.42, 0.62), to((h, s, l) => s < 0.3 && l > 0.5, 26, 0.3, 0.4))], sailor: ['worker_d', to((h, s, l) => h > 38 && h < 62 && s > 0.6 && l > 0.3, 4, 0.58, 0.78)], sea_elf: ['rogue', all(to(skin, 196, 0.38, 0.98), to(brown, 178, 0.36, 0.85), to(green, 200, 0.4, 0.8))],
   weasel: ['giant_rat', all(to(red, 24, 0.42, 0.62), (h, s, l) => l > 0.1 && l < 0.6 ? [24, 0.5, Math.min(0.62, l * 1.75)] : undefined)],
 };
 /** Where the picture of a look starts from, for instance `rogue_left_2` for `bandit_left_2`. */

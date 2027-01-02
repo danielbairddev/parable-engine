@@ -138,7 +138,8 @@ export function project(g:Game,f:Frame,now:number){
 }
 
 /** What the owner, the dungeon master and the page have to tell each other. */
-export const desk=()=>current.desk
+/** Without a table, as in the map browser, nobody is behind the screen. */
+export const desk=():Frame['desk']=>(current as Frame|undefined)?.desk??{master:'off',dispute:undefined,held:undefined,lines:[],wishes:0}
 
 const signed=(n:number)=>n<0?`− ${-n}`:`+ ${n}`
 type Spoken=NonNullable<Frame['dialogue']>['lines'][number]
