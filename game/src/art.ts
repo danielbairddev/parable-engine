@@ -112,6 +112,20 @@ export function woods(): HTMLCanvasElement {
   const pine = sketch('pine_tree')!, birch = sketch('birch_tree')!; for (const [pic, x, y, dark] of [[pine, -4, 2, .35], [birch, 20, 4, .3], [pine, 42, 0, .35], [pine, 68, 3, .35], [pine, 8, 9, .12], [pine, 30, 11, .12], [birch, 54, 10, .1], [pine, 78, 9, .12], [pine, -18, 9, .12]] as const) { const [p, q] = canvasOf(pic.width, pic.height); q.drawImage(pic, 0, 0); q.globalCompositeOperation = 'source-atop'; q.fillStyle = `rgba(20,44,44,${dark})`; q.fillRect(0, 0, p.width, p.height); for (const wrap of [0, W]) g.drawImage(p, x + wrap, y - 8); }
   return trees = c;
 }
+let hull: HTMLCanvasElement | undefined, night: HTMLCanvasElement | undefined;
+/** A wall of ship's planks. */
+export function timber(): HTMLCanvasElement {
+  if (hull) return hull; const W = 96, H = 48, [c, g] = canvasOf(W, H), dot = (color: string, x: number, y: number, w = 1, h = 1) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
+  for (let y = 0, n = 0; y < H; y += 8, n++) { dot('#6a4630', 0, y, W, 8); dot('#835a3c', 0, y, W, 1); dot('#3a2418', 0, y + 7, W, 1); for (let i = 0; i < 9; i++) dot(i % 2 ? '#5c3b27' : '#775138', (i * 37 + n * 23) % W, y + 2 + (i * 5) % 4, 8 + (i * 7) % 11, 1); dot('#3a2418', (n * 41 + 9) % W, y, 1, 8); }
+  for (const x of [0, 48]) { dot('#3a2418', x, 0, 7, H); dot('#8f6239', x + 1, 0, 5, H); dot('#b98750', x + 1, 0, 1, H); for (let y = 4; y < H; y += 16) dot('#2b2d36', x + 3, y, 2, 2); } dot('#3a2418', 0, H - 4, W, 4); dot('#8f6239', 0, H - 3, W, 2);
+  return hull = c;
+}
+/** The horizon at sea on a dark night. */
+export function dark(): HTMLCanvasElement {
+  if (night) return night; const W = 96, H = 48, [c, g] = canvasOf(W, H), dot = (color: string, x: number, y: number, w = 1, h = 1) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
+  ['#1b2440', '#222e4e', '#2a395c', '#33466a'].forEach((color, i) => dot(color, 0, i * 9, W, 10)); for (let i = 0; i < 16; i++) dot(i % 3 ? '#8fa0c4' : '#e6ecf8', (i * 29 + 7) % W, (i * 11) % 28); dot('#1a2c44', 0, 37, W, 11); for (let i = 0; i < 12; i++) dot('#3c5878', (i * 23) % W, 38 + (i * 5) % 9, 5 + i % 6, 1);
+  return night = c;
+}
 /** What stands along the far side of a place under the open sky instead of a wall: a fence, and the country behind it. Four squares wide, and it repeats. */
 export function country(fenced = true): HTMLCanvasElement {
   if (fenced ? view : bare) return (fenced ? view : bare)!; const W = 96, H = 48, [c, g] = canvasOf(W, H), wave = (x: number, n: number, a: number, off: number) => Math.round(Math.sin((x / W * n + off) * Math.PI * 2) * a), dot = (color: string, x: number, y: number, w = 1, h = 1) => { g.fillStyle = color; g.fillRect(x, y, w, h); };

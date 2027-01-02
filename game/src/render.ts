@@ -4,7 +4,7 @@ import { audible } from './chatter';
 import atlas from '../../art/game/atlas.json';
 import { desk } from './client';
 import { building, EAVES } from './outdoors';
-import { canvasOf, country, figure, gallery, pending, sheets, sprites, tile, walking, lay, painted, woods } from './art';
+import { canvasOf, country, figure, gallery, pending, sheets, sprites, tile, walking, lay, painted, woods, timber, dark } from './art';
 import { paint, turf, type Ground } from './ground';
 import type { Body, Game } from './game';
 import { footing, keyOf, kindOf, type Item as Thingy } from './objects';
@@ -225,19 +225,19 @@ export class View {
       if (r.t > 0.05 && r.front) for (let x = r.x0; x < r.x1; x++) if (this.knows(x, r.y)) { const open = !!game.story.map.lands?.[r.front]; /* The sky goes on past the edge of the land, and so does its light. */ faces.push({ x0: open && x === r.x0 ? x - 1 : x, x1: open && x === r.x1 - 1 ? x + 2 : x + 1, line: r.y, height: (r.t * TALL + CAP) / T }); }
     }
     for (const p of game.story.props()) if (p.wall) { const line = Math.ceil(p.y - 0.001), x = Math.floor(p.x), r = this.runs.find(r => r.y === line && x >= r.x0 && x < r.x1); if (r) hang.set(r, [...(hang.get(r) ?? []), p]); }
-    const lands = game.story.map.lands ?? {}, under = (room: string | null) => !!room && game.story.map.walls?.[room] === 'open', known = (r: Run, x: number) => this.knows(x, r.y) || this.knows(x, r.y - 1);
-    for (const r of this.runs) if (r.y >= lo && r.y <= hi && !(r.behind && !r.front && lands[r.behind]) && !this.roofed(r.front) && !this.roofed(r.behind)) items.push({ y: r.y, draw: () => {
-      const line = r.y * T - this.atY, h = Math.round(r.t * TALL), look = game.story.map.walls?.[r.front ?? ''] ?? 'wall', open = (look === 'open' || look === 'woods') && !r.behind, wall = tiles[look] ?? tiles.wall, fence = !r.front && under(r.behind);
+    const lands = game.story.map.lands ?? {}, /* Places without an edge: the land runs on, and so does the sea at night. */ vast = (room: string | null) => !!room && (!!lands[room] || game.story.map.walls?.[room] === 'night'), under = (room: string | null) => !!room && game.story.map.walls?.[room] === 'open', known = (r: Run, x: number) => this.knows(x, r.y) || this.knows(x, r.y - 1);
+    for (const r of this.runs) if (r.y >= lo && r.y <= hi && !(!r.front && vast(r.behind)) && !this.roofed(r.front) && !this.roofed(r.behind)) items.push({ y: r.y, draw: () => {
+      const line = r.y * T - this.atY, h = Math.round(r.t * TALL), look = game.story.map.walls?.[r.front ?? ''] ?? 'wall', open = ['open', 'woods', 'night'].includes(look) && !r.behind, wall = tiles[look] ?? tiles.wall, fence = !r.front && under(r.behind);
       for (let x = r.x0; x < r.x1; x++) {
         if (!known(r, x)) continue; const X = x * T - this.at, edge = r.skip.has(x);
-        if (h && open) g.drawImage(look === 'woods' ? woods() : country(!lands[r.front!]), (x % 4) * T, 0, T, h, X, line - h, T, h); else if (h) { g.drawImage(sheets[wall.sheet], wall.x + (x % 4) * T, wall.y, T, h, X, line - h, T, h); g.fillStyle = 'rgba(14,12,26,.3)'; g.fillRect(X, line - 3, T, 3); }
+        if (h && open) g.drawImage(look === 'woods' ? woods() : look === 'night' ? dark() : country(!lands[r.front!]), (x % 4) * T, 0, T, h, X, line - h, T, h); else if (h) { if (look === 'timber' || look === 'night') g.drawImage(timber(), (x % 4) * T, 0, T, h, X, line - h, T, h); else g.drawImage(sheets[wall.sheet], wall.x + (x % 4) * T, wall.y, T, h, X, line - h, T, h); g.fillStyle = 'rgba(14,12,26,.3)'; g.fillRect(X, line - 3, T, 3); }
         if (!(open && h) && (!edge || h)) this.cap(X, h ? line - h - CAP : line - 4, T, h ? CAP : 8, 'x', fence);
         const key = `h:${x},${r.y}`; if (r.door === key) { const e = game.state.board.edges![key], open = e.kind === 'door' && e.open;
           if (r.t > 0.6) { const pic = open ? 'door_front_open' : this.hung('door_front', key); this.sprite(pic, (x + 0.5) * T, r.y * T - 1); this.note(`door:${key}`, pic, (x + 0.5) * T, r.y * T - 1); } else if (open) { g.fillStyle = '#151019'; g.fillRect(X + 3, line - 4, T - 6, 8); } else this.sprite('door_low_closed', (x + 0.5) * T, r.y * T + 3); if (r.t <= 0.6) this.note(`door:${key}`, 'door_low_closed', (x + 0.5) * T, r.y * T + 3); }
       }
       if (r.t > 0.85) for (const p of hang.get(r) ?? []) if (known(r, Math.floor(p.x))) this.object(p);
     } });
-    for (const s of this.sides) { const west = this.room(s.west, s.y), east = this.room(s.east, s.y); if (s.y < lo || s.y > hi || lands[west ?? ''] && !east || lands[east ?? ''] && !west || this.roofed(west) || this.roofed(east)) continue;
+    for (const s of this.sides) { const west = this.room(s.west, s.y), east = this.room(s.east, s.y); if (s.y < lo || s.y > hi || vast(west) && !east || vast(east) && !west || this.roofed(west) || this.roofed(east)) continue;
       if (!this.knows(s.west, s.y) && !this.knows(s.east, s.y)) continue;
       const a = this.room(s.west, s.y), b = this.room(s.east, s.y), fence = !a && under(b) || !b && under(a), up = fence ? 0 : Math.round((tallAt.get(`${s.x},${s.y}`) ?? 0) * TALL);
       items.push({ y: s.y + 0.01, draw: () => {
