@@ -36,7 +36,8 @@ const state=await request('state')
 const resume=Number.isInteger(saved.seq)&&saved.seq<=state.seq
 // What the old conversation learned from an older manual no longer holds.
 const edition=createHash('sha1').update(manual()).digest('hex').slice(0,12)
-let session=resume&&saved.manual===edition?saved.session:undefined
+// A conversation whose length nobody noted may already be too long to go on with.
+let session=resume&&saved.manual===edition&&Number.isFinite(saved.size)?saved.session:undefined
 const pending=[]
 // Orders from the owner of the game. They come before everything else, one at a time.
 const wishes=[...(state.owner??[])]
