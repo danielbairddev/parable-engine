@@ -88,3 +88,14 @@ test('tactics walk around a wall instead of getting stuck behind it',()=>{
   }
   expect(s.outcome).toBeDefined()
 })
+
+test('somebody right behind a wall is walked around to, not waited for',()=>{
+  const s=room({'v:3,1':wall,'v:3,2':wall,'v:3,3':wall},hero('fighter',at(2,2)),monster('giantRat','rat',at(3,2)))
+  for(const [id,foe] of [['fighter','rat'],['rat','fighter']] as const) {
+    s.order=[id,foe]; s.turn=0
+    const c=s.creatures[id]!; c.action=1
+    const cmd=suggestCommand(s,id)
+    expect(cmd?.type).toBe('move')
+    expect(apply(s,cmd!).ok).toBe(true)
+  }
+})

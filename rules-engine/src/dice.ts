@@ -20,6 +20,7 @@ export function sources(c:Creature,key:Check,save=false,sense:boolean|'smell'|'h
     if(condition(c,'poisoned')) dis.push('Poisoned')
     if(condition(c,'frightened')) dis.push('Frightened')
     if(c.exhaustion>=1) dis.push('Exhaustion')
+    for(const e of c.effects) if(e.checks) dis.push(e.name)
     if(key==='stealth' && c.armor?.stealth) dis.push('Armor')
     if(key==='perception') {
       if((!sense||sense==='sight')&&condition(c,'blinded')) dis.push('Blinded')

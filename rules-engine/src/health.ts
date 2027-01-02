@@ -1,6 +1,7 @@
 import {all,condition,change,remove,add,active,has,effect,requireRule,mod} from './model'
 import type {Creature,Context,Damage,State,SaveEffect} from './model'
 import {check,roll,d20} from './dice'
+import {ongoingTime} from './ongoing'
 
 export function stopConcentration(ctx:Context,c:Creature) {
   if(!c.concentration) return
@@ -44,6 +45,7 @@ export function damage(ctx:Context,c:Creature,amount:number,type:Damage,critical
   const value=adjusted(c,amount,type)
   change(ctx,c,type+' damage',value)
   if(!value) return
+  if(type==='fire') c.effects=c.effects.filter(e=>e.ongoing?.ends!=='fire')
   remove(c,'turned')
   remove(c,'sleep')
   const loss=Math.max(0,value-c.temp)
@@ -118,6 +120,7 @@ export function advance(ctx:Context,seconds:number) {
         for(let n=0;n<Math.floor(seconds/6)&&!c.hp&&!c.dead&&!c.stable;n++) deathSave(ctx,c)
       }
     }
+    if(!ctx.s.order.length) ongoingTime(ctx,c,seconds)
     c.effects=c.effects.filter(e=>e.until===undefined||e.until>ctx.s.time)
     if(!ctx.s.order.length&&seconds>=6&&c.concentration==='ready') stopConcentration(ctx,c)
     if(c.concentration && c.concentration!=='ready' && !all(ctx.s).some(t=>t.effects.some(e=>e.source===c.id&&e.name===c.concentration)))

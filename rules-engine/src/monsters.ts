@@ -8,7 +8,7 @@ import {touches} from './grid'
 
 export type MonsterData=Pick<Creature,'name'|'size'|'naturalAC'|'speed'|'darkvision'|'blindsight'|'xp'|'attacks'|'features'> &
   {scores:[number,number,number,number,number,number],hp:number,climb?:number,resist?:Damage[],type?:string} &
-  Partial<Pick<Creature,'cr'|'skillBonuses'|'fly'|'swim'|'multiattack'|'alternateMultiattack'|'inventory'|'unsupported'|'relentless'|'saves'|'immune'|'vulnerable'>>
+  Partial<Pick<Creature,'cr'|'skillBonuses'|'fly'|'swim'|'multiattack'|'alternateMultiattack'|'inventory'|'unsupported'|'relentless'|'sneakDice'|'saves'|'immune'|'vulnerable'>>
 export const monsters:Record<string,MonsterData>={
   ...bestiary,
   giantRat:bestiary.giant_rat!,

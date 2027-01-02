@@ -6,6 +6,8 @@ import {distance,cover,sees,cells,feet,inside,sight} from './grid'
 import {check,roll,d20} from './dice'
 import {attackInfo,canShield,ac} from './attack'
 type Cast=Extract<Command,{type:'cast'}>
+/** Advantage on saves against spells. */
+const ward=(t:Creature)=>({adv:has(t,'Magic Resistance')?['Magic Resistance']:[],dis:[] as string[]})
 export const castingMod=(c:Creature)=>mod(c.scores[c.casting!])
 export const spellAttack=(c:Creature)=>castingMod(c)+proficiency(c.level)
 export const spellDC=(c:Creature)=>8+spellAttack(c)
@@ -58,7 +60,7 @@ export function cast(ctx:Context,c:Creature,cmd:Cast,releasing=false) {
     }
     case 'buff':
       for(const target of targets) {
-        if(id==='light'&&c.team!==target.team&&check(ctx,target,'dex',spellDC(c),true).success) continue
+        if(id==='light'&&c.team!==target.team&&check(ctx,target,'dex',spellDC(c),true,ward(target)).success) continue
         add(target,id,c.id,undefined,until)
         change(ctx,target,id,until)
       }
@@ -77,7 +79,7 @@ export function cast(ctx:Context,c:Creature,cmd:Cast,releasing=false) {
       break
     }
     case 'save':
-      if(!check(ctx,t,'dex',spellDC(c),true).success) damage(ctx,t,roll(ctx,c,id,spell.dice!).total,spell.damage!)
+      if(!check(ctx,t,'dex',spellDC(c),true,ward(t)).success) damage(ctx,t,roll(ctx,c,id,spell.dice!).total,spell.damage!)
       break
     case 'missile':ctx.jobs.unshift({kind:'missile',command:copy(cmd)});break
     case 'attack': {

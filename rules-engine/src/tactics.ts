@@ -3,6 +3,7 @@ import type {Command,State,Creature,Point} from './model'
 import {budget,distance,sees,stepCost,neighbors,occupied,cover,key,light,perilous} from './grid'
 import {apply} from './engine'
 import {legalActions,reachableTiles} from './queries'
+import {clung,prey} from './ongoing'
 
 /** The first stretch of the shortest way around walls to a place where an enemy can be attacked. */
 function around(s:State,c:Creature,enemies:Creature[]):Command|null {
@@ -89,15 +90,22 @@ export function suggestCommand(s:State,id:string):Command|null {
   if((c.inventory.torch??0)>0&&!all(s).some(t=>t.team===c.team&&(effect(t,'torch')||effect(t,'light')))&&
     targets.some(t=>!t.hidden&&light(s,t.pos)==='dark'&&!sees(s,c,t))&&legal({type:'item',actor,item:'torch'})) return {type:'item',actor,item:'torch'}
   const enemies=targets.filter(t=>!t.hidden).sort((a,b)=>distance(c,a)-distance(c,b)||a.hp-b.hp)
-  const near=enemies.filter(t=>distance(c,t)<=5)
+  // Someone right behind a wall is not within reach.
+  const near=enemies.filter(t=>distance(c,t)<=5&&isFinite(cover(s,c,t)))
   if(effect(c,'turned')) return end
+  if(c.action&&clung(s,c).some(t=>t.team===c.team)) {
+    const cmd:Command={type:'detach',actor,target:(clung(s,c).find(t=>t===c)??clung(s,c).find(t=>t.team===c.team)!).id}
+    if(legal(cmd)) return cmd
+  }
+  // With its mouth full it stays where it is.
+  if(prey(s,c)) return end
   if(c.action&&effect(c,'web')&&legal({type:'breakWeb',actor})) return {type:'breakWeb',actor}
   if(c.action&&targets.some(t=>t.hidden)&&!enemies.length&&legal({type:'search',actor})) return {type:'search',actor}
   if(c.action||c.followUp?.length) {
     for(const t of enemies) {
       const target=t.id
       if(c.casting&&distance(c,t)>5) {
-        const spell=c.spells.magicMissile&&c.slots?'magicMissile':c.spells.fireBolt?'fireBolt':'sacredFlame'
+        const spell=c.spells.magicMissile&&c.slots?'magicMissile':(['fireBolt','sacredFlame','rayOfFrost'].find(k=>c.spells[k])??'sacredFlame')
         const cast:Command={type:'cast',actor,spell,targets:spell==='magicMissile'?[target,target,target]:[target]}
         if(legal(cast)) return cast
       }

@@ -25,6 +25,7 @@ export function cleanup(ctx:Context) {
       }
     }
   }
+  holdOn(ctx)
   if(!s.order.length) return
   if(s.flee && all(s).filter(t=>t.team===s.flee!.team&&t.dead).length>=s.flee.deaths) {
     for(const t of all(s)) if(!t.dead&&t.team===s.flee.team) {
@@ -69,7 +70,7 @@ export function start(ctx:Context,surprised:string[]) {
     delete c.runUp
     c.moved=c.dash=0
     c.reaction=Number(!c.surprised)
-    return {id:c.id,total:check(ctx,c,'dex',null).total}
+    return {id:c.id,total:check(ctx,c,'dex',null,false,{adv:[],dis:has(c,'Slow to Wake')?['Slow to Wake']:[]}).total}
   })
   scores.sort((a,b)=>b.total-a.total)
   s.order=scores.map(v=>v.id)
@@ -102,6 +103,7 @@ function begin(ctx:Context) {
     else add(c,'stench:'+t.id,t.id,'poisoned',s.time+6)
   }
   webTurn(ctx,c)
+  ongoingTurn(ctx,c)
   if(!c.hp&&!c.stable&&!c.dead) deathSave(ctx,c)
   cleanup(ctx)
 }
@@ -136,6 +138,7 @@ export function maneuvers(ctx:Context,c:Creature,cmd:Command) {
   const s=ctx.s
   switch(cmd.type) {
     case 'breakWeb':breakWeb(ctx,c);break
+    case 'detach':detach(ctx,c,get(s,cmd.target??c.id));break
     case 'stand':
       requireRule(condition(c,'prone')&&speed(c)>0&&speed(c)*(1+c.dash)-c.moved>=speed(c)/2,'STAND','Cannot stand')
       c.moved+=speed(c)/2
@@ -221,4 +224,5 @@ export function maneuvers(ctx:Context,c:Creature,cmd:Command) {
 }
 const defense=(t:Creature)=>t.scores.dex>t.scores.str?'acrobatics':'athletics'
 import {breakWeb,webTurn} from './monsters'
+import {detach,holdOn,ongoingTurn} from './ongoing'
 import {tile} from './grid'

@@ -6,6 +6,7 @@ import {attackInfo,ac,canStrike} from './attack'
 import {adjusted} from './health'
 import {sum} from './dice'
 import {apply} from './engine'
+import {clung} from './ongoing'
 
 export type Route={at:Point,cost:number,path:Point[],provokes:string[],
   /** How many squares of the way would hurt. */ perils:number}
@@ -141,6 +142,7 @@ function* candidates(s:State,c:Creature):Generator<Command> {
   }
   for(const type of ['dash','disengage','dodge','hide','search','prone','stand','escape','release','breakWeb','surge','wind','drop'] as const)
     yield {type,actor}
+  for(const t of clung(s,c)) yield {type:'detach',actor,target:t.id}
   if(has(c,'Channel Divinity')&&!effect(c,'channel')) {
     yield {type:'turnUndead',actor}
     const patients=list.filter(t=>distance(c,t)<=30&&t.hp<Math.floor(t.maxHp/2))

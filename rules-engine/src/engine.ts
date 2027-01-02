@@ -64,6 +64,10 @@ function validate(input:unknown):asserts input is Command {
       requireRule(typeof cmd.item==='string','ITEM','Expected item id')
       break
     case 'breakWeb':fields([]);break
+    case 'detach':
+      fields(['target'])
+      requireRule(!('target' in cmd)||typeof cmd.target==='string','TARGET','Expected a creature id')
+      break
     case 'cast':
       fields(['spell','targets','at'])
       requireRule(typeof cmd.spell==='string'&&Array.isArray(cmd.targets)&&cmd.targets.length<=3&&Array.from(cmd.targets).every(id=>typeof id==='string')&&
@@ -128,7 +132,7 @@ function execute(ctx:Context,cmd:Command) {
     c.dash=c.moved=0
   }
   if(effect(c,'turned')) {
-    requireRule(['move','dash','dodge','escape','breakWeb','door','stand'].includes(cmd.type),'TURNED','A turned undead must try to flee')
+    requireRule(['move','dash','dodge','escape','breakWeb','detach','door','stand'].includes(cmd.type),'TURNED','A turned undead must try to flee')
   }
   requireRule(active(c)||cmd.type==='save'&&!c.dead,'INACTIVE','Creature cannot act')
   switch(cmd.type) {

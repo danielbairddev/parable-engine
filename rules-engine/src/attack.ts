@@ -4,6 +4,7 @@ import type {Command,State,Creature,Context,Weapon,Sources,Modifier,Job} from '.
 import {inSun,cells,cover,sees,distance,speed} from './grid'
 import {check,roll,d20,sum} from './dice'
 import {damage,saveEffect} from './health'
+import {cling,prey} from './ongoing'
 export type Attack=Extract<Command,{type:'attack'}>
 export function ac(c:Creature) {
   let base=c.naturalAC??((c.armor?.base??(effect(c,'mageArmor')?13:10))+(c.armor?.dex===false?0:mod(c.scores.dex)))
@@ -17,6 +18,7 @@ export const allyNear=(s:State,c:Creature,t:Creature,team=c.team)=>all(s).some(a
 export function attackInfo(s:State,c:Creature,t:Creature,cmd:Attack) {
   requireRule(Object.hasOwn(c.attacks,cmd.attack),'WEAPON','Unknown attack')
   const w=c.attacks[cmd.attack]!,dist=distance(c,t)
+  requireRule(!prey(s,c),'ATTACHED','It has its mouth full')
   requireRule(!cmd.offhand||w.light&&!w.ammo,'OFFHAND','Use a light melee weapon')
   const ranged=!!w.range && (!w.thrown || !!cmd.throw)
   requireRule(!w.web||t.type!=='object'&&!effect(t,'web'),'WEB','Already webbed or invalid target')
@@ -58,7 +60,7 @@ export function attackInfo(s:State,c:Creature,t:Creature,cmd:Attack) {
   if(w.hit===undefined&&has(c,'Dueling')&&!cmd.twoHands&&!cmd.offhand&&!ranged&&!effect(c,'dual')) mods.push({source:'Dueling',value:2})
   const sneak=t.type!=='object'&&has(c,'Sneak Attack')&&c.sneak!==s.serial && (w.finesse||ranged&&!w.thrown)
     && (adv.length&&!dis.length || (!dis.length||adv.length)&&allyNear(s,c,t)) && cmd.sneak!==false
-  const dice={...w.dice,sides:cmd.twoHands?w.versatile!:w.dice.sides}
+  const dice=w.weakened&&c.hp*2<=c.maxHp?{...w.weakened}:{...w.dice,sides:cmd.twoHands?w.versatile!:w.dice.sides}
   if(has(c,'Brute')&&!ranged) dice.n++
   // Resolve extra dice as part of the weapon hit, so Shield, criticals,
   // resistance and previews all use the same damage distribution.
@@ -133,7 +135,7 @@ export function resolveHit(ctx:Context,cmd:Attack,info:NonNullable<Job['hit']>,c
   const factor=critical?2:1
   if(sneak) {
     c.sneak=ctx.s.serial
-    mods.push({source:'Sneak Attack',value:roll(ctx,c,'Sneak Attack',{n:factor,sides:6}).total})
+    mods.push({source:'Sneak Attack',value:roll(ctx,c,'Sneak Attack',{n:factor*(c.sneakDice??1),sides:6}).total})
   }
   if(info.extra) {
     if(info.extra==='Martial Advantage') c.martialTurn=ctx.s.serial
@@ -150,8 +152,13 @@ export function resolveHit(ctx:Context,cmd:Attack,info:NonNullable<Job['hit']>,c
     proneDC=w.charge.dc
   }
   if(dice.n || dice.bonus || mods.length) {
-    const amount=roll(ctx,c,w.damage,{...dice,n:dice.n*factor},mods).total
+    let amount=roll(ctx,c,w.damage,{...dice,n:dice.n*factor},mods).total
+    const weak=t.vulnerable
+    // The first blow in close combat cracks the shell: half damage, and no weakness counts.
+    const shell=has(t,'Hardened')&&!(w.range&&(!w.thrown||cmd.throw))
+    if(shell) {amount=Math.floor(amount/2);t.vulnerable=[];t.features=t.features.filter(f=>f!=='Hardened')}
     damage(ctx,t,amount,w.damage,critical)
+    if(shell) {t.vulnerable=weak;change(ctx,t,'shell cracked')}
   }
   if(proneDC&&!t.dead&&t.type!=='object') {
     const adv=has(t,'Sure-Footed')?['Sure-Footed']:[]
@@ -170,6 +177,10 @@ export function resolveHit(ctx:Context,cmd:Attack,info:NonNullable<Job['hit']>,c
   }
   if(!t.dead&&w.web) bind(ctx,c,t,w.web)
   if(!t.dead&&w.rider) saveEffect(ctx,t,w.rider)
+  if(!t.dead&&w.clings&&t.type!=='object') {
+    const {name,...what}=w.clings
+    cling(ctx,c,t,name,what)
+  }
 }
 export function canShield(s:State,t:Creature) {
   return !!(s.order.length&&active(t)&&t.reaction&&t.slots&&t.spells.shield&&!effect(t,'shield')&&!(current(s)===t.id&&effect(t,'bonusSpell')))

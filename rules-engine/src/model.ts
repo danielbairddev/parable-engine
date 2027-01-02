@@ -15,6 +15,14 @@ export type Dice = {n:number,sides:number,bonus?:number}
 export type Damage = 'acid'|'bludgeoning'|'cold'|'fire'|'force'|'lightning'|'necrotic'|
   'piercing'|'poison'|'psychic'|'radiant'|'slashing'|'thunder'
 export type SaveEffect = {ability:Ability, dc:number, dice:Dice, damage:Damage, half?:boolean, stabilize?:boolean}
+/** Harm that comes back every turn until something ends it. */
+export type Ongoing = {dice:Dice, damage:Damage,
+  /** It hurts when whoever causes it starts a turn, and they have to stay close. Otherwise when the victim does. */
+  theirs?:boolean,
+  /** How many hit points it takes before it lets go by itself. */
+  left?:number,
+  /** What an action ends it with. Without this only time or magic does. */
+  ends?:'hand'|'fire'}
 export type Tile = {sunlight?:boolean,water?:boolean,wall?:boolean, door?:'open'|'closed', difficult?:boolean, cover?:2|5,
   light?:'bright'|'dim'|'dark', source?:number, trap?:SaveEffect & {repeat:boolean}, lair?:boolean,
   /** Furniture: nobody can stand here, but it can be seen and shot over. */
@@ -32,6 +40,10 @@ export type Weapon = {
   name:string, dice:Dice, damage:Damage, hit?:number, ability?:Ability, finesse?:boolean,
   light?:boolean, range?:[number,number], thrown?:boolean, versatile?:number, ammo?:boolean,
   paralysis?:{dc:number,exceptElves?:boolean}, proneDC?:number, charge?:{dc:number,dice:Dice},
+  /** What stays on the target after a hit. */
+  clings?:{name:string}&Ongoing,
+  /** A swarm bites with fewer mouths at half its hit points. */
+  weakened?:Dice,
   rider?:SaveEffect, web?:{recharge:number,dc:number,hp:number,ac:number,burn:Dice}
 }
 export type Armor = {base:number,dex:boolean,stealth?:boolean,str?:number}
@@ -41,13 +53,17 @@ export type Spell = {level:0|1, time:'action'|'bonus'|'reaction', range:number, 
   dice?:Dice,damage?:Damage,duration?:number,concentration?:boolean}
 export type Effect = {name:string,source:string,until?:number,condition?:Condition,repeatConDC?:number,
   /** How many more of their own turns it lasts. */
-  turns?:number}
+  turns?:number, ongoing?:Ongoing,
+  /** Shaken: every ability check is harder. */
+  checks?:'disadvantage'}
 export type Creature = {
   id:string,name:string,team:string,pos:Point,size:'tiny'|'small'|'medium'|'large',type:string,
   scores:Record<Ability,number>,level:number,saves:Ability[],training:Partial<Record<Skill,number>>,
   cr?:number,unsupported?:string[],skillBonuses?:Partial<Record<Skill,number>>,fly?:number,swim?:number,
   alternateMultiattack?:string[],martialTurn?:number,ambushed?:boolean,ambushUsed?:boolean,
   multiattack?:string[],followUp?:string[],relentless?:number,
+  /** Dice of Sneak Attack, if more than one. */
+  sneakDice?:number,
   runUp?:{dx:number,dy:number,feet:number},
   features:string[],speed:number,climb:number,darkvision:number,blindsight:number,
   armor?:Armor, naturalAC?:number, shield:boolean, attacks:Record<string,Weapon>, inventory:Record<string,number>,
@@ -69,6 +85,8 @@ export type Command =
   | {type:'ready',actor:string,trigger:'move'|'attack'|'cast',command:Command}
   | {type:'preserve',actor:string,healing:Record<string,number>}
   | {type:'turnUndead',actor:string}
+  /** Pulls off or burns out whatever clings to somebody. */
+  | {type:'detach',actor:string,target?:string}
   | {type:'door',actor:string,at:Point,side?:'top'|'left'}
   | {type:'item',actor:string,item:string,target?:string}
   | {type:'cast',actor:string,spell:string,targets:string[],at?:Point}
