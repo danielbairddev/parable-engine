@@ -8,6 +8,10 @@ import type { AddressInfo } from 'node:net'
 import { serve } from '../host/http'
 import { Table } from '../host/table'
 import { taproom } from '../host/taproom'
+// @ts-expect-error A plain program without types.
+import { digest as shorten } from '../tools/table.mjs'
+
+const digest=shorten as (events:unknown[],room?:number)=>{seq?:number;kind:string;data:unknown}[]
 
 /** Stands in for OpenCode: writes down what it was told, acts on orders, and answers in the same format. */
 const AGENT=`#!/usr/bin/env node
@@ -17,6 +21,7 @@ const {port,token}=JSON.parse(fs.readFileSync(dir+'/table.json')),send=commands=
 ;(async()=>{
   const order=news.split('ORDER FROM THE OWNER')[1]??'',lazy=order.includes('lazytoads')&&!news.includes('changed nothing yet')||order.includes('nonewts')
   if(news.includes('into the storm')&&!fs.existsSync(dir+'/back')){for(let i=0;i<3;i++)fs.appendFileSync(process.env.XDG_DATA_HOME+'/opencode/log/opencode.log','timestamp=2027-01-01T11:00:00.000Z level=ERROR run=1 message="stream error" modelID=m error.error="AI_APICallError: Bad Gateway"\\n');await new Promise(r=>setTimeout(r,60000))}
+  if(news.includes('endless squeezing')&&process.argv.includes('--session')){fs.appendFileSync(process.env.XDG_DATA_HOME+'/opencode/log/opencode.log','timestamp=2027-01-01T11:00:00.000Z level=ERROR run=1 message="stream error" modelID=m error.error="AI_APICallError: request (181498 tokens) exceeds the available context size (131072 tokens), try increasing it"\\n');for(;;){console.log(JSON.stringify({type:'text',sessionID:'s1',part:{text:'A summary.'}}));await new Promise(r=>setTimeout(r,500))}}
   if(news.includes('hangs forever')){fs.writeFileSync(dir+'/pid',String(process.pid));await new Promise(r=>setTimeout(r,60000))}
   if(order.includes('patientnewts'))await new Promise(r=>setTimeout(r,1500))
   if(order.includes('fussytoads')){await send([{op:'deed',action:{do:'command',text:'gold 5'}},{op:'done',id:JSON.parse(order.slice(order.lastIndexOf('{"id"'))).id,text:'Toads.'}]);console.log(JSON.stringify({type:'tool_use',sessionID:'s1',part:{tool:'bash',state:{status:'completed',input:{command:'node game/tools/table.mjs send [{"op":"done"}]'}}}}));await new Promise(r=>setTimeout(r,60000))}
@@ -265,6 +270,48 @@ test('the DM goes on where it was, but reads a manual that has changed in a new 
     }
   }
 },25_000)
+
+test('a message the model refuses as too long starts a new conversation instead of an endless summary',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'parable-')),table=new Table(taproom),http=serve(table,'sample')
+  http.server.listen(0,'127.0.0.1')
+  await once(http.server,'listening')
+  writeFileSync(join(dir,'table.json'),JSON.stringify({port:(http.server.address() as AddressInfo).port,token:'sample'}))
+  writeFileSync(join(dir,'turns.jsonl'),'')
+  writeFileSync(join(dir,'agent.cjs'),AGENT,{mode:0o755})
+  mkdirSync(join(dir,'opencode/log'),{recursive:true})
+  writeFileSync(join(dir,'opencode/log/opencode.log'),'')
+  const dm=spawn(process.execPath,['tools/dm.mjs'],{env:{...process.env,PARABLE_LOCAL:dir,XDG_DATA_HOME:dir,PARABLE_OPENCODE:join(dir,'agent.cjs')},stdio:'ignore'})
+  const turns=()=>readFileSync(join(dir,'turns.jsonl'),'utf8').split('\n').filter(Boolean).map(l=>JSON.parse(l) as string),asked=()=>turns().filter(t=>t.includes('endless squeezing'))
+  try{
+    await expect.poll(()=>{try{return JSON.parse(readFileSync(join(dir,'agent.json'),'utf8')).session}catch{return ''}},{timeout:8000}).toBe('s1')
+    table.dispatch({v:1,commands:[{op:'say',text:'This is endless squeezing'}]},true)
+    await expect.poll(()=>asked().length,{timeout:8000}).toBe(2)
+    expect(asked()[0]).not.toContain('--- game/TABLE.md')
+    expect(asked()[1]).toContain('--- game/TABLE.md')
+    await expect.poll(()=>table.desk.master,{timeout:4000}).toBe('on')
+  } finally {
+    const gone=once(dm,'exit')
+    dm.kill()
+    await gone
+    http.close()
+    await table.dispose()
+    rmSync(dir,{recursive:true,force:true})
+  }
+},20_000)
+
+test('a long stretch of play fits into one short message, and what players said is always in it',()=>{
+  const at=(seq:number,kind:string,data:unknown)=>({v:1,seq,at:0,kind,data}),list=[at(1,'intent',{text:'Can I jump over the hole?'})]
+  for(let i=0;i<800;i++)list.push(at(2+i,'move',{id:i%2?'rogue':'fighter',x:i,y:3,dir:'left',room:'hall'}))
+  for(let i=0;i<200;i++)list.push(at(900+i,'rules',{cmd:{type:'attack',actor:'rogue'},events:[{type:'roll',actor:'rogue',label:'Shortsword',dice:[{sides:20,value:12,kept:true}],modifiers:[],advantages:[],disadvantages:[],total:17,target:12,outcome:'hit'}]}))
+  const short=digest(list,6000),text=JSON.stringify(short)
+  expect(text.length).toBeLessThan(6500)
+  expect(text).toContain('Can I jump over the hole?')
+  expect(text).toContain('rogue Shortsword 17 against 12 hit')
+  expect(short.at(-1)?.seq).toBe(1099)
+  expect(short[0].data).toContain('events 1')
+  const steps=digest(list,200_000).filter(e=>e.kind==='move')
+  expect(steps.map(e=>e.data)).toEqual([{id:'fighter',at:'798.0,3.0',room:'hall'},{id:'rogue',at:'799.0,3.0',room:'hall'}])
+})
 
 test('a question gets an answer: the DM is asked once more when it only did something',async()=>{
   const dir=mkdtempSync(join(tmpdir(),'parable-')),table=new Table(taproom),http=serve(table,'sample')

@@ -55,6 +55,26 @@ export function brief(e){
   return {...e,data:{goals,gold,turn,over,hp:Object.fromEntries(Object.values(creatures).map(c=>[c.id,c.hp+'/'+c.maxHp]))}}
 }
 
+const told=e=>e.type==='roll'?[e.actor,e.label,e.total,...(e.target==null?[]:['against',e.target]),e.outcome].join(' '):[e.actor,e.label,typeof e.value==='object'?JSON.stringify(e.value):e.value].filter(v=>v!=null&&v!=='').join(' ')
+/** What happened, short enough to read at once: footsteps only as where each hero ended up, dice as words, and no more than `room` characters. What players said always stays. The feed itself still has everything. */
+export function digest(events,room=12_000){
+  const last=new Map(events.filter(e=>e.kind==='move').map(e=>[e.data.id,e]))
+  const kept=events.filter(e=>e.kind!=='move'||last.get(e.data.id)===e).map(e=>{
+    if(e.kind==='move')return {...e,data:{id:e.data.id,at:e.data.x.toFixed(1)+','+e.data.y.toFixed(1),room:e.data.room}}
+    return e.kind==='rules'?{...e,data:{did:[e.data.cmd?.type,e.data.cmd?.actor].filter(Boolean).join(' '),events:(e.data.events??[]).filter(x=>x.label!=='command').map(told)}}:brief(e)
+  }).map(({seq,kind,data})=>({seq,kind,data}))
+  let left=room,full=false
+  const list=kept.reverse().filter(e=>{
+    if(e.kind==='intent')return true
+    const long=JSON.stringify(e).length
+    full||=long>left
+    if(!full)left-=long
+    return !full
+  }).reverse()
+  const gone=kept.length-list.length
+  return gone?[{kind:'earlier',data:gone+' older events are left out. Only if you need them: node game/tools/table.mjs events '+events[0].seq},...list]:list
+}
+
 const spot=p=>'@'+p.x.toFixed(1)+','+p.y.toFixed(1)
 /** What matters at a glance. The map, the rules' own numbers and the whole log are large, and seldom needed. `brisk` leaves out what the reader saw before. */
 export function glance({map,state,log,laws,places,npcs,party,things,objects,people,flags,v,keys,...rest},brisk=false){
