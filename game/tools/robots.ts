@@ -1,10 +1,8 @@
 /** `npm run robot -- 12 300` sends twelve of them out for three hundred moves each. `npm run robot -- 1 300 7` repeats number 7. */
 import { outing, type Finding } from './robot'
-import { taproom } from '../host/taproom'
-import type { Maker } from '../host/protocol'
+import { choose } from '../host/campaigns'
 
-const found = import.meta.glob('../src/campaign/story.ts', { eager: true }) as Record<string, Record<string, Maker>>
-const campaign = Object.values(Object.values(found)[0] ?? {}).find(x => typeof x === 'function'), make = process.env.PARABLE_SAMPLE === '1' || !campaign ? taproom : campaign
+const { make } = choose()
 const [many, moves, first] = [12, 300, 1].map((n, i) => Number(process.argv.slice(2).filter(a => /^\d+$/.test(a))[i] ?? n))
 const seen = new Map<string, Finding & { times: number }>(), rooms = new Set<string>(), fights = new Set<string>(), refused: Record<string, number> = {}, starts = [undefined, ...(process.env.ROBOT_START?.split(',') ?? [])]
 let ends = 0

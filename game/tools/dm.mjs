@@ -7,7 +7,10 @@ import { brief,draft,glance,local,outdoors,recipe,request,stream,wantsRoom } fro
 import { setTimeout as delay } from 'node:timers/promises'
 
 const binary=process.env.PARABLE_OPENCODE||'opencode'
-const cursorFile=new URL('agent.json',local)
+// Every adventure has a DM conversation of its own. The game says which one is on the table.
+let playing=process.env.PARABLE_CAMPAIGN??''
+if(!playing)try{playing=readFileSync(new URL('playing',local),'utf8').trim()}catch{}
+const cursorFile=new URL(/^[\w-]+$/.test(playing)&&!['campaign','sample'].includes(playing)?`agent-${playing}.json`:'agent.json',local)
 const root=new URL('../../',import.meta.url)
 // npm supplies the package working directory. The child starts at the repository root.
 delete process.env.PWD

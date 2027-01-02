@@ -1,6 +1,7 @@
 /** The pictures on the page: the game's own sheets, pictures that were drawn later, and stand-ins for those still missing. */
 import atlas from '../../art/game/atlas.json';
 import { texture, type Ground, type Texture } from './ground';
+import { beast, costumed, dye } from './costumes';
 import { sketch } from './outdoors';
 import { drawn, SIDES, standing } from './pictures';
 
@@ -73,9 +74,22 @@ const lent = new Map<string, string>(), lend = (key: string, from: string) => { 
 const waiting = (key: string) => !(key in sprites) || cards.has(key);
 let tried = -1; const done = new Set<string>();
 const once = (key: string) => { if (tried !== gallery.version) { tried = gallery.version; done.clear(); for (const [k, from] of lent) if (late.has(k.replace(/_(down|up|left|right)$/, '')) || late.has(k)) lent.delete(k); else sprites[k] = sprites[from]; } return !done.has(key) && !!done.add(key); };
+/** Somebody in other colours, or a creature the code can draw. Real pictures take their place as soon as there are any. */
+function dress(look: string): boolean {
+  const from = costumed(look); for (const d of SIDES) { const own = beast(look, d); if (own) { hang(`${look}_${d}`, own); continue; } if (!from) return false;
+    for (const step of ['', '_0', '_1', '_2', '_3']) { const p = sprites[`${from}_${d}${step}`], key = `${look}_${d}${step}`; if (!p || late.has(key)) continue; const w = p.w ?? 64, h = p.h ?? 64, [c, g] = canvasOf(w, h); g.drawImage(sheets[p.sheet], p.x, p.y, w, h, 0, 0, w, h); g.putImageData(dye(look, g.getImageData(0, 0, w, h)), 0, 0); sheets[`own:${key}`] = c; sprites[key] = { ...p, sheet: `own:${key}`, x: 0, y: 0, w, h, ax: p.ax ?? atlas.anchor[0], ay: p.ay ?? atlas.anchor[1] }; } }
+  return true;
+}
+/** The head of a figure, for somebody without a portrait. A creature is shown whole. */
+const heads = new Map<string, string>();
+export function head(look: string): string | undefined {
+  const p = sprites[`${look}_down`], key = `${look}${gallery.version}`; if (!p || cards.has(`${look}_down`) || !sheets[p.sheet]) return; const had = heads.get(key); if (had) return had;
+  const w = p.w ?? 64, h = p.h ?? 64, [c, g] = canvasOf(w, h); g.drawImage(sheets[p.sheet], p.x, p.y, w, h, 0, 0, w, h); const a = g.getImageData(0, 0, w, h).data; let l = w, r = 0, t = h, b = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a[(y * w + x) * 4 + 3]) { l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y); }
+  const tall = b - t, person = tall > 28 && r - l < tall * 1.2, side = person ? 19 : Math.max(r - l, tall) + 3, mid = person ? (p.ax ?? atlas.anchor[0]) : (l + r + 1) / 2, [out, o] = canvasOf(side, side); o.drawImage(c, Math.round(mid - side / 2), person ? t - 1 : Math.round((t + b) / 2 - side / 2), side, side, 0, 0, side, side); const url = out.toDataURL(); heads.set(key, url); return url;
+}
 /** Makes sure there is something to see. */
 export const figure = (look: string, name = look) => {
-  if (standing(look) || !once(`${look}:`) || !waiting(`${look}_down`)) return; const kin = tails(look).find(n => !waiting(`${n}_down`));
+  if (standing(look) || !once(`${look}:`) || !waiting(`${look}_down`) || dress(look)) return; const kin = tails(look).find(n => !waiting(`${n}_down`));
   for (const d of SIDES) if (kin) lend(`${look}_${d}`, `${kin}_${d}`); else if (!(`${look}_${d}` in sprites)) put(`${look}_${d}`, name, true);
 };
 export const tile = (sprite: string, flat?: boolean, wide = 1) => { if (drawn(sprite) || !once(sprite) || !waiting(sprite)) return; const own = sketch(sprite); if (own) { hang(sprite, own); return; } const kin = tails(sprite).find(n => !waiting(n)); if (kin) lend(sprite, kin); else if (!(sprite in sprites)) put(sprite, sprite, false, flat, wide); };

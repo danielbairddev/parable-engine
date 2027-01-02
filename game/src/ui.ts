@@ -13,6 +13,7 @@ import { target as targetOf, type Item } from './objects';
 import { heading, tossChance, unwieldy } from './hands';
 import { pretty, type Body, type Game, type Save } from './game';
 import { levelOf } from './build';
+import { houseOf } from './place';
 
 import type { Overlay, View } from './render';
 import { type Sound, VOICES, type VoiceName } from './sound';
@@ -107,7 +108,7 @@ export class Ui {
     const at = this.menuAt; if (!at) return; const g = this.game, box = $('#menu'), does = (label: string, run: () => void, hint = '') => button(label, () => { this.shut(); run(); }, { hint });
     if (at.npc) { const n = g.world.npcs.find(n => n.id === at.id); if (!n || g.fighting) return this.shut(); this.part('#menu', n.id, () => [make('b', {}, n.name), does('Talk', () => void g.world.talkTo(n, () => this.talk.open(n.id))), does('Attack', () => void g.town.assault(n.id), 'You are asked first')]); }
     else {
-      const o = this.view.things.get(at.id); if (!o) return this.shut(); const me = g.mine, why = o.broken || o.fixed, home = Object.entries(g.story.map.houses ?? {}).find(([id, h]) => o.edge === h.door && g.roomAt(g.leader) !== id), use = g.fighting ? undefined : g.story.things.find(t => !t.plain && (t.show?.() ?? true) && t.at.some(p => o.squares.some(s => s.x === p.x && s.y === p.y)));
+      const o = this.view.things.get(at.id); if (!o) return this.shut(); const me = g.mine, why = o.broken || o.fixed, home = Object.entries(g.story.map.houses ?? {}).find(([id, h]) => o.edge === h.door && houseOf(g.story.map, g.roomAt(g.leader)) !== houseOf(g.story.map, id)), use = g.fighting ? undefined : g.story.things.find(t => !t.plain && (t.show?.() ?? true) && t.at.some(p => o.squares.some(s => s.x === p.x && s.y === p.y)));
       const b = g.fighting && !why ? me ? this.blow(o, me) : { why: 'Wait for your turn' } : null, chance = b && 'p' in b && b.p.chance !== null ? `${Math.round(b.p.chance * 100)}% to hit, about ${Math.round(b.p.damage!)} damage${b.p.cost ? `, after walking ${b.p.cost} ft` : ''}` : b && 'why' in b ? b.why : g.fighting ? '' : 'The leader hits it until it breaks';
       this.part('#menu', `${o.id}${o.hp}${o.burning}${g.mine}${g.mine && g.state.creatures[g.mine].action}${chance}${use?.id}${o.open}${g.objects.inside(o)}${!!g.objects.pool(o)}${this.putting}${g.hiding.blocked(o)}${o.kind.roomy && g.hiding.blocked(o, true)}${g.stash.length}${Object.keys(g.bags.carried)}${g.flags.hidden ? 1 : 0}${g.mine && g.state.creatures[g.mine].interaction}`, () => [make('b', {}, o.name), ...(o.kind.grime || o.broken ? [] : [make('p', {}, `${o.kind.of[0].toUpperCase()}${o.kind.of.slice(1)}${o.fixed ? '' : `. Armour class ${o.ac}, ${o.hp < o.max ? `${o.hp} of ${o.max}` : o.max} hit points`}`)]), ...(use ? [does(use.leads && g.story.map.houses?.[use.leads] ? 'Go in' : use.label, () => { if (!g.use(use)) this.toast('No way there'); }, use.leads && g.story.map.houses?.[use.leads] ? use.label : '')] : home && !g.fighting ? [does('Go in', () => { if (!this.enter(home[0])) this.toast('No way there'); }, g.story.map.names[home[0]] ?? '')] : []), does('Look', () => void g.look(o.id)), ...this.goods(o, does), ...this.handles(o, does), ...(why ? [] : [Object.assign(does('Smash', () => this.strike(o), chance), { disabled: !!b && 'why' in b })])]);
     }
@@ -140,12 +141,12 @@ export class Ui {
     return [...(g.objects.moored(o) ? [] : [one('Push', () => this.lift(o.id, 'push'), `${o.weight} pounds${cost ? `. ${cost}` : ''}`)]), ...(g.objects.moored(o, true) || unwieldy(o, g.state.creatures[me ?? g.leader.id].scores.str) ? [] : [one('Throw', () => this.lift(o.id, 'throw'), cost || (o.kind.holds ? `It is full of ${o.kind.holds}` : ''))]), ...(o.burning ? [one('Put out', () => g.hands.douse(o.id), cost)] : g.objects.damp(o) ? [] : [one('Set on fire', () => g.hands.burn(o.id), cost || 'It spreads to what stands close')])];
   }
   /** The house whose closed roof or wall is at this square. */
-  private house(x: number, y: number) { const g = this.game, m = g.story.map, id = m.rooms[y * m.w + x]; return id && m.houses?.[id] && g.roomAt(g.leader) !== id ? id : null; }
+  private house(x: number, y: number) { const g = this.game, m = g.story.map, id = houseOf(m, m.rooms[y * m.w + x]); return id && houseOf(m, g.roomAt(g.leader)) !== id ? id : null; }
   /** Walks to its door and in. A locked one stops the party, and asks. */
   private enter(id: string): boolean {
     const g = this.game, door = g.story.things.find(t => t.id === `door:${id}` && (t.show?.() ?? true)); if (door) return g.use(door);
     const back = g.story.map.houses![id].hall && g.story.things.find(t => t.id === `back:${g.story.map.houses![id].land}`); if (back) return g.use(back);
-    const m = g.story.map, [, side, a, b] = /^([hv]):(\d+),(\d+)$/.exec(m.houses![id].door)!, x = Number(a), y = Number(b), other = side === 'h' ? { x, y: y - 1 } : { x: x - 1, y }, to = m.rooms[y * m.w + x] === id ? { x, y } : other; return g.world.go(to.x, to.y);
+    const m = g.story.map, [, side, a, b] = /^([hv]):(\d+),(\d+)$/.exec(m.houses![id].door)!, x = Number(a), y = Number(b), other = side === 'h' ? { x, y: y - 1 } : { x: x - 1, y }, to = houseOf(m, m.rooms[y * m.w + x]) === id ? { x, y } : other; return g.world.go(to.x, to.y);
   }
   /** A click in the world. */
   click(p: Pt) {
@@ -244,7 +245,7 @@ export class Ui {
       return list; });
 
     this.part('#feed .lines', `${g.log.length}${g.log.at(-1)?.text}`, () => { setTimeout(() => { const f = $('#feed .lines'); f.scrollTop = f.scrollHeight; }); return [...g.log.slice(-60).map(l => make('p', { className: l.kind }, l.who ? make('b', {}, `${l.who}: `) : '', ...rich(l.text)))]; });
-    const told = $('#told'), now = this.told[0], quiet = !!g.scene || busy || !!this.page || !this.started; if (now && !now.until && !quiet) { now.since = g.time; now.until = g.time + (3 + now.text.length * 0.045) * this.options.linger; told.replaceChildren(...rich(now.text)); } told.hidden = !now?.until || quiet; if (now?.until && g.time > now.until) this.skip();
+    const told = $('#told'), now = this.told[0], quiet = !!g.scene || busy || !!this.page || !this.started; /* Another game was loaded, and its clock is behind. */ if (now?.until && now.since! > g.time) { this.told.length = 0; told.hidden = true; return; } if (now && !now.until && !quiet) { now.since = g.time; now.until = g.time + (3 + now.text.length * 0.045) * this.options.linger; told.replaceChildren(...rich(now.text)); } told.hidden = !now?.until || quiet; if (now?.until && g.time > now.until) this.skip();
     if (g.time > this.toastUntil) $('#toast').hidden = true; $('#free').hidden = !this.view.free || busy;
     if (g.scene) { const sc = g.scene; $('#cover').hidden = false; this.part('#card', `scene${g.time < 0}${sc.title}${sc.text}${sc.choices.length}`, () => { const card = $('#card'); card.className = ''; return [make('div', { className: 'top' }, sc.face !== undefined && face(sc.face, 'big'), make('div', {}, make('h2', {}, sc.title), make('p', { className: 'tale' }, ...rich(sc.text)))), make('div', { className: 'choices' }, ...sc.choices.map((c, i) => button(`${i + 1}. ${c.label}`, c.run, { hint: c.hint })))]; }); }
     else if (!this.page) { if (!$('#cover').hidden) { $('#cover').hidden = true; this.shown.delete('#card'); } }

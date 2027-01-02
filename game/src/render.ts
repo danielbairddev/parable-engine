@@ -8,7 +8,7 @@ import { canvasOf, country, figure, gallery, pending, sheets, sprites, tile, wal
 import { paint, turf, type Ground } from './ground';
 import type { Body, Game } from './game';
 import { footing, keyOf, kindOf, type Item as Thingy } from './objects';
-import type { LandMark, Mark, Prop } from './place';
+import { houseOf, walled, type LandMark, type Mark, type Prop } from './place';
 import { eyesOf, flicker, lampsOf, Lighting, PER_TILE, type Face } from './light';
 import type { Pt, Unit } from './world';
 
@@ -31,7 +31,7 @@ type Item = { y: number; draw(): void };
 export class View {
   lighting: Lighting; private built = 0; readonly cam = { x: 0, y: 0 }; scale = 3; vw = 0; vh = 0; private ready = false; private clock = 0;
   private g: CanvasRenderingContext2D; private top: CanvasRenderingContext2D; private ground: HTMLCanvasElement; private lit: HTMLCanvasElement; private lg: CanvasRenderingContext2D; private litData: ImageData;
-  private runs: Run[] = []; private sides: Side[] = []; private at = 0;
+  private runs: Run[] = []; private sides: Side[] = []; /** Railings: a square's top edge, or its left one. */ private rails: { x: number; y: number; along: 'x' | 'y' }[] = []; private at = 0;
   /** How much of the window's bottom is covered by the hero bar or a conversation, in pixels. The camera aims at the middle of the rest. */
   foot = 0; private seats: Prop[] = [];
   /** Where the player moved the camera to, or null while it follows the party. */
@@ -44,7 +44,7 @@ export class View {
   /** The dungeon master changed the map: draw it again, and keep what the party has seen. */
   private remap() {
     const game = this.game, map = game.story.map, old = this.lighting; this.built = game.built.version; this.lighting = new Lighting(map, () => game.state.board); this.lighting.known.set(old.known.subarray(0, this.lighting.known.length)); this.lighting.fog.set(old.fog.subarray(0, this.lighting.fog.length));
-    [this.lit, this.lg] = canvasOf(this.lighting.w, this.lighting.h); this.litData = this.lg.createImageData(this.lighting.w, this.lighting.h); const tall = new Map(this.runs.map(r => [`${r.x0},${r.y},${r.front}`, r.t])); this.runs = []; this.sides = []; this.levels.clear(); this.heaps.clear(); for (const k of this.pixels.keys()) if (typeof k !== 'string') this.pixels.delete(k); this.paved = ''; this.findWalls(); for (const r of this.runs) r.t = tall.get(`${r.x0},${r.y},${r.front}`) ?? r.t;
+    [this.lit, this.lg] = canvasOf(this.lighting.w, this.lighting.h); this.litData = this.lg.createImageData(this.lighting.w, this.lighting.h); const tall = new Map(this.runs.map(r => [`${r.x0},${r.y},${r.front}`, r.t])); this.runs = []; this.sides = []; this.rails = []; this.levels.clear(); this.heaps.clear(); for (const k of this.pixels.keys()) if (typeof k !== 'string') this.pixels.delete(k); this.paved = ''; this.findWalls(); for (const r of this.runs) r.t = tall.get(`${r.x0},${r.y},${r.front}`) ?? r.t;
   }
   /** Sizes at which every art pixel covers a whole number of screen pixels. */
   private get notch() { return devicePixelRatio >= 2 ? 0.5 : 1; }
@@ -154,7 +154,7 @@ export class View {
     for (const l of Object.values(m.lands ?? {})) if (l.y < y1 && l.y + l.h > y0) g.drawImage(this.terrain(l, 0), l.x * T, l.y * T);
     // Soft shadows where the floor meets a wall.
     for (let y = y0; y < y1; y++) for (let x = 0; x < m.w; x++) { const r = this.room(x, y); if (!r || m.lands?.[r]) continue; g.fillStyle = 'rgba(14,12,26,.26)';
-      if (this.room(x, y - 1) !== r) { g.fillRect(x * T, y * T, T, 6); g.fillRect(x * T, y * T, T, 3); } if (this.room(x - 1, y) !== r) g.fillRect(x * T, y * T, 6, T); if (this.room(x + 1, y) !== r) g.fillRect(x * T + T - 6, y * T, 6, T); }
+      if (walled(m.board.edges, `h:${x},${y}`, this.room(x, y - 1), r)) { g.fillRect(x * T, y * T, T, 6); g.fillRect(x * T, y * T, T, 3); } if (walled(m.board.edges, `v:${x},${y}`, this.room(x - 1, y), r)) g.fillRect(x * T, y * T, 6, T); if (walled(m.board.edges, `v:${x + 1},${y}`, this.room(x + 1, y), r)) g.fillRect(x * T + T - 6, y * T, 6, T); }
     return c;
   }
   private findWalls() {
@@ -162,11 +162,14 @@ export class View {
     for (let y = 0; y <= m.h; y++) { let run: Run | null = null;
       for (let x = 0; x <= m.w; x++) {
         const behind = this.room(x, y - 1), front = this.room(x, y), key = `h:${x},${y}`;
+        if (edges[key]?.kind === 'rail') { this.rails.push({ x, y, along: 'x' }); run = null; continue; }
         if (x === m.w || behind === front) { run = null; continue; }
         if (!run || run.behind !== behind || run.front !== front) this.runs.push(run = { x0: x, x1: x, y, behind, front, t: behind ? 0 : front ? 1 : 0, skip: new Set() });
         run.x1 = x + 1; if (!edges[key]) run.skip.add(x); if (edges[key]?.kind === 'door') { run.door = key; }
       } }
-    for (let y = 0; y < m.h; y++) for (let x = 0; x <= m.w; x++) { const a = this.room(x - 1, y), b = this.room(x, y); if (a !== b) { const key = `v:${x},${y}`; this.sides.push({ x, y, west: x - 1, east: x, door: edges[key]?.kind === 'door' ? key : undefined }); } }
+    for (let y = 0; y < m.h; y++) for (let x = 0; x <= m.w; x++) { const a = this.room(x - 1, y), b = this.room(x, y); const key = `v:${x},${y}`; if (edges[key]?.kind === 'rail') this.rails.push({ x, y, along: 'y' }); else if (walled(edges, key, a, b)) { this.sides.push({ x, y, west: x - 1, east: x, door: edges[key]?.kind === 'door' ? key : undefined }); } }
+    // Where nothing stands between two rooms at all, there is no wall to draw.
+    this.runs = this.runs.filter(r => !r.behind || !r.front || r.skip.size < r.x1 - r.x0);
   }
   private knows(x: number, y: number) { const m = this.game.story.map; return x >= 0 && y >= 0 && x < m.w && y < m.h && !!this.lighting.known[y * m.w + x]; }
 
@@ -195,19 +198,19 @@ export class View {
   private lifted = new Map<string, number>();
   /** Houses in town keep their roofs on until somebody goes in. */
   private roofs(items: Item[], faces: Face[], dt: number) {
-    const game = this.game, houses = game.story.map.houses; if (!houses) return; const [lo, hi] = this.lighting.span, inside = new Set(game.party.map(b => game.roomAt(b))); inside.add(game.room);
+    const game = this.game, houses = game.story.map.houses; if (!houses) return; const [lo, hi] = this.lighting.span, inside = new Set(game.party.map(b => game.roomAt(b))); inside.add(game.room); const rooms = (id: string, m: Mark) => m.rooms ?? [id];
     for (const [id, m] of Object.entries(houses)) {
-      if (m.y > hi || m.y + m.h < lo) { this.lifted.delete(id); continue; } const was = this.lifted.get(id) ?? (inside.has(id) ? 1 : 0), now = Math.max(0, Math.min(1, was + Math.max(-dt * 5, Math.min(dt * 5, (inside.has(id) ? 1 : 0) - was)))); this.lifted.set(id, now); if (now >= 1) continue;
-      const low = m.y + m.h, edge = /(\d+),(\d+)/.exec(m.door)!, off = m.face === 'n' || m.face === 's' ? Number(edge[1]) - m.x : Number(edge[2]) - m.y; if (now < 0.5) for (let x = m.x; x < m.x + m.w; x++) faces.push({ x0: x, x1: x + 1, line: low, height: m.h + 0.4 });
+      if (m.y > hi || m.y + m.h < lo) { this.lifted.delete(id); continue; } const open = rooms(id, m).some(r => inside.has(r)) ? 1 : 0, was = this.lifted.get(id) ?? open, now = Math.max(0, Math.min(1, was + Math.max(-dt * 5, Math.min(dt * 5, open - was)))); this.lifted.set(id, now); if (now >= 1) continue;
+      const low = m.y + m.h, edge = /(\d+),(\d+)/.exec(m.door)!, off = m.face === 'n' || m.face === 's' ? Number(edge[1]) - m.x : Number(edge[2]) - m.y; if (now < 0.5) for (let x = m.x; x < m.x + m.w; x++) faces.push({ x0: x, x1: x + 1, line: m.lit ?? low, height: (m.lit ?? low) - m.y + 0.4 });
       items.push({ y: low - 0.02, draw: () => { const g = this.g, pic = building(m, off, painted, gallery.version); g.globalAlpha = 1 - now; g.drawImage(pic, m.x * T - this.at - EAVES, m.y * T - this.atY - EAVES);
         if (m.face === 's') { const e = game.state.board.edges![m.door], open = e?.kind === 'door' && e.open, art = open ? 'door_front_open' : this.hung('door_front', m.door), x = (m.x + off + 0.5) * T; this.sprite(art, x, low * T - 1, { alpha: 1 - now }); if (!now) this.note(`door:${m.door}`, art, x, low * T - 1); } g.globalAlpha = 1; } });
     }
   }
-  private roofed(room: string | null) { const m: Mark | undefined = this.game.story.map.houses?.[room ?? '']; return !!m && (this.lifted.get(room!) ?? 0) <= 0; }
+  private roofed(room: string | null) { const id = houseOf(this.game.story.map, room); return !!id && (this.lifted.get(id) ?? 0) <= 0; }
 
   private walls(items: Item[], faces: Face[], dt: number) {
     const game = this.game, L = game.leader, home = game.room, g = this.g, crowd = game.bodies.filter(b => this.seen(b)), people: Pt[] = [...crowd, ...game.world.npcs.filter(n => game.roomAt(n) === home)];
-    const houses = game.story.map.houses ?? {}, tallAt = new Map<string, number>(), hang = new Map<Run, Prop[]>();
+    const tallAt = new Map<string, number>(), hang = new Map<Run, Prop[]>();
     const [lo, hi] = this.lighting.span; for (const r of this.runs) { if (r.y < lo || r.y > hi) continue; if (this.roofed(r.front) || this.roofed(r.behind)) { r.t = 0; continue; }
       let want = 1;
       if (!r.front) want = 0;
@@ -215,7 +218,7 @@ export class View {
         let known = false; for (let x = r.x0; x < r.x1; x++) known ||= this.knows(x, r.y);
         const near = (p: Pt) => p.x > r.x0 - 0.5 && p.x < r.x1 + 0.5 && p.y < r.y && p.y > r.y - 3.2;
         let mine = false; for (let y = r.y - 3; y < r.y && !mine; y++) for (let x = r.x0; x < r.x1; x++) if (home && home !== r.front && this.room(x, y) === home) { mine = true; break; }
-        if (!known || mine || houses[r.behind] || people.some(near) || (L.y < r.y && home !== r.front && near(L))) want = 0;
+        const house = houseOf(game.story.map, r.behind); if (!known || mine || house && house !== houseOf(game.story.map, r.front) || people.some(near) || (L.y < r.y && home !== r.front && near(L))) want = 0;
       }
       r.t += Math.max(-dt * 5, Math.min(dt * 5, want - r.t));
       for (let x = r.x0; x <= r.x1; x++) { const k = `${x},${r.y}`; tallAt.set(k, Math.max(tallAt.get(k) ?? 0, r.t)); }
@@ -247,9 +250,20 @@ export class View {
     }
   }
 
+  /** Railings: low enough to see over, too high to step across. */
+  private railings(items: Item[]) {
+    const [lo, hi] = this.lighting.span, g = this.g, post = (x: number, y: number) => { g.fillStyle = INK; g.fillRect(x - 2, y - 13, 5, 14); g.fillStyle = '#9a6438'; g.fillRect(x - 1, y - 12, 3, 12); g.fillStyle = '#c8925a'; g.fillRect(x - 1, y - 12, 1, 12); };
+    for (const r of this.rails) { if (r.y < lo || r.y > hi) continue; const a = r.along === 'x', other = a ? { x: r.x, y: r.y - 1 } : { x: r.x - 1, y: r.y }; if (this.roofed(this.room(r.x, r.y)) || this.roofed(this.room(other.x, other.y)) || !this.knows(r.x, r.y) && !this.knows(other.x, other.y)) continue;
+      items.push({ y: r.y + (a ? 0 : 0.99), draw: () => { const X = r.x * T - this.at, Y = r.y * T - this.atY;
+        if (a) { post(X, Y); post(X + T, Y); g.fillStyle = INK; g.fillRect(X, Y - 11, T, 5); g.fillRect(X, Y - 5, T, 3); g.fillStyle = '#c8925a'; g.fillRect(X, Y - 10, T, 1); g.fillStyle = '#9a6438'; g.fillRect(X, Y - 9, T, 2); g.fillStyle = '#6a4028'; g.fillRect(X, Y - 4, T, 1); }
+        else { post(X, Y); post(X, Y + T); g.fillStyle = INK; g.fillRect(X - 2, Y - 11, 5, T); g.fillStyle = '#9a6438'; g.fillRect(X - 1, Y - 11, 3, T); g.fillStyle = '#c8925a'; g.fillRect(X - 1, Y - 11, 1, T); } } }); }
+  }
+
   /** A closed door, whole or battered. */
   private hung(kind: 'door_front' | 'door_side', edge: string) { const o = this.things.get(`door:${edge}`), pic = `${kind}_closed`; if (!o || o.hp <= 0 || o.hp > o.max / 2) return pic; return o.scorched && `${pic}_burnt` in sprites ? `${pic}_burnt` : `${kind}_damaged`; }
 
+  /** Somebody who stands upright falls on their side. An animal rolls over. */
+  private upright(stand: string) { const [w, h] = sprites[stand]?.size ?? [20, 32]; return h >= 32 && w <= h + 2; }
   private unit(u: Unit, items: Item[]) {
     figure(u.sprite, (u as { name?: string }).name);
     const b = u as Partial<Body> & Unit, x = u.x * T, y = u.y * T + (b.big ? 14 : 5), step = Math.floor(u.walked * 2.4), stand = `${u.sprite}_${u.dir}`, pic = u.moving && !b.dead && !b.down ? walking(u.sprite, u.dir, step) : stand;
@@ -258,7 +272,7 @@ export class View {
     items.push({ y: fallen ? u.y - 0.35 : u.y, draw: () => {
       this.shadow(x, y, fallen ? 11 : w); const own = this.game.party.includes(u as Body), invisible = b.conds?.includes('Invisible') || own && b.hidden, load = own && !fallen ? this.game.bags.carried[u.id!] : undefined;
       if (this.game.fighting ? this.game.turn === u.id && !fallen : u === this.game.leader && !fallen) this.ring(x, y, w + 2, b.team && b.team !== 'party' ? '#ff7a66' : '#ffd678');
-      if (fallen) { if (b.team === 'party' || (u as { down?: boolean }).down && !b.team || (b.id && this.game.town.look(b.id))) this.sprite(`${u.sprite}_down`, x, y - 5, { turn: Math.PI / 2, alpha: b.dead ? 0.55 : 1 }); else this.sprite(stand, x, y - 6, { turn: Math.PI, alpha: 0.85 }); }
+      if (fallen) { if (b.team === 'party' || this.upright(`${u.sprite}_down`) || (u as { down?: boolean }).down && !b.team || (b.id && this.game.town.look(b.id))) this.sprite(`${u.sprite}_down`, x, y - 5, { turn: Math.PI / 2, alpha: b.dead ? 0.55 : 1 }); else this.sprite(stand, x, y - 6, { turn: Math.PI, alpha: 0.85 }); }
       else { const hop = pic === stand && u.moving && step % 2 ? 1 : 0; this.sprite(pic, x, y - hop - up, { alpha: invisible ? 0.5 : undefined, scale: b.conds?.includes('Enlarged') ? 1.35 : undefined }); if (load) this.sprite(load.sprite, x, y - hop - up - Math.round((sprites[stand]?.size[1] ?? 30) * 0.72)); }
       if (b.conds?.includes('Webbed')) this.sprite('web', x, y);
     } });
@@ -268,7 +282,7 @@ export class View {
     if (this.built !== this.game.built.version) { if (Math.floor(this.built / GAMES) === Math.floor(this.game.built.version / GAMES)) this.remap(); else this.reload(); }
     if (this.pictures !== gallery.version) { this.pictures = gallery.version; this.pixels.clear(); this.heaps.clear(); }
     const game = this.game, map = game.story.map, g = this.g, L = game.leader, focus = (game.focus && game.fighting ? game.find(game.focus) : null) ?? L; this.clock = time; const foot = this.foot / this.scale;
-    const here = this.room(Math.floor(focus.x), Math.floor(focus.y)), e = this.level(here), land = map.lands?.[here ?? ''] ?? map.lands?.[map.houses?.[here ?? '']?.land ?? '']; this.lighting.span = [Math.max(0, e.y0 - 4), Math.min(map.h, e.y1 + 3)]; const floor = `${this.built}:${this.lighting.span}`; if (floor !== this.paved) { this.paved = floor; this.ground = this.paintGround(...this.lighting.span); } const fit = (at: number, size: number, lo: number, hi: number) => hi - lo <= size ? (lo + hi - size) / 2 : Math.max(lo, Math.min(hi - size, at));
+    const here = this.room(Math.floor(focus.x), Math.floor(focus.y)), e = this.level(here), land = map.lands?.[here ?? ''] ?? map.lands?.[map.houses?.[houseOf(map, here) ?? '']?.land ?? '']; this.lighting.span = [Math.max(0, e.y0 - 4), Math.min(map.h, e.y1 + 3)]; const floor = `${this.built}:${this.lighting.span}`; if (floor !== this.paved) { this.paved = floor; this.ground = this.paintGround(...this.lighting.span); } const fit = (at: number, size: number, lo: number, hi: number) => hi - lo <= size ? (lo + hi - size) / 2 : Math.max(lo, Math.min(hi - size, at));
     const tx = fit(focus.x * T - this.vw / 2, this.vw, e.x0 * T - 130, e.x1 * T + 130), ty = fit(focus.y * T - (this.vh - foot * 0.6) / 2 - 6, this.vh, e.y0 * T - 105, e.y1 * T + Math.max(62, foot + 14));
     // Somebody else's turn, or another leader, brings the camera back.
     // So does a new place. Otherwise the camera would go on staring at the one they left.
@@ -287,7 +301,7 @@ export class View {
     for (const p of props) if (p.flat && this.knows(Math.floor(p.x), Math.floor(p.y - 0.05))) this.object(p);
     for (const p of props) if (p.cracked && this.knows(footing(p).x, footing(p).y)) this.sprite('shards_0', p.x * T, (footing(p).y + 0.75) * T);
     for (const [i, c] of ((game.flags.corpses as { sprite: string; x: number; y: number; big?: boolean; person?: boolean }[] | undefined) ?? []).entries()) if (this.knows(Math.floor(c.x), Math.floor(c.y)) && (figure(c.sprite.replace(/_(up|down|left|right)$/, '')), true)) items.push({ y: c.y - 0.6, draw: () => { this.shadow(c.x * T, c.y * T + (c.big ? 12 : 5), c.big ? 18 : 9); this.sprite(c.sprite, c.x * T, c.y * T + (c.big ? 6 : -1), { turn: c.person ? Math.PI / 2 : Math.PI, alpha: 0.8 }); this.note(`corpse@${i}`, c.sprite, c.x * T, c.y * T + sprites[c.sprite].size[1] / 2); } });
-    this.roofs(items, faces, dt); this.walls(items, faces, dt);
+    this.roofs(items, faces, dt); this.walls(items, faces, dt); this.railings(items);
     for (const p of props) if (!p.flat && !p.wall && !p.hidden && !this.roofed(this.room(Math.floor(p.x), Math.floor(p.y - 0.05))) && this.knows(Math.floor(Math.min(p.x, map.w - 1)), Math.floor(p.y - 0.05)))
       items.push({ y: p.seat ? Math.floor(p.y - 0.05) : p.y - 0.12, draw: () => { if (p.shadow !== false) this.shadow(this.beside(p), p.y * T, sprites[p.sprite].size[0] * 0.47); this.object(p); } });
     for (const b of game.bodies) if (this.seen(b)) this.unit(b, items);
@@ -447,7 +461,7 @@ export class View {
       if (b.conds.includes('Asleep')) text('z z', p.x, p.y - 30 * s, 14, '#d8c0ff'); }
     const roof = o.hover && this.room(Math.floor(o.hover.x), Math.floor(o.hover.y));
     // Nobody can see what is under a roof, but everybody knows whose house it is.
-    if (o.hover && !game.scene && !game.fighting && roof && this.roofed(roof)) { const m = game.story.map.houses![roof], p = this.toScreen({ x: m.x + m.w / 2, y: m.y + m.h - 2.2 }); text(game.story.map.names[roof] ?? 'A house', p.x, p.y, 15, '#ffe6a8'); }
+    if (o.hover && !game.scene && !game.fighting && roof && this.roofed(roof)) { const m = game.story.map.houses![houseOf(game.story.map, roof)!], p = this.toScreen({ x: m.x + m.w / 2, y: m.y + m.h - 2.2 }); text(m.name ?? game.story.map.names[roof] ?? 'A house', p.x, p.y, 15, '#ffe6a8'); }
     else if (o.hover && !game.scene) { const n = game.world.personAt(o.hover.x, o.hover.y), b = game.bodyAt(o.hover.x, o.hover.y), th = game.fighting ? undefined : game.thingAt(Math.floor(o.hover.x), Math.floor(o.hover.y));
       if (b && !b.gone && this.seen(b)) { if (!game.fighting) { const p = this.toScreen({ x: b.x, y: b.y - (b.big ? 1.7 : 1.45) }); text(b.name, p.x, p.y, 14, b.team === 'party' ? '#d8f0ff' : '#ffc0b0'); } }
       else if (n && !game.fighting && this.lighting.visible(n.x, n.y)) { const p = this.toScreen({ x: n.x, y: n.y - 1.5 }); text(n.name, p.x, p.y, 14, '#ffe6a8'); }

@@ -7,19 +7,18 @@ import { serve,workspace } from '../host/http'
 import { Pictures } from '../host/pictures'
 import { Library } from '../host/library'
 import { wants } from '../src/library'
-import { taproom } from '../host/taproom'
-import type { Maker } from '../host/protocol'
+import { choose } from '../host/campaigns'
 
 const local=join(process.cwd(),'local')
 mkdirSync(local,{recursive:true,mode:0o700})
-const found=import.meta.glob('../src/campaign/story.ts',{eager:true}) as Record<string,Record<string,Maker>>
-const campaign=Object.values(Object.values(found)[0]??{}).find(x=>typeof x==='function')
-const make=process.env.PARABLE_SAMPLE==='1'||!campaign?taproom:campaign
+const campaign=choose(),make=campaign.make
+// The DM and setup.sh look here to see which adventure is on the table.
+writeFileSync(join(local,'playing'),campaign.name)
 const pictures=new Pictures(process.env.PARABLE_PICTURES??join(process.cwd(),'../art/wanted'))
 const library=new Library(join(process.cwd(),'library'),join(process.env.PARABLE_LOCAL??join(process.cwd(),'local'),'library'))
 // Everything that could turn up gets its picture in good time, even if nobody ever goes there.
 for(const w of wants(library.list))pictures.want(w)
-const save=join(local,make===taproom?'sample.json':'campaign.json')
+const save=join(local,campaign.save)
 const checkpoint=()=>JSON.parse(readFileSync(save,'utf8'))
 const table=new Table(make,existsSync(save)?checkpoint():undefined)
 table.pictures=pictures

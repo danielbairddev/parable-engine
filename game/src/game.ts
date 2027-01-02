@@ -38,12 +38,15 @@ export interface Story {
   map: GameMap; title: string; tagline: string;
   /** The campaign's own words for the shared screens: names of the two levels, a long rest, losing, and winning (title and text). */
   words: { levels: [string, string]; slept: string; lost: string; won: [string, string] }; 
-  /** What happens when a fight is won, by the fight's id. */
-  ends: Record<string, () => void>; npcs: Npc[]; begin(): void; restore(): void;
-  things: Thing[]; props(): Prop[]; tick(dt: number): void; gate(u: Unit, x: number, y: number): boolean; provoke(foe: Body): void;
+  /** What happens when a fight is won, by the fight's id. It is told which monsters died; the others got away. */
+  ends: Record<string, (dead: string[]) => void>; npcs: Npc[]; begin(): void; restore(): void;
+  things: Thing[]; props(): Prop[]; tick(dt: number): void; gate(u: Unit, x: number, y: number): boolean; /** Floor nobody sets foot on by accident. */ wary?(x: number, y: number): boolean; provoke(foe: Body): void;
   /** Lets the story decide a monster's turn. Returns null to use ordinary tactics. */
+  /** Asked again and again while a fight goes on: reinforcements, walls that open, people who change sides. */
+  during?(): void;
   tactics?(c: Creature): Command | 'done' | null;
   fled?(b: Body): Pt; danger(): string | null; facts(): string; goals(): string[]; people: Record<string, { face: Face; voice: Voice; /** How they sound when they talk. */ murmur?: VoiceName; /** For the dungeon master: who this is, in a few words. */ role?: string; /** How they take a fright. */ nerve?: Nerve }>;
+  /** Which picture a creature of this story has, by its name. */ looks?: Record<string, string>;
   /** What residents may talk about among themselves now. */ chats?(): Dialogue[];
   /** People who come and go, where they come in, and where they head first. */ guests?: Record<string, Guest>; door?: { at: Pt; key?: string }; hall?: Pt;
   /** Why this object can't be broken now, if the story has a reason. */ spare?(key: string): string | null; /** An object just broke. */ smashed?(key: string): void; /** The party makes a racket here. */ loud?(at: Pt): void;
@@ -61,7 +64,7 @@ const LOOKS: Record<string, { sprite: string; face: Face }> = {
   'Giant Rat': { sprite: 'giant_rat', face: 9 }, 'Giant Centipede': { sprite: 'giant_centipede', face: 10 }, 'Giant Inferno Spider': { sprite: 'fire_spider', face: 11 }, Rat: { sprite: 'rat', face: 12 },
 };
 const CONDS: Record<string, string> = { prone: 'Prone', restrained: 'Webbed', poisoned: 'Poisoned', paralyzed: 'Paralysed', unconscious: 'Unconscious', invisible: 'Invisible', grappled: 'Held', blinded: 'Blinded', frightened: 'Frightened', stunned: 'Stunned', charmed: 'Charmed', incapacitated: 'Helpless' };
-const BUFFS: Record<string, string> = { bless: 'Blessed', mageArmor: 'Mage Armor', faith: 'Shield of Faith', guidance: 'Guidance', light: 'Light', torch: 'Torch', dodge: 'Dodging', disengage: 'Disengaging', shield: 'Shield', frost: 'Slowed', guided: 'Marked by light', vitality: 'Vitality', enlarge: 'Enlarged', assisted: 'Distracted' };
+const BUFFS: Record<string, string> = { bless: 'Blessed', mageArmor: 'Mage Armor', faith: 'Shield of Faith', guidance: 'Guidance', light: 'Light', torch: 'Torch', dodge: 'Dodging', disengage: 'Disengaging', shield: 'Shield', frost: 'Slowed', guided: 'Marked by light', vitality: 'Vitality', enlarge: 'Enlarged', dread: 'Shaken', assisted: 'Distracted' };
 /** What flies off when something is hit. */
 const CHIPS: Record<Material, [color: string, sound: string]> = { cloth: ['#cbb994', 'rip'], straw: ['#d9bf6a', 'rip'], glass: ['#bfe3ea', 'glass'], clay: ['#c98a5c', 'glass'], wood: ['#b98a54', 'crack'], stone: ['#a9a7b2', 'clang'], metal: ['#ffd99a', 'clang'] };
 export const pretty = (k: string) => k.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
@@ -93,7 +96,7 @@ export class Game {
     const story = this.story = make(this); this.state.board = story.map.board;
     this.world = new World(() => this.state.board, ROLES.map((r, i) => this.body(this.state.creatures[r], { x: 0, y: 0 }, r, i)), story.npcs, this.random);
     this.world.keepClear = (x, y) => this.story.things.some(t => t.at.some(p => p.x === x && p.y === y));
-    this.world.gate = (u, x, y) => story.gate(u, x, y); this.world.able = u => !this.party.find(b => b.id === u.id)!.down;
+    this.world.gate = (u, x, y) => story.gate(u, x, y); this.world.wary = (x, y) => story.wary?.(x, y) ?? false; this.world.able = u => !this.party.find(b => b.id === u.id)!.down;
     this.town = new Town(this); this.built = new Builder(this); this.world.orders = (n, dt) => this.town.obey(n, dt);
     if (load) this.restore(load); else story.begin();
   }
@@ -143,7 +146,7 @@ export class Game {
       if (c.type === 'hero') continue;
       if (c.type === 'object') continue;
       let b = this.foes.find(f => f.id === c.id);
-      if (!b) { const own = pictureOf(slug(c.name) || 'stranger'), look = this.town.look(c.id) ?? LOOKS[c.name] ?? { sprite: own, face: own }; if (!standing(look.sprite)) this.observe('wanted', { name: look.sprite, kind: 'person', title: c.name, about: `A creature the heroes fight${c.size && c.size !== 'medium' ? `, of ${c.size} size` : ''}.` } satisfies Wanted); this.foes.push(b = this.body(c, this.spot(c), look.sprite, look.face)); }
+      if (!b) { const own = pictureOf(slug(c.name) || 'stranger'), look = this.town.look(c.id) ?? LOOKS[c.name] ?? (this.story.looks?.[c.name] ? { sprite: this.story.looks[c.name], face: this.story.looks[c.name] } : { sprite: own, face: own }); if (!standing(look.sprite)) this.observe('wanted', { name: look.sprite, kind: 'person', title: c.name, about: `A creature the heroes fight${c.size && c.size !== 'medium' ? `, of ${c.size} size` : ''}.` } satisfies Wanted); this.foes.push(b = this.body(c, this.spot(c), look.sprite, look.face)); }
       this.show(b, c);
     }
     if (this.fighting) this.turn = current(this.state) ?? null; else this.turn = null;
@@ -182,10 +185,10 @@ export class Game {
   remove(id: string) { const r = applyAdmin(this.state, { field: 'creature', id, value: null }); if (r.ok) this.state = r.state; this.foes = this.foes.filter(f => f.id !== id); }
   door(key: string, open: boolean) { this.observe('door',{key,open}); const e = this.state.board.edges![key]; if (e?.kind === 'door' && e.open !== open) { this.state = { ...this.state, board: { ...this.state.board, edges: { ...this.state.board.edges, [key]: { kind: 'door', open } } } }; this.heard('door'); } }
   /** One ability check by one hero, shown in the log. */
-  check(id: string, stat: Check, dc: number, o: { advantage?: boolean; save?: boolean; quiet?: boolean } = {}): { ok: boolean; total: number; die: number } {
+  check(id: string, stat: Check, dc: number, o: { advantage?: boolean; disadvantage?: boolean; save?: boolean; quiet?: boolean } = {}): { ok: boolean; total: number; die: number } {
     if (this.fighting) return { ok: false, total: 0, die: 0 };
     const c = this.state.creatures[id], guidance = !o.save && !!effect(c, 'guidance');
-    const r = apply(this.state, { type: o.save ? 'save' : 'check', actor: id, stat, dc, ...(o.advantage ? { advantage: true } : {}), ...(guidance ? { guidance: true } : {}) });
+    const r = apply(this.state, { type: o.save ? 'save' : 'check', actor: id, stat, dc, ...(o.advantage ? { advantage: true } : {}), ...(o.disadvantage ? { disadvantage: true } : {}), ...(guidance ? { guidance: true } : {}) });
     if (!r.ok) return { ok: false, total: 0, die: 0 };
     this.state = r.state; const roll = r.events.filter(e => e.type === 'roll').at(-1)!; if (roll.type !== 'roll') return { ok: false, total: 0, die: 0 };
     const ok = roll.outcome === 'success';
@@ -413,6 +416,9 @@ export class Game {
       else if (l === 'asleep') { line('info', `${who} falls asleep.`); this.beat({ time: 0.3, start: () => { this.float(at(id), 'Zzz', '#c9a8ff'); const b = this.find(id); if (b) b.down = true; } }); }
       else if (l === 'concentration ended') { if (v !== 'ready') line('info', `${who} loses concentration on ${SPELL_NAMES[String(v)] ?? v}.`); }
       else if (l === 'afflicted' || l === 'relieved') { const on = l === 'afflicted', word = v === 'restrained' ? 'pinned' : v === 'prone' ? 'on the floor' : String(v); line(on === hero ? 'bad' : 'good', `${who} is ${on ? '' : 'no longer '}${word}.`); this.beat({ time: 0.4, start: () => { if (on) this.float(at(id), word.replace(/^./, c => c.toUpperCase()), '#ffac5a'); this.syncConds(); } }); }
+      else if (l === 'clings') { line(hero ? 'bad' : 'good', `The ${v} won't let go of ${who}.`); this.beat({ time: 0.3, start: () => this.float(at(id), 'Held on to!', '#ffac5a') }); }
+      else if (l === 'freed') { line('good', `${who} is rid of the ${String(v).split(':')[0]}.`); this.beat({ time: 0.3, start: () => this.float(at(id), 'Free!', '#9be68f') }); }
+      else if (l === 'let go') line('info', `${who} is no longer held on to.`);
       else if (l === 'improvise' || l === 'handle') line('info', `${who} ${v}.`);
       else if (l === 'xp') this.gained = Number(v);
       else if (l === 'Shield blocked hit' || l === 'Shield blocked spell') { line('good', `The Shield spell turns the blow aside.`); this.beat({ time: 0.4, start: () => { this.float(at(id), 'Blocked!', '#9cc4ff'); this.heard('shield'); } }); }
@@ -487,11 +493,12 @@ export class Game {
     if (!won) return this.defeat(this.town.trouble || battle?.id === 'brawl' || battle?.id === 'wardens' ? 'The floorboards come up to meet you. The last thing you hear is a warden\'s whistle.' : undefined);
     const people = this.town.tally();
     this.flags.corpses = [...(this.flags.corpses as object[] ?? []), ...this.foes.filter(b => b.dead && !b.gone && !this.town.asleep(b.id)).map(b => ({ sprite: `${b.sprite}_${b.dir}`, x: b.x, y: b.y, big: b.big, ...(this.town.look(b.id) ? { person: true } : {}) }))];
+    const dead = Object.values(this.state.creatures).filter(c => c.dead && c.type !== 'hero' && c.type !== 'object').map(c => c.id);
     // The monsters are cleared away, along with anything that still held a hero.
-    this.state = { ...this.state, creatures: Object.fromEntries(Object.entries(this.state.creatures).filter(([, c]) => c.type === 'hero').map(([id, c]) => [id, { ...c, surprised: false, hidden: 0, effects: c.effects.filter(e => e.name !== 'web' && e.condition !== 'grappled') }])) };
+    this.state = { ...this.state, creatures: Object.fromEntries(Object.entries(this.state.creatures).filter(([, c]) => c.type === 'hero').map(([id, c]) => [id, { ...c, surprised: false, hidden: 0, effects: c.effects.filter(e => e.name !== 'web' && e.condition !== 'grappled' && !e.ongoing?.theirs) }])) };
     this.sync(); this.heard('win');
     if (this.gained) this.say('good', `Each hero gains ${this.gained} XP.`); this.gained = 0;
-    this.tend(); if (people) this.town.settle(people); if (battle) this.story.ends[battle.id]?.(); this.sync(); this.checkpoint();
+    this.tend(); if (people) this.town.settle(people); if (battle) this.story.ends[battle.id]?.(dead); this.sync(); this.checkpoint();
   }
   /** After a fight, those still standing bind the wounds of the fallen, six seconds at a time and with real rolls. */
   private tend() {
@@ -575,11 +582,13 @@ export class Game {
     }
     if (this.smashing && (keys.x || keys.y || this.leader.path.length || this.scene || this.talking)) this.smashing = null;
     if ((this.acting && !this.smashing) || this.scene || this.over) return;
-    if (this.fighting || this.state.outcome) { this.town.fightTick(dt); this.hazards.tick(); this.bags.tick(); if (this.acting) return; if (this.fighting || this.state.outcome) this.fightTick(dt); return; }
+    if (this.fighting || this.state.outcome) { this.town.fightTick(dt); this.hazards.tick(); this.bags.tick(); if (this.acting) return; if (this.fighting) { this.story.during?.(); if (this.acting || this.scene) return; } if (this.fighting || this.state.outcome) this.fightTick(dt); return; }
     if (this.talking) { if (this.hiding.now) this.hiding.leave('You step out of hiding.'); this.world.step(dt); return; }
     this.focus = null; this.town.tick(dt); this.hazards.tick(); this.bags.tick(); this.hiding.tick(dt); this.manners.tick(dt); this.built.tick(); this.life?.tick(dt); this.world.step(dt, keys); this.smashTick(dt); this.story.tick(dt);
     for (const f of this.fx) if (f.kind === 'bubble' && !f.got) { const n = this.world.npcs.find(n => n.id === f.look); if (n && this.hears(n) >= 1) { f.got = true; this.say('say', f.text!, n.name); } }
-    if ((this.clock += dt) >= 6) { this.clock -= 6; const a = this.party.find(b => !b.down); if (a && !this.fighting) { const r = apply(this.state, { type: 'wait', actor: a.id, seconds: 6 }); if (r.ok) { this.state = r.state; for (const b of this.party) this.show(b, this.state.creatures[b.id]); } } }
+    if ((this.clock += dt) >= 6) { this.clock -= 6; const a = this.party.find(b => !b.down); if (a && !this.fighting) { const r = apply(this.state, { type: 'wait', actor: a.id, seconds: 6 }); if (r.ok) {
+      for (const b of this.party) { const lost = this.state.creatures[b.id].hp - r.state.creatures[b.id].hp; if (lost > 0) { this.say('bad', `${b.name} takes ${lost} damage, and it isn't over yet.`); this.float(b, `−${lost}`, '#ff7a66'); this.heard('hurt'); } }
+      this.state = r.state; for (const b of this.party) this.show(b, this.state.creatures[b.id]); } } }
   }
   passive(id: string, stat: Check) { return passive(this.state.creatures[id], stat); }
 

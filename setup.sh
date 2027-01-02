@@ -6,6 +6,7 @@
 #   ./setup.sh --check         install what is missing, say what works, and start nothing
 #   ./setup.sh --model URL     use the model at this address from now on, such as http://my-desktop:8080
 #   ./setup.sh --no-open       do not open the page in a browser
+#   ./setup.sh --campaign NAME play the adventure in game/src/campaigns/NAME. Each one keeps its own save
 #
 # Run it again whenever you like. It skips what is done, joins a game that is already running, and never touches a save.
 # Ctrl+C stops what it started. Settings, saves and logs stay in game/local/, which Git ignores.
@@ -13,9 +14,10 @@ set -u
 cd "$(dirname "$0")" || exit 1
 root=$PWD; here=$root/game/local; config=$here/dm-config/opencode/opencode.jsonc; web=${PARABLE_WEB:-5199}; port=${PARABLE_PORT:-5200}
 dm=1; start=1; show=1; address=''; game=''; stopping=''
-usage() { sed -n '2,11s/^# \{0,1\}//p' "$0"; }
+usage() { sed -n '2,12s/^# \{0,1\}//p' "$0"; }
 while [ $# -gt 0 ]; do case $1 in
   --no-dm) dm='';; --check) start='';; --no-open) show='';; --model) address=${2:-}; [ -n "$address" ] || { echo 'Say where the model is: --model http://my-desktop:8080'; exit 2; }; shift;;
+  --campaign) export PARABLE_CAMPAIGN=${2:-}; [ -n "$PARABLE_CAMPAIGN" ] || { echo 'Say which one: --campaign NAME, a folder in game/src/campaigns'; exit 2; }; shift;;
   -h|--help) usage; exit 0;; *) echo "I don't know \"$1\"."; usage; exit 2;; esac; shift; done
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 note() { printf '  %s\n' "$*"; }
@@ -43,7 +45,11 @@ for p in rules-engine npc-scripts game; do
 done
 if [ -n "$dm" ]; then (cd game && ./node_modules/.bin/opencode --version >/dev/null 2>&1) || (cd game && npm rebuild opencode-ai --loglevel=error && ./node_modules/.bin/opencode --version >/dev/null) || fail 'OpenCode, which runs the DM, does not start. Delete game/node_modules and run this again.'; fi
 mkdir -p "$here" && chmod 700 "$here"
-if [ -f game/src/campaign/story.ts ]; then note 'Your campaign is here'; else note 'No campaign in game/src/campaign, which is private and not in Git. You get the sample inn. Copy the folder here to play yours.'; fi
+wish=${PARABLE_CAMPAIGN:-}
+if [ -n "$wish" ] && [ "$wish" != campaign ] && [ "$wish" != sample ]; then
+  [ -f "game/src/campaigns/$wish/story.ts" ] || fail "There is no campaign \"$wish\". In game/src/campaigns there is: $(cd game/src/campaigns 2>/dev/null && ls -d -- */ 2>/dev/null | tr -d / | tr '\n' ' ')"
+  note "Playing $wish"
+elif [ -f game/src/campaign/story.ts ]; then note 'Your campaign is here'; else note 'No campaign in game/src/campaign, which is private and not in Git. You get the sample inn. Copy the folder here to play yours.'; fi
 
 # ---- The model ----
 models() { curl -fsS --max-time 8 "$1/models" 2>/dev/null; }
@@ -83,7 +89,9 @@ busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 finish() { [ -z "$stopping" ] || return 0; stopping=1; if [ -n "$game" ]; then say 'Saving and stopping the game'; kill -TERM "$game" 2>/dev/null; wait "$game" 2>/dev/null; fi; }
 trap finish EXIT; trap 'exit 130' INT; trap 'exit 143' TERM HUP
 say 'The game'
-if up; then note 'It is running already'
+if up; then
+  now=$(cat "$here/playing" 2>/dev/null); [ -z "$wish" ] || [ "$wish" = "$now" ] || fail "The game is running already, with another adventure (${now:-an older start}). Stop it with Ctrl+C where you started it, and run this again. Its save is kept."
+  note 'It is running already'
 else
   for p in "$web" "$port"; do busy "$p" && fail "Another program uses port $p. Stop it, or choose others: PARABLE_WEB=5299 PARABLE_PORT=5300 ./setup.sh"; done
   (cd game && exec node tools/dev.mjs) >"$here/game.log" 2>&1 & game=$!

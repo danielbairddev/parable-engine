@@ -1,5 +1,5 @@
 /** Small helpers for building the page. */
-import { canvasOf, portrait, sheets, sprites } from './art';
+import { canvasOf, figure, head, portrait, sheets, sprites } from './art';
 import { good } from './goods';
 import type { Face } from './pictures';
 import iconsUrl from '../../art/game/icons.png?url';
@@ -13,7 +13,8 @@ const cell = (url: string, i: number, cols: number, rows: number) => `background
 /** A name is the look of somebody without a portrait in the sheet. It may have come later. */
 export const face = (who: Face, cls = '') => {
   if (typeof who === 'number') return make('span', { className: `face ${cls}`, style: cell(facesUrl, who, 4, 5) });
-  const url = portrait(who); return url ? make('span', { className: `face ${cls}`, style: `background:url("${url}") center/cover` }) : make('span', { className: `face unknown ${cls}` }, (who[0] ?? '?').toUpperCase());
+  const url = portrait(who); if (!url) { figure(who); const own = head(who); if (own) return make('span', { className: `face ${cls}`, style: `background:#262636 url("${own}") center/contain no-repeat;image-rendering:pixelated` }); }
+  return url ? make('span', { className: `face ${cls}`, style: `background:url("${url}") center/cover` }) : make('span', { className: `face unknown ${cls}` }, (who[0] ?? '?').toUpperCase());
 };
 export const icon = (i: number, cls = '') => i < 0 ? make('span', { className: `icon glyph ${cls}` }, i === -1 ? '?' : '☰') : make('span', { className: `icon ${cls}`, style: cell(iconsUrl, i, 4, 10) });
 /** A small thing as it looks in the bag. What nobody has drawn yet gets its first letter. */

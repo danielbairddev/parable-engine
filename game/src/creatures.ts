@@ -3,7 +3,7 @@ import { monsters, type MonsterData, type Point } from '../../rules-engine/src/i
 import type { Game } from './game';
 
 /** Creatures whose picture goes by a plainer name. */
-const PICTURES: Record<string, string> = { mastiff: 'dog', riding_horse: 'horse', poisonous_snake: 'snake', warhorse_skeleton: 'skeletal_horse' };
+const PICTURES: Record<string, string> = { mastiff: 'dog', riding_horse: 'horse', poisonous_snake: 'snake', giant_poisonous_snake: 'giant_snake', giant_weasel: 'weasel', swarm_of_insects: 'insect_swarm', scout: 'ranger', warhorse_skeleton: 'skeletal_horse' };
 export const pictureOf = (own: string) => PICTURES[own] ?? own;
 const flat = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '');
 const names = new Map<string, string>(); for (const [k, m] of Object.entries(monsters)) { names.set(flat(k), k); if (!names.has(flat(m.name))) names.set(flat(m.name), k); }

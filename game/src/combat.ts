@@ -1,6 +1,6 @@
 /** What a hero can do on their turn, and how to carry it out. Pure functions over the rules engine's state. */
 import {
-  ac, attackPreview, budget, condition, copy, cover, distance, effect, items, modifiers, reachableTiles, sees, speed, spellAttack, spellDC,
+  ac, attackPreview, budget, condition, copy, cover, distance, effect, items, modifiers, reachableTiles, sees, speed, spellAttack, spellDC, clung,
   type Command, type Creature, type Point, type Route, type State,
 } from '../../rules-engine/src/index';
 
@@ -69,6 +69,8 @@ export function actionsFor(s: State, id: string): Action[] {
     add({ key: k, label, icon, cost: 'action', aim: k === 'torch' ? 'now' : 'friend', group: 'item', range: 5, tip, left: n, make: ([t]) => ({ type: 'item', actor, item: k, target: k === 'torch' ? actor : t }) });
   }
   if (c.wind && c.hp < c.maxHp) add({ key: 'wind', label: 'Second Wind', icon: 34, cost: 'bonus', aim: 'now', group: 'move', range: 0, tip: 'Heal yourself for 1d10 + 1. Once per rest.', make: () => ({ type: 'wind', actor }) });
+  const stuck = clung(s, c).filter(t => t.team === c.team).sort((a, b) => +(b === c) - +(a === c))[0];
+  if (stuck) add({ key: 'detach', label: stuck === c ? 'Get it off' : 'Free a friend', icon: 22, cost: 'action', aim: 'now', group: 'move', range: 5, tip: 'Pull off whatever clings to you or to somebody beside you. What burrows under the skin has to be burnt out, with a torch for instance.', make: () => ({ type: 'detach', actor, target: stuck.id }) });
   if (fight) {
     const cunning = c.features.includes('Cunning Action') && c.bonus ? 'bonus' as const : 'action' as const;
     const plain = (key: 'dash' | 'disengage' | 'dodge' | 'hide' | 'search', label: string, icon: number, tip: string, cost: Action['cost'] = 'action', bad?: string | false) =>

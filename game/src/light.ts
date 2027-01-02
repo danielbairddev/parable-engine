@@ -1,6 +1,6 @@
 /** Light and fog of war. Light is worked out on a fine grid and stopped by walls and closed doors. */
 import type { Board } from '../../rules-engine/src/index';
-import type { GameMap, Light } from './place';
+import { houseOf, type GameMap, type Light } from './place';
 import type { Game } from './game';
 
 export const PER_TILE = 6;
@@ -86,7 +86,7 @@ export class Lighting {
     if (key === this.key) return false;
     const lay = this.span.join() + doors; if (lay !== this.boardKey || !this.key) { this.map.lights.forEach((l, i) => { const p = this.fixed[i]; if (!this.near(p)) return; p.data.fill(0); this.spread(l, p.data, p); }); this.boardKey = lay; }
     this.key = key; this.lamps.fill(0); for (const l of lamps) this.spread(l, this.lamps);
-    const homes = new Set(eyes.map(e => rooms[Math.floor(e.y) * w + Math.floor(e.x)])), bright = new Set(this.map.bright); for (const r of [...homes]) { const out = this.map.houses?.[r ?? '']?.land; if (out) homes.add(out); }
+    const homes = new Set(eyes.map(e => rooms[Math.floor(e.y) * w + Math.floor(e.x)])), bright = new Set(this.map.bright); for (const r of [...homes]) { const out = this.map.houses?.[houseOf(this.map, r) ?? '']?.land; if (out) homes.add(out); }
     this.seen.fill(0); for (let y = Math.max(0, this.span[0]); y < Math.min(h, this.span[1]); y++) for (let x = 0; x < w; x++) {
       const i = y * w + x; if (!rooms[i]) continue;
       const cx = x + 0.5, cy = y + 0.5;

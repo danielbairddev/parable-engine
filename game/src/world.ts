@@ -21,6 +21,8 @@ export class World {
   partner: Npc | null = null;
   /** Says no to a step the game wants to stop, such as onto a trap. */
   gate: (u: Unit, x: number, y: number) => boolean = () => true;
+  /** Floor that people who look where they put their feet walk around. */
+  wary: (x: number, y: number) => boolean = () => false;
   /** Who can walk. Someone lying on the floor can't follow. */
   able: (u: Unit) => boolean = () => true;
   speed = 1;
@@ -91,7 +93,7 @@ export class World {
       const x = at % w, y = Math.floor(at / w);
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         if ((!dx && !dy) || !this.steps(x, y, dx, dy)) continue;
-        const c = cost.get(at)! + (dx && dy ? 1.414 : 1) + (this.hot(x + dx, y + dy) ? 9 : 0), n = (y + dy) * w + x + dx;
+        const c = cost.get(at)! + (dx && dy ? 1.414 : 1) + (this.hot(x + dx, y + dy) ? 9 : 0) + (this.wary(x + dx, y + dy) ? 40 : 0), n = (y + dy) * w + x + dx;
         if (c < (cost.get(n) ?? Infinity)) { cost.set(n, c); prev.set(n, at); todo.add(n); }
       }
     }
